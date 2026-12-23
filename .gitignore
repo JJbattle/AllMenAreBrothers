@@ -1,0 +1,15 @@
+# Local editor and OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vs/
+*.user
+*.suo
+*.bundle
+
+# Local web development
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
