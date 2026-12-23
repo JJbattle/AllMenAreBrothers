@@ -1,0 +1,140 @@
+newmtl Pave
+Kd 0.78931 0.7372 0.64556
+Ks 0 0 0
+illum 1
+
+newmtl PaveB
+Kd 0.77423 0.70117 0.59894
+Ks 0 0 0
+illum 1
+
+newmtl PaveC
+Kd 0.72992 0.67305 0.58597
+Ks 0 0 0
+illum 1
+
+newmtl Step
+Kd 0.67305 0.59894 0.49951
+Ks 0 0 0
+illum 1
+
+newmtl Ashlar
+Kd 0.41515 0.38891 0.32038
+Ks 0 0 0
+illum 1
+
+newmtl Shade
+Kd 0.27158 0.27583 0.25492
+Ks 0 0 0
+illum 1
+
+newmtl Granite
+Kd 0.60548 0.56681 0.48777
+Ks 0 0 0
+illum 1
+
+newmtl Plinth
+Kd 0.68002 0.62534 0.5174
+Ks 0 0 0
+illum 1
+
+newmtl Rock
+Kd 0.2468 0.31118 0.31576
+Ks 0 0 0
+illum 1
+
+newmtl RockSun
+Kd 0.43134 0.47618 0.42051
+Ks 0 0 0
+illum 1
+
+newmtl RockShade
+Kd 0.17014 0.2349 0.2428
+Ks 0 0 0
+illum 1
+
+newmtl High
+Kd 0.29322 0.36859 0.35865
+Ks 0 0 0
+illum 1
+
+newmtl Pine
+Kd 0.05284 0.1361 0.11658
+Ks 0 0 0
+illum 1
+
+newmtl PineLight
+Kd 0.12753 0.231 0.17677
+Ks 0 0 0
+illum 1
+
+newmtl PineDark
+Kd 0.03026 0.09869 0.08022
+Ks 0 0 0
+illum 1
+
+newmtl Wood
+Kd 0.19397 0.09627 0.04943
+Ks 0 0 0
+illum 1
+
+newmtl Chestnut
+Kd 0.32504 0.11392 0.06003
+Ks 0 0 0
+illum 1
+
+newmtl Lacquer
+Kd 0.28445 0.05459 0.02776
+Ks 0 0 0
+illum 1
+
+newmtl Eave
+Kd 0.11392 0.18699 0.2011
+Ks 0 0 0
+illum 1
+
+newmtl Roof
+Kd 0.09152 0.14198 0.15728
+Ks 0 0 0
+illum 1
+
+newmtl Ridge
+Kd 0.22714 0.29765 0.32038
+Ks 0 0 0
+illum 1
+
+newmtl Wall
+Kd 0.68703 0.48195 0.27583
+Ks 0 0 0
+illum 1
+
+newmtl Brass
+Kd 0.5418 0.32973 0.1113
+Ks 0 0 0
+illum 1
+
+newmtl Shadow
+Kd 0.08022 0.03995 0.02899
+Ks 0 0 0
+illum 1
+
+newmtl Red
+Kd 0.45346 0.07176 0.03423
+Ks 0 0 0
+illum 1
+
+newmtl Blue
+Kd 0.04299 0.14198 0.26317
+Ks 0 0 0
+illum 1
+
+newmtl Ochre
+Kd 0.52344 0.23883 0.12474
+Ks 0 0 0
+illum 1
+
+newmtl Lamp
+Kd 0.70117 0.40983 0.1113
+Ks 0 0 0
+illum 1
+
