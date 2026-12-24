@@ -13,8 +13,14 @@ rng = Random(31)
 # A flat lead-in keeps the door invisible even from the outer edge of B_Out.
 runout = globals().get('runout',1.5)
 axis = 42.5+runout
+stair_foot = 5.5
+# y, path centre x, clear width measured east-west, in metres.
+trail = [(10,6,3),(12,5.3,3.6),(14,4.15,3.3),(16,4.35,3),
+         (18,5.15,2.75),(20,5.85,2.5),(21,6,2.5),(23,6,3)]
+flare = [(-3,0,3),(0,0,8)]
 colors = dict(
     Pave='e5ded1', PaveB='e3d9ca', PaveC='ddd5c8', Step='d5caba',
+    PineShade='c6c8ba', DeepShade='aeb6ae',
     Ashlar='aba698', Shade='8d8e89', Granite='cbc5b8', Plinth='d6cebd',
     Rock='879697', RockSun='aeb6ac', RockShade='728486', High='92a2a0',
     Pine='436760', PineLight='648374', PineDark='345951', Wood='795841',
@@ -34,7 +40,7 @@ def group(name, c=False):
 
 def world(p):
     x,y,z = p
-    return (.5-y,axis+x,z) if west else (x,y,z)
+    return (stair_foot-y,axis+x,z) if west else (x,y,z)
 
 
 def delta(p,q):
@@ -159,6 +165,25 @@ def flight(name,x,X,start,z,n,c=False):
     solid([(u,v,h) for u in (x,X) for v,h in path],f)
 
 
+def wedge(a,b,c,d,low,upper,m,top):
+    """Extrude a convex footprint. Heights can vary across the upper plane."""
+    base = [a,b,c,d]
+    loft([[(u,v,low) for u,v in base],
+          [(u,v,h) for (u,v),h in zip(base,upper)]],m,top)
+
+
+def ribbon(name,sections,z,c=False):
+    group(name,c)
+    # Record exact entry/exit segments so the join test cannot pass in the
+    # empty part of the bounding box of a curved trail or a flared landing.
+    for y,x,w in (sections[0],sections[-1]):
+        xs,ys,_ = zip(world((x-w/2,y,z)),world((x+w/2,y,z)))
+        floors.append((min(xs),max(xs),min(ys),max(ys),z))
+    for (y,x,w),(Y,X,W) in zip(sections,sections[1:]):
+        top = 'Pave' if c or y<12 else ('PaveB' if y<16 else 'PineShade' if y<20 else 'DeepShade')
+        wedge((x-w/2,y),(x+w/2,y),(X+W/2,Y),(X-W/2,Y),-2.4,(z,)*4,'Ashlar',top)
+
+
 def crag(x,X,y,Y,z,h):
     rings = []
     for dz,scale in ((0,1),(.65,.96),(1,.63)):
@@ -205,15 +230,13 @@ def roof(x,X,y,Y,z,H,rx,rx2):
 floor('A_Terrace',-7,7.5,-5,6,0)
 flight('A_LowerStair',-6.5,-3.5,-9,-1.5,10)
 flight('A_UpperStair',4.5,7.5,6,0,10)
-floor('AB_RoadSouth',4.5,7.5,10,16,1.5)
-floor('AB_Patrol',3,9,16,22,1.5)
-floor('AB_RoadNorth',4.5,7.5,22,23,1.5)
+ribbon('AB_SongTrail',trail,1.5)
 flight('B_In',4.5,7.5,23,1.5,10)
 floor('B_Terrace',2,16,27,37,3)
 flight('B_Out',12.5,15.5,37,3,10)
 floor('BC_Elbow',12.5,15.5,41,44+runout,4.5)
-flight('BC_West',-1.5,1.5,-12,4.5,10,True)
-floor('C_Forecourt',-4.5,5.5,-8,0,6,True)
+flight('BC_West',-1.5,1.5,-7,4.5,10,True)
+ribbon('C_Threshold',flare,6,True)
 flight('C_GrandStair',-4,4,0,6,20,True)
 floor('C_UpperCourt',-7,7,8,14,9,True)
 floor('C_GateFloor',-7,7,14,18,9,True)
@@ -241,13 +264,27 @@ box(-7,-6.67,-4.6,6,0,.38,'Ashlar','Plinth')
 for x,y,s in ((-7.7,3.8,.9),(8.5,4.8,1.33),(3.55,7.8,1.09)):
     pine(x,y,-.6,s)
 for x,X,y,Y,h in ((-9,-7,1.5,6,2.2),(7.5,10,-5,4.8,4),(7.5,12,3,10,5.6),
-                   (1,4.5,6,12,3.6),(-3,3,-8,-5,2.7)):
+                   (1,4.5,6,10,3.6),(-3,3,-8,-5,2.7)):
     crag(x,X,y,Y,-1.5,h)
 group('AB_Edge')
-for i in range(6):
-    y = 10+i*2.7
-    crag(9,13.5,y,min(y+4,27),-1,rng.uniform(6,9))
-    crag(-.5,3,y,min(y+4,27),-1,rng.uniform(3.9,6.6))
+for (y,x,w),(Y,X,W) in zip(trail,trail[1:]):
+    a,b,A,B=x-w/2,x+w/2,X-W/2,X+W/2
+    # The valley side starts low and closes in behind the passing woodcutter.
+    h,H=[1.85+.4*max(0,q-13) for q in (y,Y)]
+    wedge((-.5,y),(a,y),(A,Y),(-.5,Y),-2,(h,h,H,H),'RockShade','RockSun')
+    wedge((b,y),(11,y),(11,Y),(B,Y),-2,(h+1.5,h+1.5,H+1.5,H+1.5),'Rock','RockSun')
+    crag(-.7,min(a,A)-.04,y,Y,h-.75,1.25+.1*(y-10))
+    crag(max(b,B)+.04,12,y,Y,h+.6,2.1+.1*(y-10))
+for x,X in ((1,4.5),(7.5,11)):
+    box(x,X,23,27,-2,5.9,'Rock','RockSun')
+    crag(x,X,23,27,5.35,2.5)
+# Screen the oblique view toward the roof from the lower wooded bend.
+trail_seal = (-4.5,2.15,22.5,27,13.5)
+box(*trail_seal[:4],-2,trail_seal[4],'RockShade','RockSun')
+crag(-5,2.4,22.3,27,11.5,3.8)
+group('AB_Pines')
+pine(3.58,19.25,3.9,1.31)
+pine(7.95,21.8,5.9,1.29)
 
 # Solid sightline blockers. Extra facets are bounded by the same footprints.
 for name,x,X,y,Y in (('West',.5,2,27,38+runout),('North',2,8.5,37,38+runout),('Corner',8.5,12.5,37,41+runout)):
@@ -263,7 +300,7 @@ box(16,17.6,27,44+runout,-2,10,'Rock','RockSun')
 box(8.5,16,44+runout,45+runout,-2,9.2,'Rock','RockSun')
 for i in range(5):
     crag(16,21,26+3.6*i,31+3.6*i,-2,rng.uniform(12,16.5))
-crag(-4,.5,32,37.9,-2,15.3)
+crag(-4,.5,32,36.9,-2,15.3)
 for a in ((2,4,34.3,37),(6.8,11.8,35.4,37),(14.9,16,30.6,35.5),(2,3.8,27,32)):
     crag(*a,3,rng.uniform(2.7,4.8))
 group('B_Pines')
@@ -338,11 +375,16 @@ for u,m in ((-4.5,'Red'),(4.5,'Blue')):
     cylinder(shaft,15.26,9.72,3.19,.065,'Brass')
     cylinder(shaft,15.26,12.91,.27,.16,'Brass',.03)
 
+# Side stones support both edges as the 3 m path opens into the 8 m stair.
+group('C_Flanks',True)
+wedge((-5,-3),(-1.5,-3),(-4,0),(-5,0),-2,(8.3,)*4,'RockShade','RockSun')
+wedge((1.5,-3),(5,-3),(5,0),(4,0),-2,(8.3,)*4,'Rock','RockSun')
 # Side slopes frame the gate without covering the stair axis.
 group('C_Slopes')
-for x,X,y,Y,H in ((.5,8.5,48,51,9),(-7.5,.5,46.86,50,11.3),
+for x,X,y,Y,H in ((.5,3.5,47.5,51,9),(-7.5,.5,46.86,50,11.3),
                   (-7.5,.5,34,38.14,11.25),(-14, -7.5,33,35.5,12.5),
                   (-14,-7.5,49.5,52,12.3)):
+    x,X = x+5,X+5
     y,Y = y+runout,Y+runout
     box(x,X,y,Y,-2,6.5,'Rock')
     for i in range(4):
@@ -350,8 +392,8 @@ for x,X,y,Y,H in ((.5,8.5,48,51,9),(-7.5,.5,46.86,50,11.3),
         crag(a,a+2*(X-x)/5,y,Y,6.3,rng.uniform(H-7.3,H-5.6))
 group('C_Pines')
 for x,y,h,r in ((-4.1,36,8.1,1.2),(-2.8,48.9,8.3,1.15),
-                (-9,51,9.2,1.1),(-11.2,34.3,9.1,1.08),(6.5,49.3,7.2,1.22)):
-    pine(x,y+runout,h,r)
+                (-9,51,9.2,1.1),(-11.2,34.3,9.1,1.08),(2,49.3,7.2,1.22)):
+    pine(x+5,y+runout,h,r)
 
 
 def fmt(n):
@@ -385,15 +427,24 @@ def check():
     for i,(bottom,top,n) in enumerate(stairs):
         assert (i==0 or on_floor(bottom)) and on_floor(top)
         assert abs(top[2]-bottom[2]-.15*n)<.0001
+    # Both side edges of every approach must meet the landing, too.
+    for a,b,n in stairs[1:]:
+        for x,y,z in (a,b):
+            dx,dy = (1.5,0) if a[0]==b[0] else (0,4 if n==20 else 1.5)
+            assert all(on_floor((x+j*dx,y+j*dy,z)) for j in (-1,1))
+    assert stairs[-2][:2] == ((12.5,axis,4.5),(8.5,axis,6))
+    assert stairs[-1][:2] == ((5.5,axis,6),(-2.5,axis,9))
+    assert min(w for _,_,w in trail)==2.5
+    assert flare[0]==(-3,0,3) and flare[-1]==(0,0,8)
     assert sum(s[2] for s in stairs)==70
     assert len(seals)==3 and all(seal[-1]>=12.5 for seal in seals)
     net = [((-4.5,3.5),(-4,2),(0,2.3)), ((5,13),(28.5,34.5),(3,5.3)),
-           ((-13,-8),(axis-4,axis+4),(9,13))]
+           ((-8,-3),(axis-4,axis+4),(9,13))]
     for g,bounds in solids:
         for zone in net:
             assert any(max(a,c)>=min(b,d) for (a,b),(c,d) in zip(bounds,zone)), (g,bounds)
-    def visible(p,q):
-        for a,b,c,d,H in seals:
+    def visible(p,q,blockers=seals):
+        for a,b,c,d,H in blockers:
             t,u = 0.,1.
             for start,end,low,high in zip(p,q,[a,c,-2],[b,d,H]):
                 if start==end:
@@ -407,7 +458,15 @@ def check():
         return True
     # A conservative front rectangle encloses the roof. This test covers
     # the high ridge of B only, not full engine visibility or camera framing.
-    targets = [(-12.2,34+runout+i*.25,z) for i in range(69) for z in (9,17)]
+    roof_bounds = [bounds for g,bounds in solids if g=='C_Roof']
+    assert all(x[1] <= -7.22 and y[0] >= axis-8.34 and y[1] <= axis+8.34
+               and z[1] <= 17 for x,y,z in roof_bounds)
+    roof_verts = {verts[i-1] for g,m,f in faces if g=='C_Roof' for i in f}
+    for y,x,w in trail:
+        for dx in (-w/2,0,w/2):
+            assert not any(visible((x+dx,y,3.15),q,seals+[trail_seal]) for q in roof_verts)
+    print('24 AB trail stations: all roof vertices screened')
+    targets = [(-7.22,axis-8.34+i*16.68/68,z) for i in range(69) for z in (9,17)]
     for x in range(5,32,2):
         for y in range(55,74,2):
             assert not any(visible((x*.5,y*.5,4.65),t) for t in targets)

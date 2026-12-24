@@ -1,7 +1,9 @@
 """Project the actual blockout faces into technical sightline panels. Requires numpy."""
 import struct, zlib
 import numpy as np
-from geometry import build as m
+from pathlib import Path
+from runpy import run_path
+from types import SimpleNamespace
 
 def png(a):
     def pack(t,b):
@@ -28,7 +30,7 @@ def set_scene(m):
     C[np.array([n=='C_GrandStair' for n in names]) & (N[:,2]<0.5)] *= .79
     
 
-def project(eye,aim,fov,w=1224,h=528):
+def project(eye,aim,fov,w=1224,h=528,shade=False):
     z=unit(np.array(aim)-eye)
     x=unit(np.cross(z,[0,0,1]))
     y=np.cross(z,x)
@@ -72,6 +74,21 @@ def project(eye,aim,fov,w=1224,h=528):
     sky=np.linspace((198,219,222),(249,247,231),h)[:,None]
     rgb=(1-haze)*C[gid]+sky*haze
     rgb=np.where((gid<0)[:,:,None],sky,rgb)
+    # A tonal study of a receding band of daylight under pine boughs.
+    # Reconstruct each sample in world coordinates, not a painted overlay.
+    if shade:
+        ix = ((np.arange(w)-w*.5)/f)[None,:]
+        iy = ((np.arange(h)-h*.5)/f)[:,None]
+        X,Y,Z = (eye[k] + dep*(ix*x[k]+iy*y[k]+z[k]) for k in range(3))
+        field=(np.sin(X*3.7+Y*1.9+Z*1.7+1.4*np.sin(Y*3.1+Z*1.9))+
+               .7*np.cos(Y*5.5-X*3.1+Z*1.5)+.43*np.sin(X*10+Y*9))
+        shade_amt = np.clip((Y-12)/10,0,1)
+        shadow = np.clip((field+.38)/.95,0,1)*(.09+.20*shade_amt)
+        shadow = np.where(gid<0,0, .02+.31*shade_amt+shadow)
+        if eye[1] > 22:
+            shadow *= .72
+            shadow *= np.where(np.isin(gid,np.flatnonzero([k.startswith('Patrol') for k in names])),.55,1)
+        rgb *= 1-shadow[:,:,None]*[.86,.73,.58]
     # Pen lines at depth breaks make individual treads and posts legible.
     edge=np.zeros_like(by,dtype=bool)
     edge[:,1:]|=(dep[:,1:]-dep[:,:-1])>.03*dep[:,1:]
@@ -79,22 +96,87 @@ def project(eye,aim,fov,w=1224,h=528):
     edge[1:,:]|=(dep[1:,:]-dep[:-1,:])>.04*dep[1:,:]
     edge[:-1,:]|=(dep[:-1,:]-dep[1:,:])>.04*dep[:-1,:]
     rgb[edge]*=.76
-    count={k:0 for k in ['C_Roof','C_Door','C_Guard_Red','C_Guard_Blue','C_UpperCourt']}
+    count={k:0 for k in ['C_Roof','C_Door','C_Guard_Red','C_Guard_Blue','C_UpperCourt','Patrol1','Patrol2','Monk1','Monk2','Monk3']}
     for j,n in zip(*np.unique(gid,return_counts=True)):
         if j>=0 and names[j] in count:count[names[j]]+=int(n)
+    if eye[1]<22:
+        assert count['Patrol1']==count['Patrol2']==count['C_Roof']==0
+    elif eye[1]<35:
+        assert min(count['Patrol1'],count['Patrol2'])>0 and count['C_Roof']==0
+    else:
+        assert min(count['C_Guard_Red'],count['C_Guard_Blue'])>0
+        assert count['C_UpperCourt']==0
+        if count['C_Door']==0:
+            assert min(count['Monk1'],count['Monk2'],count['Monk3'])>0
     print(eye,count)
     return np.clip(rgb+.5,0,255).astype('uint8')
 
+def monk(m,name,x,y,z,heading,step=0):
+    """Temporary reference figure. +Y = forward at heading zero, height 1.75 m."""
+    m.group(name)
+    c,s = np.cos(heading),np.sin(heading)
+    def pt(u,v,h):
+        return (x+c*u-s*v,y+s*u+c*v,z+h)
+    def limb(a,b,r,material,r2):
+        m.beam(pt(*a),pt(*b),r,material,r2,9)
+    def rings(rows,mat):
+        m.loft([[pt(w*np.cos(a),f+d*np.sin(a),h) for a in np.arange(12)*np.pi/6]
+                for h,w,d,f in rows],mat)
+    if not step:
+        # Contact shadow under the waiting figures.
+        rings([(.001,.38,.22,0),(.003,.38,.22,0)],'ShadowStone')
+    lean = .21 if step else 0
+    robe = 'Indigo'
+    rings([(.44,.34,.27,-lean*.4),(.89,.224,.154,0),
+           (1.13,.19,.12,.4*lean),(1.405,.258,.15,lean),(1.465,.15,.112,lean)],robe)
+    rings([(.943,.231,.168,0),(1.024,.222,.158,.18*lean)],'PineDark')
+    rings([(1.38,.18,.155,lean),(1.468,.135,.12,lean)],'Ochre')
+    rings([(1.41,.063,.07,lean),(1.52,.077,.079,lean),(1.57,.114,.12,lean),
+           (1.67,.118,.126,lean),(1.735,.087,.093,lean),(1.76,.03,.04,lean)],'Skin')
+    for k in (-1,1):
+        l = k*step
+        arm = (k*(.32 if step else .305),-.19*l+lean,1.117)
+        hand = (k*(.30 if step else .19),-.27*l+lean+.224,1.115-.19*l)
+        if not step:hand=(k*.06,.24,1.0)
+        limb((k*.192,lean,1.36),arm,.121,robe,.109)
+        limb(arm,hand,.124,robe,.096)
+        limb(hand,(hand[0],hand[1]+.08,hand[2]),.067,'Skin',.054)
+        knee=(k*.126,.065+.167*l,.432)
+        toe=(k*(.15 if step else .215),.32*l,.068+.18*(l<0))
+        limb((k*.126,0,.69),knee,.119,robe,.10)
+        limb(knee,toe,.086,'Leggings',.063)
+        limb(toe,(toe[0],toe[1]+.18,toe[2]),.075,'Ink',.056)
+
+
+def scene(opened,patrol=True):
+    # Isolated namespace keeps temporary figures and door positions out of the OBJ.
+    m=SimpleNamespace(**run_path(str(Path(__file__).resolve().parent/'geometry'/'build.py')))
+    m.colors.update(Indigo='37566b',Skin='ecb68b',Leggings='93978f',Ink='213331',ShadowStone='aba594')
+    if patrol:
+        monk(m,'Patrol1',7.4,32.5,3,2.95)
+        monk(m,'Patrol2',10,33.4,3,2.55)
+    if opened:
+        m.faces[:]=[f for f in m.faces if f[0]!='C_Door']
+        m.group('FoldedLeaves',True)
+        for a in (-2,1.81):
+            m.box(a,a+.19,14,16,9,13.2,'Lacquer')
+        for k,(u,v) in enumerate(((-1.24,10.8),(0,12.25),(1.24,11.6))):
+            monk(m,'Monk%d'%(k+1),5.5-v,44+u,9,np.pi/2+u*.28,(-1)**k)
+    set_scene(m)
+
+
+# Eye, aim, horizontal angle, tonal study switch. Shared with checks.py.
+views=[
+    ((5.3,12,3.10),(4.2,16.98,2.65),94,True),
+    ((6.1,27.75,4.65),(8.7,33.45,4.15),96,True),
+    ((9,44,7.6),(-8.5,44,10.6),74,False),
+    ((9,44,7.6),(-8.5,44,10.6),74,False)
+]
+
+
 def panels():
-    from runpy import run_path
-    from types import SimpleNamespace
-    set_scene(m)
-    yield png(project((7,28.7,4.65),(9.3,36,4.8),99))
-    camera = ((15.32,40.18,6),(0,46.5,10.15),37.2,610,528)
-    set_scene(SimpleNamespace(**run_path(m.__file__,init_globals={'runout':0.})))
-    old = project(*camera)
-    set_scene(m)
-    new = project(*camera)
-    yield png(np.concatenate((old,np.full((528,4,3),250,np.uint8),new),axis=1))
-    yield png(project((6.8,44,7.45),(-13.5,44,9.25),78))
-    yield png(project((-7.7,44,10.65),(-14.9,44,10.15),102))
+    scene(True,patrol=False)
+    for i,(eye,aim,fov,shade) in enumerate(views):
+        if i==1:scene(True)
+        if i==3:scene(False,patrol=False)
+        yield png(project(eye,aim,fov,shade=shade))

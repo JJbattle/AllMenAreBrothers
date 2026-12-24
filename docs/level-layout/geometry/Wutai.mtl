@@ -18,6 +18,16 @@ Kd 0.67305 0.59894 0.49951
 Ks 0 0 0
 illum 1
 
+newmtl PineShade
+Kd 0.57316 0.58597 0.49951
+Ks 0 0 0
+illum 1
+
+newmtl DeepShade
+Kd 0.43134 0.47618 0.43134
+Ks 0 0 0
+illum 1
+
 newmtl Ashlar
 Kd 0.41515 0.38891 0.32038
 Ks 0 0 0
