@@ -4,6 +4,8 @@
 
 [五页合订图 PDF](./sheets/Wutai-Plans.pdf)　·　[总平面](./sheets/Wutai-00.svg)　·　[半山酒亭](./sheets/Wutai-01.svg)　·　[盘山石台](./sheets/Wutai-02.svg)　·　[文殊寺](./sheets/Wutai-03.svg)　·　[山路与关门分镜](./sheets/Wutai-04.svg)　·　[白盒模型与导入说明](./geometry/README.md)
 
+撞门后接[文殊寺首院补图 D.1](./COURT.md)。寺内另页试排，门外沿用本版。
+
 ![从半山亭到文殊寺的总平面、沿路事件和标高展开](./sheets/Wutai-00.svg)
 
 ## 这次调整了什么

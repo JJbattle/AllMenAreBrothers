@@ -30,7 +30,7 @@ def set_scene(m):
     C[np.array([n=='C_GrandStair' for n in names]) & (N[:,2]<0.5)] *= .79
     
 
-def project(eye,aim,fov,w=1224,h=528,shade=False):
+def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
     z=unit(np.array(aim)-eye)
     x=unit(np.cross(z,[0,0,1]))
     y=np.cross(z,x)
@@ -97,9 +97,12 @@ def project(eye,aim,fov,w=1224,h=528,shade=False):
     edge[:-1,:]|=(dep[:-1,:]-dep[1:,:])>.04*dep[:-1,:]
     rgb[edge]*=.76
     count={k:0 for k in ['C_Roof','C_Door','C_Guard_Red','C_Guard_Blue','C_UpperCourt','Patrol1','Patrol2','Monk1','Monk2','Monk3']}
+    if required:count={k:0 for k in required}
     for j,n in zip(*np.unique(gid,return_counts=True)):
         if j>=0 and names[j] in count:count[names[j]]+=int(n)
-    if eye[1]<22:
+    if required:
+        assert all(count.values()),count
+    elif eye[1]<22:
         assert count['Patrol1']==count['Patrol2']==count['C_Roof']==0
     elif eye[1]<35:
         assert min(count['Patrol1'],count['Patrol2'])>0 and count['C_Roof']==0
