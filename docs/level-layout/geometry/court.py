@@ -52,6 +52,63 @@ def hall(m, name, u, U, d, D, side, eave, bays):
     scope['world'] = lambda p: world(*p)
 
 
+def front_hall(m, front_open):
+    """Five bays on one level. The elder walks out on axis, towards decreasing d."""
+    m.group('D_FrontHall')
+    axes = (-8.7,-5.4,-2,2,5.4,8.7)
+    for sign in (-1,1):
+        a,b = sorted((1.8*sign,9*sign))
+        m.box(a,b,21,27,9,12.86,'Wall')
+        # Recessed inner faces and a solid back wall stop the view at the hall.
+        a,b = sorted((1.78*sign,1.8*sign))
+        m.box(a,b,21,25.25,9,11.8,'HallDark')
+        a,b = sorted((1.6*sign,1.93*sign))
+        m.box(a,b,20.75,21,9,11.8,'HallWood')
+    m.box(-1.8,1.8,25.25,27,9,12.86,'HallDark')
+    m.box(-1.8,1.8,21,25.25,11.8,12.86,'HallDark')
+    for a,b in zip(axes,axes[1:]):
+        if a<0<b:
+            continue
+        m.box(a,b,20.92,21,9.83,11.8,'HallDark')
+        for j in range(1,8):
+            x = a+(b-a)*j/8
+            m.box(x-.045,x+.045,20.85,20.93,9.83,11.8,'HallWood')
+        for z in (9.76,10.27,11.67):
+            m.box(a,b,20.8,20.93,z,z+.13,'HallRed')
+    for x in axes:
+        m.cylinder(x,20.35,9,.18,.29,'Plinth',.245)
+        m.cylinder(x,20.35,9.18,2.76,.217,'HallRed',.185,10)
+        m.box(x-.32,x+.32,20.01,20.69,11.93,12.13,'HallLintel')
+        m.box(x-.25,x+.25,19.5,20.66,12.13,12.37,'HallRed')
+        m.box(x-.6,x+.6,19.58,20.14,12.37,12.58,'HallWood')
+        m.box(x-.16,x+.16,19.24,20,12.58,12.86,'HallRed')
+    m.box(-9,9,20.24,21,11.8,12.03,'HallWood')
+    m.box(-9,9,20.4,21,12.03,12.86,'Chestnut')
+    m.box(-9.1,9.1,19.5,20.4,12.58,12.86,'HallRed')
+    m.box(-.95,.95,19.93,20.24,11.81,12.55,'HallLintel')
+    m.box(-.87,.87,19.9,19.94,11.89,12.47,'Patina')
+    m.group('D_FrontRoof')
+    m.roof(-9.42,9.42,19.14,27.42,13.1,14.78,-6.45,6.45)
+
+    m.group('D_FrontDoor')
+    for sign in (-1,1):
+        # Coordinates measured inwards from each hinge. Fold into the recesses
+        # so the full 3.2 m doorway stays clear, including all raised trim.
+        def panel(a,b,t,T,z,Z,mat):
+            if front_open:
+                x,X = sorted((sign*(1.6+t),sign*(1.6+T)))
+                m.box(x,X,21+a,21+b,z,Z,mat)
+            else:
+                x,X = sorted((sign*(1.6-b),sign*(1.6-a)))
+                m.box(x,X,21+t,21+T,z,Z,mat)
+        panel(0,1.6,.05,.16,9,11.8,'HallRed')
+        for z in (9.05,9.84,11.55):
+            panel(0,1.6,0,.06,z,z+.16,'HallWood')
+        for x in (0,1.47):
+            panel(x,x+.13,.01,.06,9,11.8,'HallWood')
+        panel(1.18,1.37,0,.07,10.13,10.36,'Brass')
+
+
 def censer(m):
     u,d = -2.2,11
     m.group('D_Pedestal')
@@ -77,7 +134,8 @@ def censer(m):
         m.cylinder(u+k,d,10.53,.27+.05*(k==0),.015,'Wood',n=5)
 
 
-def scene(door=False, only_court=False):
+def scene(door=False, only_court=False, front_open=True):
+    """door controls the mountain gate. front_open controls the front hall only."""
     # Isolate builder state. Importing this module never edits the original files.
     m = SimpleNamespace(**run_path(str(ROOT/'build.py')))
     scope = m.world.__globals__
@@ -93,7 +151,7 @@ def scene(door=False, only_court=False):
     m.floor('D_Court',-9,9,0,20,9)
     m.floor('D_LeftEntry',-15,-9,2,6,9)
     m.floor('D_RightEntry',9,15,13,17,9)
-    m.floor('D_Passage',-2,2,20,27,9)
+    m.floor('D_FrontFloor',-9,9,20,27,9)
     m.floor('D_SecondCourt',-9,9,27,31,9)
     main_hall(m)
     m.group('D_Boundary')
@@ -107,8 +165,7 @@ def scene(door=False, only_court=False):
     hall(m,'LeftHall',-18,-9,6,20,-1,13.9,5)
     hall(m,'RightNear',9,14,2,7,1,12.7,1)
     hall(m,'RightFar',9,14,8,13,1,12.7,1)
-    hall(m,'PassageL',-9,-2,20,27,0,13,3)
-    hall(m,'PassageR',2,9,20,27,0,13,3)
+    front_hall(m,front_open)
     censer(m)
     scope['world'] = m.world
     m.group('D_End')
@@ -117,13 +174,14 @@ def scene(door=False, only_court=False):
 
 def check(m):
     assert (-32.5,-12.5,35,53,9) in m.floors
-    assert (-39.5,-32.5,42,46,9) in m.floors
+    assert (-39.5,-32.5,35,53,9) in m.floors
     assert (-43.5,-39.5,35,53,9) in m.floors
     assert m.stairs == [((-43.5,44,9),(-55.5,44,13.5),30)]
     assert (-76.5,-55.5,28,60,13.5) in m.floors
-    assert {'D_HallBase','D_HallFront','D_HallRoof'} <= {g for g,_,_ in m.faces}
+    assert {'D_HallBase','D_HallFront','D_HallRoof','D_FrontHall','D_FrontDoor',
+            'D_FrontRoof','D_FrontFloor'} <= {g for g,_,_ in m.faces}
     assert all(g.startswith('D_') for g,_,_ in m.faces)
-    boxes = [((-43.5,-32.5),(42,46),(9,11.4)),
+    boxes = [((-37.75,-32.5),(42.4,45.6),(9,11.8)),
              ((-32.5,-12.5),(43,45),(9,11.4)),
              ((-18.5,-14.5),(29,35),(9,11.4)),
              ((-29.5,-25.5),(53,58),(9,11.4))]
@@ -132,7 +190,7 @@ def check(m):
             assert any(max(a,c)>=min(b,d) for (a,b),(c,d) in zip(bounds,corridor)),g
     assert min(p[0] for p in m.verts)==-76.5 and max(p[0] for p in m.verts)==-12.5
     print(len(m.verts),'vertices /',len(m.faces),'faces /',len(set(g for g,_,_ in m.faces)),'objects')
-    print('Gate abutment / 4 m rear passage / 2 m free axis / side entrances / 30 stair rise to hall OK')
+    print('Gate abutment / 3.2 m front hall door / 2 m free axis / side entrances / rear hall OK')
 
 
 def export(m):

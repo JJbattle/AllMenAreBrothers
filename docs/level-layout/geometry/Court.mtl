@@ -8,6 +8,11 @@ Kd 0.41515 0.38891 0.32038
 Ks 0 0 0
 illum 1
 
+newmtl D_Brass
+Kd 0.5418 0.32973 0.1113
+Ks 0 0 0
+illum 1
+
 newmtl D_Bronze
 Kd 0.28882 0.1361 0.04299
 Ks 0 0 0

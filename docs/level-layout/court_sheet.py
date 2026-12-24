@@ -83,25 +83,34 @@ def upper_court():
                   (-17,34.2,1.65),(-13.4,32,2.3),(11.35,34,1.7),(9,36,1.3)]:
         d.pine(u,v,r)
 
+def front_hall():
+    # One continuous roof. Superimpose the front column row and open leaves
+    # to mark the elder's threshold without drawing a path into the rear court.
+    roof(-9.42,19.14,9.42,27.42,'')
+    R(-9,20,9,27,None,'#5A736D',1.4,0,(5,5))
+    tag((0,24.1),'前殿  ·  五开间',18,ink)
+    for s in (-1,1):
+        L([(s*8.7,21),(s*1.6,21),(s*1.6,22.6)],brick,3.2)
+        for u in (2,5.4,8.7):
+            circ(*xy(s*u,20.35),3.75,brick,paper,.7)
+
 def sheet():
-    d.frame(5,'文殊寺首院','从中门望向后院大殿','D   /   寺内平面与白盒视角     ·     西向在上')
+    d.frame(5,'文殊寺首院','从山门望向前殿','D   /   寺内平面与白盒视角     ·     西向在上')
     rect(1117,125,18,933,paper)
     d.S,d.O,d.trans,d.box=S,(412,956),1,(49,143,716,905)
     d.clip(*d.box);rect(*d.box,'#EDF0E8')
     d.topo();d.grid()
     R(-23,-4,22,43,'#F6F2E6','#859D99',1.35,0,(7,4))
     R(-9,0,9,20,'#E2EEE5')
-    R(-2,20,2,31,'#F9F7EE')
     R(-2,0,2,20,'#F7F4E8')
     for i in range(-8,9):
         L([(i,0),(i,20)],'#A9BCB1' if i%5==0 else '#C1D1C7',.85 if i%5==0 else .65)
     for j in range(1,20):L([(-9,j),(9,j)],'#AEC0B2' if j%5==0 else '#C1D1C7',.9 if j%5==0 else .62)
-    for i in (-2,2):L([(i,-3.7),(i,30.95)],'#A59877',1.15,(7,4))
+    for i in (-2,2):L([(i,-3.7),(i,20)],'#A59877',1.15,(7,4))
     upper_court()
     for a,b in [((-9,0),(-9,2)),((9,0),(9,2)),((9,7),(9,8)),((9,17),(9,20))]:wall(a,b)
     for a,b in [((-9,31),(-4,31)),((4,31),(9,31)),((-9,27),(-9,31)),((9,27),(9,31)),((-15,2),(-9,2)),((-15,2),(-15,6)),((9,17),(15,17)),((15,13),(15,17)),((-9,0),(-7,0)),((7,0),(9,0))]:wall(a,b)
-    for u,v,U,V,s in [(-18,6,-9,20,'左配殿'),(9,2,14,7,'厢房'),(9,8,14,13,'厢房'),
-                        (-9,20,-2,27,'侧房'),(2,20,9,27,'侧房')]:
+    for u,v,U,V,s in [(-18,6,-9,20,'左配殿'),(9,2,14,7,'厢房'),(9,8,14,13,'厢房')]:
         roof(u,v,U,V,s)
     layer('context')
     for u,v,r in [(-21,3,1.55),(-20.8,13.8,1.6),(-13.7,24.3,1.4),(-10.8,27.8,1.7),(15.4,21.5,1.65),(19.6,19,1.42),(19.5,2,1.18)]:
@@ -116,21 +125,22 @@ def sheet():
         R(u-1.5,-3.75,u+1.5,-1.25,'#D3BD9E',wood,1.1)
         x,y=xy(u,-2.5);circ(x,y,14,c,paper,1.55);txt(x,y+5,t,14,white,'b','m')
     R(-9,0,9,20,None,jade,3.0,0,(10,5))
+    front_hall()
     tag((-.1,28.9),'后院',18,sub)
     tag((15.1,28.9),'地坪  +9.00',16,teal)
     L([(-9,1.15),(9,1.15)],slate,1.25)
     for u in (-9,9):L([(u,.85),(u,1.45)],slate,1.25)
     tag((-4.65,1.15),'18 m',15,slate)
     dim((17,0),(17,20),'20 m')
-    # Gate to rear passage. Keep event arrows deliberately unequal in length.
+    # The short arrow starts just inside the front hall's central doors.
     layer('path')
     wide_line((0,-6.1),(0,5.5),8.6)
-    wide_line((.72,23.7),(.72,16.9),4.5)
+    wide_line((0,21.8),(0,15.9),4.5)
     burner(-2.2,11)
     for a,b in [((-12.2,4),(-7.5,4)),((12.2,15), (7.5,15))]:
         arrow([xy(*a),xy(*b)],monk,3,(6,5),13)
     layer('base')
-    tag((5.1,18.2),'长老出场',16,route)
+    tag((4.8,17.6),'智真出殿',16,route)
     tag((4.8,3.45),'鲁智深入寺',16,route)
     tag((4.8,11.2),'首院',19,teal,'#E2EEE5')
     tag((4.8,9.25),'三组僧人',14,teal,'#E2EEE5')
@@ -144,9 +154,9 @@ def sheet():
     rect(50,1002,132,45,paper);bar(78,1030,S)
     for j,(data,title,detail,cap) in enumerate(zip(views(),
             ['撞开山门','酒醒时分'],
-            ['首院  18 × 20 m    /    中门宽 4 m','长老从后院走来    /    通道宽 4 m'],
-            ['中门对着高台大殿。入院 11 米，香炉在中线左侧 2.2 米，僧人从侧巷冲出。',
-             '军官倒下的地方只剩翻倒的香炉。长老走进首院，身后的石阶通向大殿。'])):
+            ['首院  18 × 20 m    /    山门净宽 4 m','前殿  18 × 7 m    /    殿门净宽 3.2 m'],
+            ['山门正对五开间前殿，殿门紧闭。往前 11 米，香炉在中线左侧 2.2 米。僧人从侧巷冲出。',
+             '第二声“智深”响起，智真长老从前殿正门走出。军官倒下的地方，只剩翻倒的香炉。'])):
         y=163+462*j
         key(811,y-6,str(j+1),route,13);txt(840,y,title,23,ink,'b')
         txt(1629,y-1,detail,17,teal,'b','r')
@@ -154,13 +164,13 @@ def sheet():
         txt(799,y+414,cap,17,sub)
     ln([(49,1070),(1630,1070)],ink,1.6)
     arrow([(54,1104),(92,1104)],route,6,(),15);txt(107,1110,'鲁智深进寺',17)
-    arrow([(275,1104),(306,1104)],route,3,(),10);txt(321,1110,'长老迎面走来',17)
+    arrow([(275,1104),(306,1104)],route,3,(),10);txt(321,1110,'智真长老出殿',17)
     circ(520,1104,10,None,route,2.5);txt(542,1110,'香炉',17)
     arrow([(646,1104),(688,1104)],monk,2.8,(5,4),10);txt(701,1110,'僧人来向',17)
     rect(895,1096,32,17,'#E2EEE5',jade,1.9,0,(6,3));txt(938,1110,'首院范围',17)
     txt(1626,1110,'单位  m    /    以上山路线的酒亭地坪为 ±0.00',16.5,sub,'b','r')
-    txt(50,1156,'大闹五台山    /    关卡结构定稿     1.0',16,sub,'b')
-    txt(522,1156,'首院为交战区。后院石阶与大殿只作远景，长老从两间侧房之间出场。',16,sub)
+    txt(50,1156,'大闹五台山    /    结构 1.0 · 首院修订',16,sub,'b')
+    txt(522,1156,'交战止于首院。前殿遮住后院石阶，越过屋脊能望见高台大殿的檐口和屋顶。',16,sub)
     txt(1626,1156,'06    /    06',17,ink,'s','r')
     d.svg.append('</svg>')
     path=d.out/'Court-D.svg'
@@ -190,23 +200,25 @@ def shadow(m,u,v,a,b):
 
 def views():
     for j in (0,1):
-        m=scene()
+        m=scene(front_open=bool(j))
         shadow(m,-3.75 if j else -2.3,11.14 if j else 11.35,.97 if j else 1.06,.83 if j else 1.28)
         if not j:
             shadow(m,7.53,15.08,.52,.34)
             render.monk(m,'D_RightMonk',*world(7.5,15),-2.35,1)
             render.monk(m,'D_LeftMonk',*world(-6.9,4.65),-.9,-1)
             eye=world(0,-.86,10.8);aim=world(0,16,11.85);fov=77
-            keys=('D_Censer','D_PassageL','D_PassageR','D_RightMonk')
+            keys=('D_RightMonk',)
         else:
             tip(m)
-            m.colors.update(Indigo='A64B32',Leggings='855734')
-            shadow(m,.68,17.92,.41,.68)
-            render.monk(m,'D_Elder',*world(.68,17.8),-math.pi/2,-.5)
+            m.colors.update(Indigo='AD4F32',Leggings='855734',Beard='F1E9D9')
+            shadow(m,0,19.72,.41,.68)
+            render.monk(m,'D_Elder',*world(0,19.6),-math.pi/2,-.5,elder=True)
             eye=world(-.9,3.05,10.87);aim=world(-1.63,17.5,11.51);fov=73
-            keys=('D_Censer','D_Elder','D_Pedestal')
+            keys=('D_Elder',)
         render.set_scene(m)
-        yield render.png(render.project(eye,aim,fov,w=1664,h=732,required=keys+('D_HallRoof','D_HallFront','D_BackSteps')))
+        common=('D_Censer','D_Pedestal','D_FrontHall','D_FrontDoor','D_FrontRoof','D_HallRoof','D_HallFront')
+        yield render.png(render.project(eye,aim,fov,w=1664,h=732,required=common+keys,
+                                        hidden=('D_BackSteps','D_SecondCourt')))
 
 if __name__=='__main__':
     sheet()

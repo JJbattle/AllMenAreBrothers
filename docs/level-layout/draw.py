@@ -38,9 +38,9 @@ def write_book():
                 with fitz.open(tmp) as single:book.insert_pdf(single)
         with fitz.open(out/'Court-D.pdf') as court:book.insert_pdf(court)
         assert len(book)==6
-        toc=['上山总平面','半山酒亭','盘山石台','文殊寺山门','从山歌到闭门','文殊寺首院与大殿远景']
+        toc=['上山总平面','半山酒亭','盘山石台','文殊寺山门','从山歌到闭门','文殊寺首院、前殿与大殿远景']
         book.set_toc([[1,name,i+1] for i,name in enumerate(toc)])
-        book.set_metadata({'title':'醉打山门 · 关卡结构定稿 1.0','author':'AllMenAreBrothers'})
+        book.set_metadata({'title':'醉打山门 · 关卡结构 1.0 · 首院修订','author':'AllMenAreBrothers'})
         book.save(str(path),garbage=4,deflate=True)
 W,H=1680,1188
 paper='#FCFBF6';white='#FFFFFF'; ink='#18383A';teal='#246D68';mint='#BBDCD1';rust='#B44129';ochre='#966129';blue='#366685';sky='#D8EAF0';sub='#466260';light='#A5B5AC';thin='#D5DBD2';slate='#59716A';wood='#855941';pale='#F3F3E9'

@@ -29,7 +29,7 @@ def set_scene(m):
     C[np.array([n=='C_GrandStair' for n in names]) & (N[:,2]<0.5)] *= .79
     
 
-def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
+def project(eye,aim,fov,w=1224,h=528,shade=False,required=(),hidden=()):
     z=unit(np.array(aim)-eye)
     x=unit(np.cross(z,[0,0,1]))
     y=np.cross(z,x)
@@ -69,7 +69,9 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
             if b[2]>.08:out.append(b)
         for j in range(2,len(out)):draw(np.array([out[0],out[j-1],out[j]]),i)
     dep=1/np.clip(by,1e-5,1e5)
-    haze=np.minimum((dep/85)**1.45,.28)[:,:,None]
+    # In the court studies the distant hall needs a separate value from the
+    # front roof directly beneath it. Keep the approach studies unchanged.
+    haze=np.minimum((dep/85)**1.45,.57 if 'D_HallRoof' in required else .28)[:,:,None]
     sky=np.linspace((198,219,222),(249,247,231),h)[:,None]
     rgb=(1-haze)*C[gid]+sky*haze
     rgb=np.where((gid<0)[:,:,None],sky,rgb)
@@ -89,20 +91,15 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
             tone=np.array(rgb0)+(np.array([246,243,233])-rgb0)*k[...,None]
             visible=(gid<0)&(alt<crest)
             rgb[visible]=tone[visible]
-        # Accentuate real step nosings, since the camera sees lower risers
-        # nearly edge-on and the upper ones hide the horizontal surfaces.
-        steps=np.isin(gid,np.flatnonzero([n=='D_BackSteps' for n in names]))
-        phase=(eye[2]+dep*Z-9.)/.15
-        rgb[steps & ((phase%1.)>.755)]*=1.19
-        rgb[steps & ((phase%1.)<.18)]*=.85
-        ground=np.isin(gid,np.flatnonzero([k in ('D_Court','D_Passage','D_SecondCourt') for k in names]))
+        ground=np.isin(gid,np.flatnonzero([k in ('D_Court','D_FrontFloor') for k in names]))
         U=eye[1]+dep*Y-44
         D=-12.5-eye[0]-dep*X
         paving=(np.minimum(D%1.,1.-D%1.)<.009)|(np.abs((U+(np.floor(D)%2)*.5)%2.-1.)<.012)
         rgb[ground & paving]*=.95
-        # Shadows beneath the roofs and the rear passage.
-        shade_ground=ground&(((U<-8.12)&(D>6))|((U>8.)&(D<13))|((abs(U)>1.8)&(D>18.8)))
+        # The five-bay roof now shades the entire end of the first court.
+        shade_ground=ground&(((U<-8.12)&(D>6))|((U>8.)&(D<13))|(D>18.8))
         rgb[shade_ground]*=np.array([.8,.84,.86])
+        rgb[ground & (D>21)]*=np.array([.59,.54,.53])
     # A tonal study of a receding band of daylight under pine boughs.
     # Reconstruct each sample in world coordinates, not a painted overlay.
     if shade:
@@ -128,12 +125,14 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
     count={k:0 for k in ['C_Roof','C_Door','C_Guard_Red','C_Guard_Blue','C_UpperCourt','Patrol1','Patrol2','Monk1','Monk2','Monk3','D_HallFront','D_HallRoof','D_Censer','D_Court']}
     if required:count={k:0 for k in required}
     else:count.update({k:0 for k in names if k.startswith('D_') and eye[1]<35})
+    count.update({k:0 for k in hidden})
     for j,n in zip(*np.unique(gid,return_counts=True)):
         if j>=0 and names[j] in count:count[names[j]]+=int(n)
     if not required and eye[1]<35:
         assert not any(n for k,n in count.items() if k.startswith('D_')),count
+    assert not any(count[k] for k in hidden),count
     if required:
-        assert all(count.values()),count
+        assert all(count[k] for k in required),count
     elif eye[1]<22:
         assert count['Patrol1']==count['Patrol2']==count['C_Roof']==0
     elif eye[1]<35:
@@ -149,7 +148,7 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
     print(eye,count)
     return np.clip(rgb+.5,0,255).astype('uint8')
 
-def monk(m,name,x,y,z,heading,step=0):
+def monk(m,name,x,y,z,heading,step=0,elder=False):
     """Temporary reference figure. +Y = forward at heading zero, height 1.75 m."""
     m.group(name)
     c,s = np.cos(heading),np.sin(heading)
@@ -163,24 +162,31 @@ def monk(m,name,x,y,z,heading,step=0):
     if not step:
         # Contact shadow under the waiting figures.
         rings([(.001,.38,.22,0),(.003,.38,.22,0)],'ShadowStone')
-    lean = .21 if step else 0
+    lean = .065 if elder else (.21 if step else 0)
     robe = 'Indigo'
-    rings([(.44,.34,.27,-lean*.4),(.89,.224,.154,0),
+    rings([(.16 if elder else .44,.34,.27,-lean*.4),(.89,.224,.154,0),
            (1.13,.19,.12,.4*lean),(1.405,.258,.15,lean),(1.465,.15,.112,lean)],robe)
     rings([(.943,.231,.168,0),(1.024,.222,.158,.18*lean)],'PineDark')
     rings([(1.38,.18,.155,lean),(1.468,.135,.12,lean)],'Ochre')
     rings([(1.41,.063,.07,lean),(1.52,.077,.079,lean),(1.57,.114,.12,lean),
            (1.67,.118,.126,lean),(1.735,.087,.093,lean),(1.76,.03,.04,lean)],'Skin')
+    if elder:
+        rings([(1.31,.017,.03,lean+.158),(1.47,.079,.057,lean+.1),
+               (1.55,.096,.04,lean+.079)],'Beard')
     for k in (-1,1):
         l = k*step
         arm = (k*(.32 if step else .305),-.19*l+lean,1.117)
         hand = (k*(.30 if step else .19),-.27*l+lean+.224,1.115-.19*l)
         if not step:hand=(k*.06,.24,1.0)
+        if elder:arm,hand=(k*.29,.055,1.025),(k*.04,.29,1.1)
         limb((k*.192,lean,1.36),arm,.121,robe,.109)
         limb(arm,hand,.124,robe,.096)
         limb(hand,(hand[0],hand[1]+.08,hand[2]),.067,'Skin',.054)
         knee=(k*.126,.065+.167*l,.432)
         toe=(k*(.15 if step else .215),.32*l,.068+.18*(l<0))
+        if elder:
+            knee=(k*.105,.039+.07*l,.432)
+            toe=(k*.116,.24*l,.068+.055*(l<0))
         limb((k*.126,0,.69),knee,.119,robe,.10)
         limb(knee,toe,.086,'Leggings',.063)
         limb(toe,(toe[0],toe[1]+.18,toe[2]),.075,'Ink',.056)
@@ -188,7 +194,7 @@ def monk(m,name,x,y,z,heading,step=0):
 
 def scene(opened,patrol=True):
     # Isolated namespace keeps temporary figures and door positions out of the OBJ.
-    m=full_scene(door=not opened)
+    m=full_scene(door=not opened,front_open=False)
     m.colors.update(Indigo='37566b',Skin='ecb68b',Leggings='93978f',Ink='213331',ShadowStone='aba594')
     if patrol:
         monk(m,'Patrol1',7.4,32.5,3,2.95)
