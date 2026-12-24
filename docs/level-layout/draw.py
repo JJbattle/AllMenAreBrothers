@@ -21,18 +21,27 @@ else:
         f.fontName=n
         fm.registerFont(f)
 def write_book():
+    """Compile the five approach sheets and the court sheet in route order."""
     pdf.save()
-    if windows_fonts:return
     import fitz
-    with tempfile.TemporaryDirectory() as work:
-        with fitz.open() as book:
+    from court_sheet import sheet as court_sheet
+    court_sheet()
+    path=out/'Wutai-Plans.pdf'
+    with tempfile.TemporaryDirectory() as work, fitz.open() as book:
+        if windows_fonts:
+            with fitz.open(path) as first_five:book.insert_pdf(first_five)
+        else:
             for i in range(5):
                 name=f'Wutai-{i:02d}'
                 tmp=Path(work)/(name+'.pdf')
                 subprocess.run(['inkscape',str(out/(name+'.svg')),'--export-filename='+str(tmp)],check=True)
                 with fitz.open(tmp) as single:book.insert_pdf(single)
-            book.set_metadata({'title':'醉打山门 · 三景总平面与上山路线','author':'AllMenAreBrothers'})
-            book.save(str(out/'Wutai-Plans.pdf'),garbage=4,deflate=True)
+        with fitz.open(out/'Court-D.pdf') as court:book.insert_pdf(court)
+        assert len(book)==6
+        toc=['上山总平面','半山酒亭','盘山石台','文殊寺山门','从山歌到闭门','文殊寺首院与大殿远景']
+        book.set_toc([[1,name,i+1] for i,name in enumerate(toc)])
+        book.set_metadata({'title':'醉打山门 · 关卡结构定稿 1.0','author':'AllMenAreBrothers'})
+        book.save(str(path),garbage=4,deflate=True)
 W,H=1680,1188
 paper='#FCFBF6';white='#FFFFFF'; ink='#18383A';teal='#246D68';mint='#BBDCD1';rust='#B44129';ochre='#966129';blue='#366685';sky='#D8EAF0';sub='#466260';light='#A5B5AC';thin='#D5DBD2';slate='#59716A';wood='#855941';pale='#F3F3E9'
 out=Path(__file__).resolve().parent/'sheets';out.mkdir(exist_ok=True)
@@ -138,9 +147,9 @@ def legend(i):
     rect(768,1096,32,19,'#9DAFA5',slate,1);txt(811,1111,'遮挡岩体',17)
     rect(949,1096,30,19,'#EDE1CC',wood,1);txt(992,1111,'构筑物',17)
     txt(1627,1111,'单位  m    /    标高以亭前地坪为 ±0.00',17,sub,'b','r')
-    txt(51,1156,'大闹五台山    /    关卡结构试排     0.2',16,sub,'b')
-    txt(550,1156,'图上尺寸供白盒搭建与视线复核，未定稿。打印按 A3 横向、原尺寸。',16,sub)
-    txt(1629,1156,'0'+str(i+1)+'    /    05',17,ink,'s','r')
+    txt(51,1156,'大闹五台山    /    关卡结构定稿     1.0',16,sub,'b')
+    txt(550,1156,'尺寸用于场景搭建与视线复核。打印按 A3 横向、原尺寸。',16,sub)
+    txt(1629,1156,'0'+str(i+1)+'    /    06',17,ink,'s','r')
     done()
 def note(y,i,title,lst):
     layer('base');key(1172,y-7,str(i),rust,13);txt(1200,y,title,21,ink,'b')
@@ -406,7 +415,7 @@ def overview():
     note(582,4,'绕岩左转',['沿右侧石阶上行，走过 1.5 m 平路，','贴内弯转向西。山门藏在岩后。'])
     note(698,5,'一抬头，僧人跑回寺里',['阶下只留 3 m 接道。抬头时门还开着，','众僧奔入门内，合上门扇，落闩。'])
     note(814,6,'门关了，金刚还在看他',['登上长阶，鲁智深仰头骂阵。醉眼一眨，','两尊泥塑在月台落地。'])
-    verdict(940,'试排变化',['撤去山道上的拦截平台，双僧与增援共用石台。','阶下纵深从 8 m 减至 3 m，月台保留 14 × 6 m。'])
+    verdict(940,'撞门后进入首院',['长阶下只留 3 m 接道，阶上月台 14 × 6 m。','寺内首院、香炉与大殿远景见第 6 页。'])
     legend(0)
 
 def sceneA():

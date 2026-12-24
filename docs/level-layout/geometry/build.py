@@ -282,6 +282,14 @@ for x,X in ((1,4.5),(7.5,11)):
 trail_seal = (-4.5,2.15,22.5,27,13.5)
 box(*trail_seal[:4],-2,trail_seal[4],'RockShade','RockSun')
 crag(-5,2.4,22.3,27,11.5,3.8)
+# Carry the mountain above the first bend behind the far edge of the road.
+# This backing hides the south elevation of the elevated court from below.
+old_rng, rng = rng, Random(440)
+for rock in [(-10,-3,12.5,21.4,-2,11.3),(-8.5,-1.65,17.2,24,-2,14.8),
+             (-10.8,-4,19.7,27,-2,16.2)]:
+    crag(*rock)
+rng = old_rng
+
 group('AB_Pines')
 pine(3.58,19.25,3.9,1.31)
 pine(7.95,21.8,5.9,1.29)
@@ -356,6 +364,8 @@ for a,b in ((-2,-.02),(.02,2)):
     for u in (a+.25,(a+b)/2,b-.25):
         for z in (9.45,10.24,11.03,11.82,12.61):
             beam((u,14,z),(u,13.94,z),.059,'Brass')
+# Inside overlap hides the bright hairline between the two shut leaves.
+box(-.065,.065,14.205,14.26,9,13.21,'Shadow')
 group('C_Lintel',True)
 box(-2,2,14,14.5,13.2,14.21,'Chestnut')
 box(-1.4,1.4,13.72,14,13.16,14.09,'Brass')
@@ -402,7 +412,7 @@ def fmt(n):
 
 def emit():
     with (ROOT/'Wutai.obj').open('w',encoding='ascii',newline='\n') as out:
-        out.write('# Wutai / layout study / +Z up, +X east, +Y north / metres\nmtllib Wutai.mtl\n')
+        out.write('# Wutai / layout 1.0 / +Z up, +X east, +Y north / metres\nmtllib Wutai.mtl\n')
         for xyz in verts:
             out.write('v '+' '.join(map(fmt,xyz))+'\n')
         current = mat = None

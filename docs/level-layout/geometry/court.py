@@ -8,6 +8,7 @@ from runpy import run_path
 from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parent
+main_hall = run_path(str(ROOT/'hall.py'))['main_hall']
 
 
 def world(u, d, z=9):
@@ -94,7 +95,7 @@ def scene(door=False, only_court=False):
     m.floor('D_RightEntry',9,15,13,17,9)
     m.floor('D_Passage',-2,2,20,27,9)
     m.floor('D_SecondCourt',-9,9,27,31,9)
-    m.flight('D_BackSteps',-4,4,31,9,10)
+    main_hall(m)
     m.group('D_Boundary')
     for a,b,c,e in [(-9,-7,0,.3),(7,9,0,.3),(-9.35,-9,0,2),(9,9.35,0,2),
                     (9,9.35,7,8),(9,9.35,17,20),(-15,-9,1.68,2),(9,15,17,17.32),
@@ -118,6 +119,9 @@ def check(m):
     assert (-32.5,-12.5,35,53,9) in m.floors
     assert (-39.5,-32.5,42,46,9) in m.floors
     assert (-43.5,-39.5,35,53,9) in m.floors
+    assert m.stairs == [((-43.5,44,9),(-55.5,44,13.5),30)]
+    assert (-76.5,-55.5,28,60,13.5) in m.floors
+    assert {'D_HallBase','D_HallFront','D_HallRoof'} <= {g for g,_,_ in m.faces}
     assert all(g.startswith('D_') for g,_,_ in m.faces)
     boxes = [((-43.5,-32.5),(42,46),(9,11.4)),
              ((-32.5,-12.5),(43,45),(9,11.4)),
@@ -126,9 +130,9 @@ def check(m):
     for g,bounds in m.solids:
         for corridor in boxes:
             assert any(max(a,c)>=min(b,d) for (a,b),(c,d) in zip(bounds,corridor)),g
-    assert min(p[0] for p in m.verts)==-47.5 and max(p[0] for p in m.verts)==-12.5
+    assert min(p[0] for p in m.verts)==-76.5 and max(p[0] for p in m.verts)==-12.5
     print(len(m.verts),'vertices /',len(m.faces),'faces /',len(set(g for g,_,_ in m.faces)),'objects')
-    print('Gate abutment / 4 m rear passage / 2 m free axis / side entrances OK')
+    print('Gate abutment / 4 m rear passage / 2 m free axis / side entrances / 30 stair rise to hall OK')
 
 
 def export(m):

@@ -1064,9 +1064,9 @@
 <text class="base" transform="translate(1157 874) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="17.2" font-weight="400">两尊泥塑在月台落地。</text>
 <rect x="1153" y="940" width="478" height="104" rx="4" class="base" fill="#E3EEE8" stroke="none" stroke-width="1"/>
 <rect x="1153" y="940" width="5" height="104" rx="0" class="base" fill="#246D68" stroke="none" stroke-width="1"/>
-<text class="base" transform="translate(1173 968) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#246D68" font-size="18" font-weight="700">试排变化</text>
-<text class="base" transform="translate(1173 998) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#18383A" font-size="16.5" font-weight="400">撤去山道上的拦截平台，双僧与增援共用石台。</text>
-<text class="base" transform="translate(1173 1023) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#18383A" font-size="16.5" font-weight="400">阶下纵深从 8 m 减至 3 m，月台保留 14 × 6 m。</text>
+<text class="base" transform="translate(1173 968) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#246D68" font-size="18" font-weight="700">撞门后进入首院</text>
+<text class="base" transform="translate(1173 998) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#18383A" font-size="16.5" font-weight="400">长阶下只留 3 m 接道，阶上月台 14 × 6 m。</text>
+<text class="base" transform="translate(1173 1023) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#18383A" font-size="16.5" font-weight="400">寺内首院、香炉与大殿远景见第 6 页。</text>
 <polyline points="50,1070 1630,1070" class="base" fill="none" stroke="#18383A" stroke-width="1.5"/>
 <polyline points="55,1105 94,1105" class="base" fill="none" stroke="#B44129" stroke-width="4"/>
 <polygon points="94,1105 82.0,1099.48 82.0,1110.52" class="base" fill="#B44129" stroke="#B44129" stroke-width="1"/>
@@ -1083,7 +1083,7 @@
 <rect x="949" y="1096" width="30" height="19" rx="0" class="base" fill="#EDE1CC" stroke="#855941" stroke-width="1"/>
 <text class="base" transform="translate(992 1111) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#18383A" font-size="17" font-weight="400">构筑物</text>
 <text class="base" transform="translate(1627 1111) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="end" fill="#466260" font-size="17" font-weight="700">单位  m    /    标高以亭前地坪为 ±0.00</text>
-<text class="base" transform="translate(51 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="700">大闹五台山    /    关卡结构试排     0.2</text>
-<text class="base" transform="translate(550 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="400">图上尺寸供白盒搭建与视线复核，未定稿。打印按 A3 横向、原尺寸。</text>
-<text class="base" transform="translate(1629 1156) rotate(0)" font-family="Arial, sans-serif" text-anchor="end" fill="#18383A" font-size="17" font-weight="700">01    /    05</text>
+<text class="base" transform="translate(51 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="700">大闹五台山    /    关卡结构定稿     1.0</text>
+<text class="base" transform="translate(550 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="400">尺寸用于场景搭建与视线复核。打印按 A3 横向、原尺寸。</text>
+<text class="base" transform="translate(1629 1156) rotate(0)" font-family="Arial, sans-serif" text-anchor="end" fill="#18383A" font-size="17" font-weight="700">01    /    06</text>
 </svg>

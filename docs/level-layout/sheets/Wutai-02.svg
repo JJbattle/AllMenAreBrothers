@@ -886,7 +886,7 @@
 <rect x="949" y="1096" width="30" height="19" rx="0" class="base" fill="#EDE1CC" stroke="#855941" stroke-width="1"/>
 <text class="base" transform="translate(992 1111) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#18383A" font-size="17" font-weight="400">构筑物</text>
 <text class="base" transform="translate(1627 1111) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="end" fill="#466260" font-size="17" font-weight="700">单位  m    /    标高以亭前地坪为 ±0.00</text>
-<text class="base" transform="translate(51 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="700">大闹五台山    /    关卡结构试排     0.2</text>
-<text class="base" transform="translate(550 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="400">图上尺寸供白盒搭建与视线复核，未定稿。打印按 A3 横向、原尺寸。</text>
-<text class="base" transform="translate(1629 1156) rotate(0)" font-family="Arial, sans-serif" text-anchor="end" fill="#18383A" font-size="17" font-weight="700">03    /    05</text>
+<text class="base" transform="translate(51 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="700">大闹五台山    /    关卡结构定稿     1.0</text>
+<text class="base" transform="translate(550 1156) rotate(0)" font-family="Microsoft YaHei, Noto Sans CJK SC, sans-serif" text-anchor="start" fill="#466260" font-size="16" font-weight="400">尺寸用于场景搭建与视线复核。打印按 A3 横向、原尺寸。</text>
+<text class="base" transform="translate(1629 1156) rotate(0)" font-family="Arial, sans-serif" text-anchor="end" fill="#18383A" font-size="17" font-weight="700">03    /    06</text>
 </svg>

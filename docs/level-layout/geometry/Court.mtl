@@ -28,6 +28,36 @@ Kd 0.60548 0.56681 0.48777
 Ks 0 0 0
 illum 1
 
+newmtl D_HallCap
+Kd 0.231 0.32038 0.32973
+Ks 0 0 0
+illum 1
+
+newmtl D_HallDark
+Kd 0.06381 0.03561 0.03155
+Ks 0 0 0
+illum 1
+
+newmtl D_HallLintel
+Kd 0.5418 0.28445 0.09388
+Ks 0 0 0
+illum 1
+
+newmtl D_HallRed
+Kd 0.37362 0.07593 0.03561
+Ks 0 0 0
+illum 1
+
+newmtl D_HallTile
+Kd 0.09869 0.18355 0.20471
+Ks 0 0 0
+illum 1
+
+newmtl D_HallWood
+Kd 0.20471 0.04778 0.02655
+Ks 0 0 0
+illum 1
+
 newmtl D_Patina
 Kd 0.03561 0.10363 0.0869
 Ks 0 0 0

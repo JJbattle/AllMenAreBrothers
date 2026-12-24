@@ -1,9 +1,7 @@
 """Project the actual blockout faces into technical sightline panels. Requires numpy."""
 import struct, zlib
 import numpy as np
-from pathlib import Path
-from runpy import run_path
-from types import SimpleNamespace
+from geometry.court import scene as full_scene
 
 def png(a):
     def pack(t,b):
@@ -27,6 +25,7 @@ def set_scene(m):
     L=unit(np.array([.55,-.4,.91]))
     C*=np.maximum(.59,.75+.29*(N@L)+.08*N[:,2])[:,None]
     
+    C[np.array([n=='D_BackSteps' for n in names]) & (N[:,2]<0.5)] *= .88
     C[np.array([n=='C_GrandStair' for n in names]) & (N[:,2]<0.5)] *= .79
     
 
@@ -74,6 +73,36 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
     sky=np.linspace((198,219,222),(249,247,231),h)[:,None]
     rgb=(1-haze)*C[gid]+sky*haze
     rgb=np.where((gid<0)[:,:,None],sky,rgb)
+    if 'D_HallRoof' in required:
+        # Use a consistent skyline for both perspectives. Atmospheric background
+        # only, outside the modeled footprint, with the low saddle behind the roof.
+        ix = ((np.arange(w)-w*.5)/f)[None,:]
+        iy = ((np.arange(h)-h*.5)/f)[:,None]
+        X,Y,Z = (ix*x[k]+iy*y[k]+z[k] for k in range(3))
+        ray,alt = Y/(-X),Z/(-X)
+        for i,rgb0 in enumerate(((196,213,217),(182,201,207),(168,192,198))):
+            y0=ray+i*.48
+            crest=(.158-.053*i+.160*np.minimum(1,abs(ray)*1.8)+.048*np.sin(10*y0)+
+                   .016*np.sin(28*y0)+.011*np.sin(55*y0)+.004*np.sin(99*y0)+
+                   .003*np.sin(208*y0)+.0019*np.sin(491*y0))
+            k=np.clip((crest-alt)*4.2,0,.9)
+            tone=np.array(rgb0)+(np.array([246,243,233])-rgb0)*k[...,None]
+            visible=(gid<0)&(alt<crest)
+            rgb[visible]=tone[visible]
+        # Accentuate real step nosings, since the camera sees lower risers
+        # nearly edge-on and the upper ones hide the horizontal surfaces.
+        steps=np.isin(gid,np.flatnonzero([n=='D_BackSteps' for n in names]))
+        phase=(eye[2]+dep*Z-9.)/.15
+        rgb[steps & ((phase%1.)>.755)]*=1.19
+        rgb[steps & ((phase%1.)<.18)]*=.85
+        ground=np.isin(gid,np.flatnonzero([k in ('D_Court','D_Passage','D_SecondCourt') for k in names]))
+        U=eye[1]+dep*Y-44
+        D=-12.5-eye[0]-dep*X
+        paving=(np.minimum(D%1.,1.-D%1.)<.009)|(np.abs((U+(np.floor(D)%2)*.5)%2.-1.)<.012)
+        rgb[ground & paving]*=.95
+        # Shadows beneath the roofs and the rear passage.
+        shade_ground=ground&(((U<-8.12)&(D>6))|((U>8.)&(D<13))|((abs(U)>1.8)&(D>18.8)))
+        rgb[shade_ground]*=np.array([.8,.84,.86])
     # A tonal study of a receding band of daylight under pine boughs.
     # Reconstruct each sample in world coordinates, not a painted overlay.
     if shade:
@@ -96,10 +125,13 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
     edge[1:,:]|=(dep[1:,:]-dep[:-1,:])>.04*dep[1:,:]
     edge[:-1,:]|=(dep[:-1,:]-dep[1:,:])>.04*dep[:-1,:]
     rgb[edge]*=.76
-    count={k:0 for k in ['C_Roof','C_Door','C_Guard_Red','C_Guard_Blue','C_UpperCourt','Patrol1','Patrol2','Monk1','Monk2','Monk3']}
+    count={k:0 for k in ['C_Roof','C_Door','C_Guard_Red','C_Guard_Blue','C_UpperCourt','Patrol1','Patrol2','Monk1','Monk2','Monk3','D_HallFront','D_HallRoof','D_Censer','D_Court']}
     if required:count={k:0 for k in required}
+    else:count.update({k:0 for k in names if k.startswith('D_') and eye[1]<35})
     for j,n in zip(*np.unique(gid,return_counts=True)):
         if j>=0 and names[j] in count:count[names[j]]+=int(n)
+    if not required and eye[1]<35:
+        assert not any(n for k,n in count.items() if k.startswith('D_')),count
     if required:
         assert all(count.values()),count
     elif eye[1]<22:
@@ -111,6 +143,9 @@ def project(eye,aim,fov,w=1224,h=528,shade=False,required=()):
         assert count['C_UpperCourt']==0
         if count['C_Door']==0:
             assert min(count['Monk1'],count['Monk2'],count['Monk3'])>0
+            assert min(count['D_HallRoof'],count['D_HallFront'])>0
+        else:
+            assert count['D_HallRoof']==count['D_HallFront']==0
     print(eye,count)
     return np.clip(rgb+.5,0,255).astype('uint8')
 
@@ -153,13 +188,12 @@ def monk(m,name,x,y,z,heading,step=0):
 
 def scene(opened,patrol=True):
     # Isolated namespace keeps temporary figures and door positions out of the OBJ.
-    m=SimpleNamespace(**run_path(str(Path(__file__).resolve().parent/'geometry'/'build.py')))
+    m=full_scene(door=not opened)
     m.colors.update(Indigo='37566b',Skin='ecb68b',Leggings='93978f',Ink='213331',ShadowStone='aba594')
     if patrol:
         monk(m,'Patrol1',7.4,32.5,3,2.95)
         monk(m,'Patrol2',10,33.4,3,2.55)
     if opened:
-        m.faces[:]=[f for f in m.faces if f[0]!='C_Door']
         m.group('FoldedLeaves',True)
         for a in (-2,1.81):
             m.box(a,a+.19,14,16,9,13.2,'Lacquer')
