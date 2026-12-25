@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
+<title>半山酒亭望云水 · 醉打山门</title>
+<style>
+@font-face{font-family:brush;src:url(data:font/woff;base64,BRUSH_DATA) format('woff');font-display:swap}
+*{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}body{margin:0;overflow:hidden;background:#f6f4ed;color:#263938;font-family: "Songti SC","Noto Serif CJK SC",serif}
+[hidden]{display:none!important}#game{position:fixed;inset:0;width:100%;height:100%;outline:none;touch-action:none;cursor:grab}#game:active{cursor:grabbing}
+#loading{position:absolute;inset:0;display:grid;place-content:center;font:28px brush,serif;letter-spacing:.15em;padding:1em;text-align:center}
+button{cursor:pointer;color:inherit;font:inherit;display:flex;justify-content:center;align-items:center;border:0;outline-offset:4px;transition:opacity .25s,transform .25s,background .25s;touch-action:manipulation}
+button:active{transform:scale(.96)}button:focus-visible{outline:2px solid #ad5029}
+:root{--pad:clamp(18px,3vw,48px);--top:max(var(--pad),env(safe-area-inset-top));--right:max(var(--pad),env(safe-area-inset-right));--left:max(var(--pad),env(safe-area-inset-left));--bottom:max(var(--pad),env(safe-area-inset-bottom))}
+#title{position:absolute;left:var(--left);top:var(--top);display:flex;align-items:flex-start;gap:10px;text-shadow:0 1px 16px #fffdf3,0 0 12px #fff;transform-origin:top left;transition:transform 1s;pointer-events:none}
+#title.sm{transform:scale(.65);opacity:.87}
+h1{font:clamp(38px,min(4.4vw,6.5vh),70px)/1 brush,serif;writing-mode:vertical-rl;letter-spacing:.08em;margin:0;color:#243738}
+#seal{width:2.38em;line-height:.96;text-align:center;padding:3px 1px;white-space:nowrap;background:#ac3d24;color:#fff4d9;font:clamp(14px,1.38vw,22px)/.94 brush,serif;box-shadow:0 0 0 1px #9f331c,inset 0 0 0 1px #eed4b2;transform:rotate(-3deg);text-shadow:none;margin-top:6px;border-radius:3px}
+#actions{position:absolute;right:var(--right);top:var(--top);display:flex;gap:10px}
+.icon{width:44px;height:44px;border-radius:50%;border:1px solid #62635659;background:#fffdf3d9;box-shadow:0 1px 6px #20282712,inset 0 0 0 3px #fff9;backdrop-filter:blur(6px)}
+.icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
+@media(hover:hover){.icon:hover{background:#fff}.verb:hover{background:#142c2b;transform:translateY(-2px)}}
+#prompt{position:absolute;bottom:var(--bottom);inset-inline:0;width:max-content;margin:auto}
+.verb{color:#fff7df;background:#203836f5;min-height:52px;letter-spacing:.16em;gap:12px;padding:10px 26px;border-radius:4px;border:1px solid #46605b;box-shadow:inset 0 0 0 3px #233b37,inset 0 0 0 4px #c6ab787a,0 4px 16px #132b2f36;font:22px brush,"Songti SC",serif}
+.verb svg{stroke:#ebd5ab;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round;fill:none;width:27px;height:27px}
+#guide{position:absolute;right:var(--right);bottom:var(--bottom);font-size:19px;min-height:46px;padding:8px 22px}
+#hint{position:absolute;bottom:calc(var(--bottom) + 12px);inset-inline:0;margin:auto;width:max-content;pointer-events:none;background:#192e2dcc;border-radius:3px;padding:8px 14px;color:ivory;font:15px/1.4 sans-serif}
+#joy{display:none;width:110px;height:110px;position:absolute;bottom:var(--bottom);left:var(--left);border-radius:50%;touch-action:none;border:1px solid #fff9;background:#405b5940;box-shadow:inset 0 0 0 5px #fff2}
+#joy.show{display:grid;place-items:center}#knob{width:44px;height:44px;border-radius:50%;background:#f4efe1cc;border:1px solid #39494575;box-shadow:0 1px 6px #2f373455}
+dialog{border:0;box-shadow:0 10px 50px #03202150;max-width:min(90vw,400px);padding:28px 30px;background:#fffaf0;color:#263b38;border-radius:6px}
+dialog::backdrop{background:#11292c66;backdrop-filter:blur(5px)}
+h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}#close{margin-top:15px;width:100%;font:16px serif;min-height:44px}
+.clear #hud>*:not(#actions),.clear #actions>*:not(#hide){display:none}
+.clear #hide{opacity:.18}.clear #hide:hover{opacity:1}
+@media(max-width:800px),(pointer:coarse){#hint{bottom:calc(var(--bottom) + 123px);font-size:14px}#title{gap:5px}.icon{width:40px;height:40px}#actions{gap:7px}}
+@media(max-height:520px){h1{font-size:32px}#title.sm{transform:scale(.55)}.verb{min-height:44px;font-size:19px}#hint{bottom:calc(var(--bottom) + 75px)}}
+</style>
+</head>
+<body>
+<canvas id="game" aria-label="半山酒亭三维场景" tabindex="0"></canvas>
+<div id="loading">半山酒亭</div>
+<main id="hud" hidden>
+  <header id="title"><span id="seal">醉打<br>山门</span><h1>半山酒亭</h1></header>
+  <div id="actions">
+    <button class="icon" id="reset" title="回到开场 (R)" aria-label="回到开场"><svg viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7M3 4v7h7"/></svg></button>
+    <button class="icon" id="hide" title="显示或隐藏界面 (H)" aria-label="隐藏界面"><svg viewBox="0 0 24 24"><path d="M2 9V4h5m10 0h5v5m0 6v5h-5M7 20H2v-5M6 15l4-6 4 5 2-2 2 3"/></svg></button>
+    <button class="icon" id="book" aria-label="查看操作" title="查看操作"><svg viewBox="0 0 24 24"><path d="M3 5q4-2 9 1 5-3 9-1v15q-4-2-9 1-5-3-9-1zM12 6v15M6 8v7m3-6v5m6-5v6m3-7v5"/></svg></button>
+  </div>
+  <div id="prompt"><button class="verb" id="act"><svg viewBox="0 0 28 28"><path d="M3 12Q5 22 14 22T25 12M10 24h8M3 12q11 4 22 0-11-4-22 0M11 3Q9 5 12 7M17 2q-3 3 0 5"/></svg>饮罢起身</button></div>
+  <div id="hint" role="status" hidden></div><button class="verb" id="guide" hidden>沿阶上山</button>
+  <div id="joy" aria-label="行走摇杆"><div id="knob"></div></div>
+</main>
+<dialog id="guidebook">
+  <h2>半山酒亭望云水</h2>
+  <p>拖动画面环顾四周。饮罢起身，从亭前向右上石阶，走到松荫下的第一道弯。</p>
+  <p>点地面前往，也可以用屏幕左下的摇杆或键盘 WASD 行走。电脑上可用滚轮拉近或拉远。</p>
+  <p>选「沿阶上山」自动走一程。随时手动接管，或点回转图标回到开场。</p>
+  <button class="verb" id="close" autofocus>继续</button>
+</dialog>
+<script>APP_CODE</script>
+</body></html>
