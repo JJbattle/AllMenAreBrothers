@@ -2,16 +2,20 @@ import * as T from 'three';
 import rockURL from '../assets/stone.webp';
 import soilURL from '../assets/earth.webp';
 import {lane, height} from './route.js';
+import {wildflowers} from './undergrowth.js';
+import {surface,groundWash} from './wash.js';
 import {pine} from './pine.js';
 
 const {sin,cos,PI,abs,min,max,pow} = Math;
 export const randomStream = s => ()=> ((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
 const mul=(c,b)=>new T.Color(c).multiplyScalar(b);
 class Batch {
-  p=[];c=[];idx=[];
+  p=[];c=[];idx=[];wear=[];
   face(points,tint,flip=false) {
     const start=this.p.length/3;
     points.forEach(([x,n,z],i)=>{
+      if(points.length===4)this.wear.push(i===1||i===2?1:0,i>=2?1:0);
+      else this.wear.push(.5,.5);
       this.p.push(x,z,-n);this.c.push(...(Array.isArray(tint)?tint[i]:tint).toArray());
       if(i>=2)this.idx.push(start,start+i-(flip?0:1),start+i-(flip?1:0));
     })
@@ -27,6 +31,23 @@ class Batch {
     g.setAttribute("position",new T.Float32BufferAttribute(this.p,3));
     g.setAttribute("color",new T.Float32BufferAttribute(this.c,3));
     g.setIndex(this.idx);g.computeVertexNormals();
+    if(name==='cliff'||name==='step'||name==='earth'){
+      g.setAttribute('wear',new T.Float32BufferAttribute(this.wear,2));
+    }
+    if(name==='cliff'){
+      // Partly soften each ridge without losing the chisel-cut rock faces.
+      const normals=new Map(),src=g.attributes.normal;
+      const k=i=>this.p[3*i]+','+this.p[3*i+1]+','+this.p[3*i+2];
+      for(let i=0;i<src.count;i++){
+        const key=k(i),sum=normals.get(key)||new T.Vector3();
+        normals.set(key,sum.add(new T.Vector3().fromBufferAttribute(src,i)));
+      }
+      for(let i=0;i<src.count;i++){
+        const normal=new T.Vector3().fromBufferAttribute(src,i);
+        normal.lerp(normals.get(k(i)).normalize(),.39).normalize();
+        src.setXYZ(i,normal.x,normal.y,normal.z);
+      }
+    }
     const m=new T.Mesh(g,mat);m.name=name;
     m.castShadow=m.receiveShadow=true;
     return m;
@@ -55,48 +76,17 @@ function paintedShade(){
   const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.MirroredRepeatWrapping;
   return tex;
 }
-function stonePaint(rock,soil,kind,shade,clock){
-  const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
-  mat.customProgramCacheKey=()=>kind;
-  mat.onBeforeCompile=s=>{
-    s.uniforms.wash={value:rock}; s.uniforms.soil={value:soil};s.uniforms.canopy={value:shade};s.uniforms.season=clock;
-    s.vertexShader='varying vec3 q; varying vec3 slope;\n'+s.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
-      q=position;slope=normal;
-    `);
-    s.fragmentShader='varying vec3 q; varying vec3 slope; uniform sampler2D wash,soil,canopy; uniform float season;\n'+s.fragmentShader.replace('#include <color_fragment>',`
-      #include <color_fragment>
-      vec3 d=pow(abs(slope),vec3(4.)); d/=max(.001,d.x+d.y+d.z);
-      vec2 top=q.xz*.2;
-      vec3 pigment=texture2D(soil,top).rgb;
-      vec3 rock=texture2D(wash,(q.zy+q.x*vec2(.16,.23))*.135).rgb*d.x
-           + texture2D(wash,top*.8).rgb*d.y
-           + texture2D(wash,(q.xy+q.z*vec2(.27,.19))*.141).rgb*d.z;
-      // Worn horizontal faces show more chalk and collect less deep ink.
-      float strength=`+(kind==='earth'?'0.04':kind==='step'?'.58':'.94')+`;
-      float dust=texture2D(soil,q.xz*.085+q.y*.047).r;
-      vec3 paint=mix(pigment,rock,strength);
-      float moss=clamp((.63-dust)*2.7,0.,1.)*strength;
-      paint*=mix(vec3(1.),vec3(.73,.82,.75),moss);
-      diffuseColor.rgb*=paint*(.90+dust*.32);
-      float cover=texture2D(canopy, q.xz/17.+.5+vec2(.0025*sin(season*.8+q.z),.0005*cos(season+q.x))).r;
-      float shade=mix(1.,smoothstep(.2,1.,cover),.94*d.y);
-      diffuseColor.rgb*=mix(vec3(.6,.665,.79),vec3(1.14,1.10,1.08),shade);
-    `);
-  };
-  return mat;
-}
-
 export async function terrain(scene,clock){
-  const shade=paintedShade();
+  const shade=paintedShade(), ground=groundWash(randomStream(263));
   const [rock,soil]=await Promise.all([rockURL,soilURL].map(u=>new T.TextureLoader().loadAsync(u)));
   for(const t of [rock,soil]){
     t.wrapS=t.wrapT=t===rock?T.RepeatWrapping:T.MirroredRepeatWrapping;t.colorSpace=T.SRGBColorSpace;
-    t.anisotropy=4;
+    t.anisotropy=2;
   }
   const r=randomStream(75412),range=(a,b)=>a+r()*(b-a);
   const crags=new Batch(),paving=new Batch(),earth=new Batch(),leaves=new Batch(), tufts=new Batch();
   const trees=[],colliders=[];
+  const herb=randomStream(82),brush=wildflowers(herb);
   function plant(x,n,z,size,angle,variant=0){
     if(!trees[variant])trees[variant]=pine(34+variant*118);
     const tree=trees[variant].clone();
@@ -106,6 +96,11 @@ export async function terrain(scene,clock){
   }
   // Layered fractured slabs with a shared bedding direction and chipped edges.
   function block(x,n,base,rx,ry,h,leanX=.22,leanN=.08,tone=1) {
+    const floor=height(x,n);
+    if(x>-9&&x<12&&n>-8&&n<21&&base<=floor+.1&&base+h>floor-.16&&rx<4) {
+      const q=min(1,max(0,(floor-base)/h)),c=x+rx*leanX*q,d=n+ry*leanN*q;
+      ground.stain(c,d,rx*1.19+.22,ry*1.22+.22,.88);
+    }
     const count=7+Math.floor(r()*4),a0=range(0,.5),perimeter=[];
     const tint=new T.Color().setHSL(range(.51,.62),range(.018,.1),range(.758,.959)).multiplyScalar(tone);
     const tx=range(-.16,.14),tn=range(-.1,.19);
@@ -137,7 +132,7 @@ export async function terrain(scene,clock){
     };
     const tint=mul(r()<.5?0xf8f6ef:0xf2f3f4,tone);
     const top=line(trim,base+h),edge=line(0,base+h-trim),bottom=line(0,base);
-    const low=tint.clone().multiplyScalar(.62);
+    const low=tint.clone().multiplyScalar(.26);
     paving.connect(bottom,edge,[low,low,tint,tint]);
     paving.connect(edge,top,tint.clone().multiplyScalar(1.12));paving.face(top,tint);
   }
@@ -217,6 +212,8 @@ export async function terrain(scene,clock){
   plant(3.18,18.9,2,1.16,3.23);
   plant(-4.95,-10,-2.3,.76,2.48,1);
   function grass(x,n,z,size){
+    ground.stain(x,n,.32,.24,.61);
+    if(size>.3)brush.add(x,n,z+.022,size*1.22,herb()>.38?2:0);
     const count=6+Math.floor(r()*9);
     let pale=r()>.55;
     for(let i=0;i<count;i++){
@@ -242,12 +239,11 @@ export async function terrain(scene,clock){
     if(i%3===0)block(x,n,z-.067,range(.044,.24),range(.09,.21),range(.068,.28),.15,.15,.82);
     if(i%3===1){
       // Fine cool stonecrop, yellow blossoms and dry seed heads at the margins.
-      const h=range(.13,.43),c=r()<.5?0x708e86:0xc7ac67;
-      for(let j=0;j<32;j++){
-        const a=r()*6.28,l=h*r(),u=x+cos(a)*l,v=n+sin(a)*l,k=z+h*.65-l*.56;
-        const t=mul(j%11?c:0xffdf99,range(.71,1.32)),b=range(.028,.09);
-        leaves.face([[u,v,k],[u-b*.31,v+b*.5,k+b*.75],[u+b*cos(a),v+b*sin(a),k+1.36*b],[u+b*.52,v-b*.29,k+b*.74]],t)
-      }
+      ground.stain(x,n,.4,.34,.63);
+      const h=range(.13,.43),type=r()<.5?0:1;
+      brush.add(x,n,z+.005,h*1.31,type);
+      // Keep the original sampling stream for all surrounding clumps and rocks.
+      for(let j=0;j<128;j++)r();
     }
   }
   for(let i=0;i<74;i++){
@@ -290,9 +286,25 @@ export async function terrain(scene,clock){
     block(x,n,-1.52,range(.85,1.64),range(1.17,1.69),range(1.44,2.35),.31,-.17,.94);
   }
   for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
-    const mesh=batch.mesh(stonePaint(rock,soil,type,shade,clock),type);scene.add(mesh);
+    const mesh=batch.mesh(surface(rock,soil,type,shade,clock,ground.map),type);scene.add(mesh);
     if(batch===crags)colliders.push(mesh);
   }
+  for(let s of [1,-1])for(let i=0;i<57;i++){
+    const n=herb()*14+5.9,x=lane(n)[s===1?1:0]-s*(herb()*.25-.09);
+    const z=(n<6?0:n<10?.15*Math.ceil((n-6)/.4):1.5);
+    const size=.1+herb()**2*(n<10?.26:.37);
+    brush.add(x,n,z+.004,size,Math.floor(herb()*4));
+    ground.stain(x,n,size*.63,size*.64,.65);
+  }
+  for(let [x,n,z,size] of [[-.08,2.05,0,.16],[.14,1.94,.01,.23],[1.2,1.97,0,.11],[3.85,1.91,.01,.24],[4.02,2.2,.01,.32],[4.2,5.45,.06,.36],[-.19,4.68,.01,.2],[-1.69,2.31,.01,.13],[-6.42,-3.71,.01,.48],[5.36,-4.61,.022,.54],[-1.1,-4.92,.008,.68],[4.18,-4.81,.03,.76]]){
+    brush.add(x,n,z,size,Math.floor(herb()*4));
+    ground.stain(x,n,size*.84,size*.76,.67);
+  }
+  for(let i=0;i<29;i++){
+    const x=-6.66+herb()*.21,n=herb()*9.36-4.02;
+    brush.add(x,n,.12,herb()*.38+.16,Math.floor(herb()*4));
+  }
+  scene.add(brush.mesh());
   const herbMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   for(const m of [leaves.mesh(herbMat,'Stonecrop'),tufts.mesh(herbMat,'Silver grass')]){m.castShadow=false;scene.add(m)}
   return colliders;

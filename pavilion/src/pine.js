@@ -14,51 +14,65 @@ function paint(w,h,brush) {
   return t;
 }
 
-// A long-grain wash, split into the rough, scaly flakes of a mature pine.
-// Each stalk gets a different section. Geometry twists the grain around knots.
+// Short patches of flaking bark over longer ochre washes. Coordinates loop
+// across each edge of the canvas so gaps do not appear on large boughs.
 function barkMap(){
-  const r=randomFor(41);
-  const t=paint(384,768,ctx=>{
-    ctx.fillStyle='#bfac9b';ctx.fillRect(0,0,384,768);
-    for(let i=0;i<900;i++){
-      const x=r()*384,y=r()*768, len=8+r()*220,width=(r()**3)*20+.6;
-      const ink=['#50413a','#ba9c85','#e2c3a6','#443735','#ffe4c7','#e8c2a0','#94877b','#6d6661'][i%8];
-      ctx.globalAlpha=.16+r()*.72;ctx.fillStyle=ink;
-      const path=[];
-      for(let k=0;k<7;k++){
-        const py=y+len*k/6;
-        const px=x+Math.sin(py*tau/384+x*.09)*6+Math.sin(py*tau/192+x*.03)*3+r()*3;
-        path.push([px,py,width*(.6+r()*.6)*Math.sin(k*Math.PI/6)]);
-      }
-      const shape=new Path2D();
-      for(const [px,py,w] of path)shape.lineTo(px+w,py);
-      for(const [px,py,w] of path.reverse())shape.lineTo(px-w,py);
-      for(const dx of x>350?[0,-384]:x<30?[0,384]:[0]){
-        ctx.setTransform(1,0,0,1,dx,0);ctx.fill(shape);
-        if(y+len>768){ctx.translate(0,-768);ctx.fill(shape);}
-      }
-      ctx.resetTransform();
-    }
-    for(let i=0;i<140;i++) {
-      const x=r()*384,y=r()*768,h=5+r()**2*84,w=1+r()*10;
-      ctx.globalAlpha=.6+r()*.4;ctx.fillStyle=i%6?'#403936':'#faf0d6';
-      ctx.beginPath();
-      for(let k=0;k<8;k++) ctx.lineTo(x+w*r()+Math.sin(k*.6)*5,y+h*k/7);
-      for(let k=7;k>=0;k--) ctx.lineTo(x-w*r()+Math.sin(k*.6)*5,y+h*k/7);
-      ctx.fill();
-    }
-    for(let i=0;i<11;i++){
-      const x=r()*384,y=r()*768;
-      ctx.globalAlpha=.92;
-      for(let j=0;j<4;j++){
-        ctx.fillStyle=j%2===0?'#5d4942':'#dcc2a5';
-        ctx.beginPath();ctx.ellipse(x,y,14-j*3.5,23-j*6,.2*Math.cos(i),0,tau);ctx.fill();
+  const rand=randomFor(41), W=768,H=1024;
+  const t=paint(W,H,c=>{
+    c.fillStyle='#bdaea0'; c.fillRect(0,0,W,H);
+    function stamp(shape,shade,opacity,x,y,width,height) {
+      c.globalAlpha=opacity; c.fillStyle=shade;
+      for(const u of x<width?[0,W]:x>W-width?[0,-W]:[0]){
+        for(const v of y+height>H?[0,-H]:[0]){
+          c.setTransform(1,0,0,1,u,v);
+          c.fill(shape);
+        }
       }
     }
-    for(let i=0;i<2600;i++){
-      const x=r()*384,y=r()*768,d=(r()**3)*5+.4;
-      ctx.globalAlpha=.25+r()*.45;ctx.fillStyle=i%5===0?'#f2cb9b':i%4===0?'#b3b497':'#403835';
-      ctx.beginPath();ctx.ellipse(x,y,d,d*(r()*2+.4),r(),0,tau);ctx.fill();
+    function wash(x,y,h,w,shade,alpha,curve,drift){
+      const p=new Path2D(),right=[];
+      const n=Math.min(27,4+Math.round(h/14));
+      for(let i=0;i<=n;i++){
+        const f=i/n,d=w*(.22+rand()*.92)*Math.sin(Math.PI*f)**.58,
+          px=x+Math.sin(f*tau*.9)*curve+f*drift+(rand()-.5)*w*.39;
+        p.lineTo(px-d,y+h*f);
+        right.push([px+d*(.7+rand()*.51),y+h*f]);
+      }
+      for(const pt of right.reverse())p.lineTo(...pt);
+      stamp(p,shade,alpha,x,y,w*2+Math.abs(curve)+Math.abs(drift),h);
+    }
+    for(const [count,h,w,colors,opacity] of [
+      [275,464,68,['#54483e','#ebccaf','#aaa5a1','#927366','#877574','#f2ddbe'],.36],
+      [820,180,24,['#827168','#443739','#efe2ce','#d9aa87','#f5dfc7','#685853'],.48],
+      [1750,95,9,['#423739','#756055','#e9dbc7','#cba081','#ffe9c8','#767474'],.51],
+    ]){
+      for(let i=0;i<count;i++){
+        const length=h*(.24+rand()*.76);
+        wash(rand()*W,rand()*H,length,w*(.26+rand()*.72),colors[i%colors.length],
+          opacity*(.48+rand()*.52),(rand()-.5)*length*.19,(rand()-.5)*length*.53);
+      }
+    }
+    // Broken compressed shadows and their fine lifted, sunlit edges.
+    for(let k=0;k<93;k++){
+      const x=rand()*(W-104)+52,y=rand()*(H-168),h=40+rand()*95,w=3+rand()*9;
+      const d=(rand()-.5)*h*.32,g=(rand()-.5)*h*.22;
+      wash(x,y,h,w,'#413634',.77,g,d);
+      wash(x+w*1.6,y+h*.1,h*.83,w*.42,'#fff0d5',.86,g,d);
+      for(let j=0;j<19;j++){
+        const dx=(rand()-.5)*w*5,dy=rand()*h;
+        wash(x+dx+dy/h*d+Math.sin(dy/h*tau*.9)*g,y+dy,2+rand()**2*25,1+rand()*6,
+          j%5===0?'#ffedc7':'#3a3030',rand()*.56+.27,1.5,rand()*7-4);
+      }
+    }
+    // Clumps of pale lichen follow the bark fractures.
+    for(let i=0;i<135;i++){
+      const x=rand()*(W-72)+36,y=rand()*(H-80)+40;
+      for(let j=0;j<28;j++){
+        const dx=(rand()-.5)*rand()*62,dy=(rand()-.5)*70;
+        c.resetTransform();c.globalAlpha=.24+rand()*.40;
+        c.fillStyle=['#bbb99c','#a89c68','#ded4af','#f0e4c3','#747665'][j%5];
+        c.beginPath();c.ellipse(x+dx+dy*.18,y+dy,1+rand()*4,1+rand()*4,rand()*3,0,tau);c.fill();
+      }
     }
   });
   t.wrapS=t.wrapT=THREE.RepeatWrapping;
@@ -75,34 +89,34 @@ function fanMap(){
       c.translate((slot%2)*512,(slot>>1)*256);
       c.beginPath();c.rect(4,4,504,248);c.clip();
       const heads=[];
-      for(let i=0;i<14;i++){
+      for(let i=0;i<10;i++){
         const u=r()*2-1;
-        const x=256+u*166,y=86+u*u*47+r()*66+u*(slot-1.5)*11;
-        heads.push([x,y,36+r()*42]);
+        const x=256+u*166,y=87+u*u*38+r()*62+u*(slot-1.5)*11;
+        heads.push([x,y,25+r()*42]);
       }
       heads.sort((a,b)=>b[1]-a[1]);
       for(const [x,y,rad] of heads) {
-        c.globalAlpha=.95;c.lineWidth=1+r()*2.5;c.strokeStyle='#564c42';
+        c.globalAlpha=.78;c.lineWidth=1+r()*1.8;c.strokeStyle='#564c42';
         c.beginPath();c.moveTo(256,229);
         c.quadraticCurveTo(x*.7+256*.3,213,x,y+16);c.stroke();
         const g=c.createRadialGradient(x,y,0,x,y,rad);
-        g.addColorStop(0,'#34494aef');g.addColorStop(.52,'#4964658b');g.addColorStop(1,'#718b8e00');
+        g.addColorStop(0,'#34494aef');g.addColorStop(.42,'#4964655e');g.addColorStop(1,'#718b8e00');
         c.fillStyle=g;c.fillRect(x-rad,y-rad,rad*2,rad*2);
       }
       for(const [x,y,rad] of heads) {
-        const tone=(y>135?0:y>103?1:2);
+        const tone=(y>142?0:y>105?1:2);
         const palette=[
           ['#4e6667','#354d4d','#445958','#617472','#687e7d'],
           ['#7b9695','#658082','#435f5e','#8c9f9e','#506d6e'],
           ['#95aeac','#78999d','#9dafac','#7d9b98','#638085']
         ][tone];
-        for(let k=0;k<72;k++) {
+        for(let k=0;k<61;k++) {
           const ang=(r()-.5)*3.7, l=rad*(.42+r()*.96);
           const dx=Math.sin(ang)*l*1.12,dy=-Math.cos(ang)*l;
           const xx=x+(r()-.5)*15,yy=y+17+(r()-.5)*15;
           c.globalAlpha=.35+r()*.58;
-          c.fillStyle=(k%31===0?'#d3bd81':palette[(r()*5)|0]);
-          const w=1+r()*3.5;
+          c.fillStyle=(k%21===0?'#d3bd81':palette[(r()*5)|0]);
+          const w=.95+r()*2.1;
           c.beginPath();c.moveTo(xx,yy);
           c.quadraticCurveTo(xx+dx*.58-w,yy+dy*.45-3,xx+dx,yy+dy);
           c.quadraticCurveTo(xx+dx*.58+w,yy+dy*.45+w,xx,yy);c.fill();
@@ -116,7 +130,7 @@ let shared;
 function paints(){
   if(!shared){
     const wood=new THREE.MeshLambertMaterial({map:barkMap(),vertexColors:true});
-    const foliage=new THREE.MeshBasicMaterial({map:fanMap(),side:THREE.DoubleSide,alphaTest:.235,vertexColors:true});
+    const foliage=new THREE.MeshBasicMaterial({map:fanMap(),side:THREE.DoubleSide,alphaTest:.195,vertexColors:true});
     const contour=new THREE.MeshBasicMaterial({color:0x4e443f,side:THREE.BackSide});
     shared={wood,foliage,contour};
   }
@@ -131,21 +145,23 @@ export function pine(seed=1){
   const v=[],ink=[],t=[],tint=[],idx=[];
   const leaves=[],uv=[],colors=[],ids=[];
   function limb(points,n){
+    // The centreline and tapers are splined together. Use most of the
+    // available rings at the main trunk, preserving angular twig tips.
     if(n>=6){
-      const bends=[];
-      for(let j=1;j<points.length;j++) {
-        const a=points[j-1], b=points[j], f=.44+r()*.12;
-        bends.push(a);
-        const off=Math.min(.075,a[3]*.29);
-        const mid=a.map((v,k)=>v+(b[k]-v)*f+(k<3?s()*off:0));
-        mid[3]*=.91+s()*.075;
-        bends.push(mid);
-      }
-      points=bends.concat([points[points.length-1]]);
+      const steps=n>=9?3:2;
+      const sections=(points.length-1)*steps;
+      const spline=new THREE.CatmullRomCurve3(points.map(p=>new V(...p)));
+      const samples=spline.getPoints(sections);
+      const original=points;
+      points=samples.map((p,i)=>{
+        const f=i/steps,j=Math.min(original.length-2,Math.floor(f));
+        const radius=THREE.MathUtils.lerp(original[j][3],original[j+1][3],f-j);
+        return [...p.toArray(),radius];
+      });
     }
     const path=points.map(p=>new V(p[0],p[1],p[2]));
     let side=new V(0,0,1),length=r()*2;
-    const offset=r(),width=Math.max(1,Math.round(points[0][3]*6));
+    const offset=r();
     const base=v.length/3;
     for(let i=0;i<path.length;i++){
       const p=path[i],radius=points[i][3];
@@ -154,22 +170,24 @@ export function pine(seed=1){
       side.addScaledVector(dir,-dir.dot(side)).normalize();
       const ortho=dir.clone().cross(side);
       if(i>0)length+=p.distanceTo(path[i-1]);
-      const trans=r()*.15,glow=.93+r()*.22;
+      const trans=.09*Math.sin(i*.41),glow=.95+r()*.13;
       for(let k=0;k<=n;k++){
         const a=(k/n)*tau+trans, radial=side.clone().multiplyScalar(Math.cos(a)).addScaledVector(ortho,Math.sin(a));
-        const rad=radius*(1+.117*Math.cos(5*a+i*.25)+.074*Math.sin(a*3+i*.32));
-        const dark=.96+.17*radial.y-.08*Math.sin(a*3)+s()*.05;
+        const rad=radius*(1+.083*Math.cos(5*a+i*.12)+.055*Math.sin(a*3+i*.18));
+        const dark=1.00+.30*radial.y-.115*Math.sin(a*3)+s()*.045;
         const pos=p.clone().addScaledVector(radial,rad);
         v.push(...pos.toArray());
-        ink.push(...pos.addScaledVector(radial,Math.min(.009,radius*.24)).toArray());
-        t.push(offset+width*k/n+i*.018,length*.67);
-        tint.push(glow*dark,glow*dark*1.035,glow*dark*1.14);
+        ink.push(...pos.addScaledVector(radial,Math.min(.006,radius*.17)).toArray());
+        t.push(offset+k/n+.047*Math.sin(i*.26),length*(n===13?.4:n===7?.65:.84));
+        tint.push(glow*dark,glow*dark*1.04,glow*dark*1.12);
         if(k<n&&i>0){
           const b=base+i*(n+1)+k;
           idx.push(b-n-1,b-n,b,b-n,b+1,b);
         }
       }
     }
+    // Small shoots end inside the painted fan and attach inside a larger bough.
+    if(n===4)return;
     for(let j=1;j<n-1;j++){
       const e=base+(n+1)*(path.length-1);
       idx.push(base,base+j+1,base+j,e,e+j,e+j+1);
@@ -189,8 +207,8 @@ export function pine(seed=1){
       for(const [a,b] of [[0,0],[1,0],[1,1],[0,1]]){
         const pt=new V(x,y,z).addScaledVector(right,(a-.5)*w).addScaledVector(up,(b-.1)*w*.51);
         leaves.push(...pt.toArray());
-        uv.push((a+(f%2))*.5,(b+(f>>1))*.5);
-        const val=shade*(.82+b*.24);
+        uv.push((.012+.976*a+(f%2))*.5,(.018+.964*b+(f>>1))*.5);
+        const val=shade*(.78+b*.39);
         colors.push(val*1.02,val,val*.98);
       }
       ids.push(m,m+1,m+2,m,m+2,m+3);
@@ -203,25 +221,25 @@ export function pine(seed=1){
       const [x,y,z]=points[i], angle=r()*tau;
       for(let j=0;j<3;j++){
         const a=angle+j*2.07;
-        const d=(.26+r()*.26)*width,dx=Math.cos(a)*d,dz=Math.sin(a)*d;
-        const h=(.09+r()*.23)*width;
-        const tip=[x+dx,y+h,z+dz,.006];
-        limb([[x,y,z,.022*width],[x+dx*.54,y+h*.22,z+dz*.65,.015*width],tip],4);
-        spray(tip,(.75+r()*.47)*width,a,.84+r()*.54);
+        const d=(.18+r()*.27)*width,dx=Math.cos(a)*d,dz=Math.sin(a)*d;
+        const h=(.08+r()*.21)*width;
+        const tip=[x+dx,y+h,z+dz,.005];
+        limb([[x,y,z,.015*width],[x+dx*.54,y+h*.36,z+dz*.65,.01*width],tip],4);
+        spray(tip,(.65+r()*.48)*width,a,.84+r()*.54);
       }
     }
   }
 
   // Sculpt the rhythm of the main silhouette explicitly. The large low
   // bough bends up and then descends towards the valley at screen left.
-  limb([[0,-.43,0,.6],[0,.1,0,.5],[.18,.56,-.06,.38],[.18,1.12,-.15,.34],
-    [-.02,1.49,-.17,.32],[-.49,1.83,.04,.34],[-.59,2.1,.09,.29],[-.7,2.49,.09,.29],
+  limb([[0,-.43,0,.6],[0,.1,0,.5],[.08,.56,-.06,.38],[.02,1.12,-.15,.34],
+    [-.15,1.49,-.1,.32],[-.42,1.83,.015,.34],[-.57,2.1,.09,.29],[-.72,2.49,.09,.29],
     [-1.04,2.81,0,.28],[-1.23,3.16,-.08,.26],[-1.22,3.65,.04,.25],
     [-1.13,3.94,.1,.23],[-1.22,4.32,.16,.205],[-1.56,4.76,.09,.184],
     [-1.57,5.13,0,.16],[-1.45,5.43,-.18,.124],[-1.53,5.77,-.12,.087]],13);
   for(let k=0;k<7;k++){
-    const a=k*tau/7,dx=Math.cos(a),dz=Math.sin(a),q=.87+r()*.8;
-    limb([[.08,.69,0,.19],[dx*.48,.21,dz*.48,.15],[dx*q*.64,.07,dz*q*.64,.106],[dx*q,-.14,dz*q,.025]],7);
+    const a=k*tau/7,dx=Math.cos(a),dz=Math.sin(a),q=.76+r()*.33;
+    limb([[.04,.53,0,.22],[dx*.37,.09,dz*.37,.18],[dx*q*.64,-.27,dz*q*.64,.13],[dx*q,-1.24,dz*q,.032]],7);
   }
   limb([[-1.19,3.62,.04,.209],[-1.4,3.94,.21,.16],[-1.69,4.08,.19,.143],
     [-1.98,4.05,.04,.13],[-2.26,3.84,.08,.113],[-2.48,3.84,.12,.10],
@@ -240,40 +258,22 @@ export function pine(seed=1){
   crown([[-1.17,3.29,-.09,.116],[-1.53,3.48,-.37,.093],[-1.87,3.29,-.65,.07],[-2,3.4,-1.12,.062],[-2.34,3.42,-1.48,.05],[-2.47,3.25,-1.81,.036],[-2.64,3.28,-2.13,.017]],.86);
   crown([[-1.52,4.75,.09,.073],[-1.66,5.04,.62,.063],[-1.52,5.16,.98,.043],[-1.74,5.29,1.19,.028],[-1.94,5.37,1.43,.015]],1.02);
   crown([[-1.02,2.81,.0,.137],[-.77,3.03,.13,.09],[-.29,3.11,.36,.083],[.1,2.97,.67,.06],[.39,3.12,.93,.04],[.62,3.12,1.13,.025],[.98,3.23,1.14,.016]],.84);
-  // Pine bark peels off along the rising rope of the trunk, forming ragged
-  // ribbons of ink that follow its contour in three dimensions.
-  const knots=randomFor(seed+2030);
-  for(let i=0;i<91;i++){
-    const row=Math.floor(knots()*28)+1, col=Math.floor(knots()*13);
-    const pt=row*14+col;
-    const p=new V().fromArray(v,pt*3);
-    const axis=new V().fromArray(v,(pt+14)*3).sub(p);
-    const cross=new V().fromArray(v,(pt+1)*3).sub(p);
-    const outward=cross.clone().cross(axis).normalize().multiplyScalar(.003);
-    const base=v.length/3;
-    const width=.14+knots()*.31, len=.22+knots()*.54;
-    const shade=i%4===0?1.9:.095+knots()*.08;
-    for(let j=0;j<4;j++){
-      const pos=p.clone().addScaledVector(axis,len*j/3);
-      for(let side=0;side<2;side++){
-        const q=pos.clone().addScaledVector(cross,(side?width*(.58+knots()*.78):0)+knots()*.14).addScaledVector(axis,knots()*.11).add(outward);
-        v.push(...q.toArray());ink.push(...q.toArray());t.push(.37+j*.03,.22+side*.025);
-        tint.push(shade,shade,shade);
-      }
-      if(j>0){
-        const a=base+2*j;
-        idx.push(a-2,a-1,a,a-1,a+1,a);
-      }
-    }
-  }
   // A few dry broken tips remain visible below the pale needles.
   for(const b of [[-2.6,3.94,.19],[-3.81,3.55,.1],[-1.2,4.23,.16],[-1.06,2.92,0],[-1.47,4.74,.07]]){
     const [x,y,z]=b;
-    const y1=y-.19+r()*.26;
-    limb([[x,y,z,.04],[x-.13,y1,z+.21,.027],[x-.34,y1-.04,z+.47,.018],[x-.48,y1+.04,z+.64,.006]],5);
-    limb([[x-.32,y1-.04,z+.44,.015],[x-.32,y1+.13,z+.5,.005]],4);
+    const y1=y-.22+r()*.31;
+    limb([[x,y,z,.04],[x-.13,y1,z+.21,.027],[x-.34,y1-.04,z+.47,.018],[x-.48,y1+.04,z+.64,.003]],5);
+    limb([[x-.32,y1-.04,z+.44,.015],[x-.29,y1+.08,z+.5,.002]],4);
   }
   function assemble(name,mat,positions,indices,uvs,colors){
+    // Smooth variation with height keeps all tips attached and gives
+    // the trees flanking the stone path different lines of growth.
+    const bend=.22*Math.sin(seed*.344);
+    for(let k=0;k<positions.length;k+=3){
+      const y=positions[k+1];
+      positions[k]+=bend*Math.sin(Math.min(1,Math.max(0,y/3.9))*Math.PI);
+      positions[k+2]+=.11*Math.sin(seed+y)*Math.min(1,Math.max(0,y/2));
+    }
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);
     if(uvs)g.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));

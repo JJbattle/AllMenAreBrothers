@@ -6,30 +6,174 @@ const V = (x=0,y=0,z=0) => new THREE.Vector3(x,y,z);
 const {sin,cos,PI,sqrt,pow,max,min} = Math;
 const tau = PI*2, mix = THREE.MathUtils.lerp, clamp = THREE.MathUtils.clamp;
 const down = V(0,-1,0);
-const skin=0xd09978, cheek=0xc88666, warm=0xe5af86, shade=0x965a46;
+const skin=0xd39d7e, cheek=0xc88666, warm=0xe5af86, shade=0x965a46;
 const beard=0x372d2a, hair=0x4d3c35, black=0x251f1e;
-const gold=0xbf8052, light=0xe2ac71, dark=0x8a5234, trim=0xae6739;
-const sash=0x583930, pants=0x8c867c, wrap=0xd1c6b1, edge=0x786451;
+const gold=0xc1875b, light=0xe9b77c, dark=0x8a5234, trim=0xae6739;
+const sash=0x583930, pants=0x8c867c, wrap=0xdfd4be, edge=0x786451;
+
+// One small linear-data atlas. Pigment follows the cloth's angular/height UVs,
+// even as the hem deforms. The broad marks survive mip filtering at a distance.
+let wash;
+function pigment(){
+  if(wash || typeof document==='undefined')return wash||null;
+  const canvas=document.createElement('canvas');
+  canvas.width=canvas.height=1024;
+  const ctx=canvas.getContext('2d');
+  let seed=231;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const brown='#36221d',pale='#ffffef',blue='#343542';
+  function mark(x,y,dx,dy,w,k,ink,alpha){
+    ctx.fillStyle=ink;ctx.globalAlpha=alpha;
+    const length=Math.hypot(dx,dy)||1;
+    const nx=-dy/length,ny=dx/length;
+    ctx.beginPath();ctx.moveTo(x,y);
+    ctx.quadraticCurveTo(x+dx*.46+nx*(k+w),y+dy*.46+ny*(k+w),x+dx,y+dy);
+    ctx.quadraticCurveTo(x+dx*.6+nx*(k-w),y+dy*.6+ny*(k-w),x,y);
+    ctx.fill();
+  }
+  function pleat(x,y,dx,dy,k,w=4){
+    mark(x,y,dx,dy,w*3.8,k,brown,.28);
+    mark(x,y,dx,dy,w,k,brown,.67);
+    mark(x+3,y+4,dx*.82,dy*.8,w*1.6,k,pale,.85);
+    mark(x-2,y-1,dx*.67,dy*.64,w*.36,k,brown,.7);
+  }
+  function seam(y,offset=0){
+    ctx.globalAlpha=.53;ctx.fillStyle=brown;ctx.fillRect(0,y-1,1024,1.9);
+    ctx.globalAlpha=.72;ctx.fillStyle=pale;ctx.fillRect(0,y+1,1024,1.5);
+    for(let x=0;x<1024;x+=13){
+      mark(x,y+offset,8,rand()*1.8-1,1.9,-.6,pale,.96);
+      mark(x,y+offset+1.7,8,0,1.5,0,brown,.78);
+    }
+  }
+  for(let band=0;band<8;band++){
+    ctx.save();ctx.translate(0,band*128);
+    ctx.beginPath();ctx.rect(0,0,1024,128);ctx.clip();
+    ctx.fillStyle='#c3c3c3';ctx.fillRect(0,0,1024,128);
+    const flesh=band===0||band===1, vertical=band===2||band===4||band===7;
+    // A very light wash, crossed by drier strokes following the warp.
+    for(let i=0;i<420;i++){
+      const fine=i>92,x=rand()*1110-40,y=rand()*150-8;
+      const dx=vertical?rand()*30-10:rand()*99+20;
+      const dy=vertical?rand()*58+13:rand()*14-4;
+      mark(x,y,dx,dy,fine?1.7:19,rand()*16-8,rand()>.58?blue:pale,
+          (fine?.24:.15)*(flesh?.45:1));
+    }
+    if(band===1){
+      // Anatomical planes of the exposed shoulder, neck and scapula.
+      mark(489,15,92,8,24,8,brown,.31);
+      mark(510,22,2,52,7,-5,brown,.42);
+      mark(515,21,4,37,8,-2,pale,.77);
+      mark(521,34,87,17,16,-8,pale,.48);
+      mark(524,29,82,18,8,-8,pale,.55);
+      mark(530,55,88,-2,12,23,brown,.135);
+      mark(531,51,65,6,2.5,15,brown,.44);
+      mark(625,61,51,-15,11,-12,brown,.27);
+      mark(540,30,98,10,3,-8,pale,.84);
+      mark(850,59,112,12,11,15,brown,.145);
+      mark(874,65,98,10,4,12,brown,.235);
+      mark(880,40,95,-9,7,13,pale,.46);
+    }
+    if(band===2){
+      // Waist gathers taper towards the weighted, twice-turned hem.
+      for(let i=0;i<16;i++){
+        const x=i*64+rand()*33,dx=rand()*90-56;
+        pleat(x,2,dx,30+rand()*74,rand()*22-12,2.7+rand()*4);
+        mark(x+12,0,dx-22,42,12,2,blue,.33);
+        if(i%3)pleat(x-34,118,rand()*53-20,-30-rand()*44,-8,3);
+      }
+      pleat(448,118,82,-93,-10,5);
+      pleat(518,116,48,-41,-11,3);
+      seam(108,5);seam(122,-4);
+    }
+    if(band===3){
+      for(let i=0;i<11;i++){
+        const x=i*95+rand()*68;
+        pleat(x,89+rand()*34,rand()*160-80,-78*rand()-10,32*rand()-17,3.5);
+      }
+      pleat(360,35,159,21,25);
+      pleat(412,55,88,37,11);
+      pleat(564,96,-107,-3,28);
+      pleat(363,45,31,47,-6);
+      seam(13,5);
+    }
+    if(band===4 || band===5){
+      for(let i=0;i<11;i++){
+        const x=i*102+rand()*53;
+        pleat(x,103,rand()*178-110,-20-rand()*55,-5+rand()*22,4);
+        if(i%2)pleat(x,14,70+rand()*51,35,-9,3);
+      }
+      if(band===4)seam(94,6);
+    }
+    if(band===6){
+      seam(99,-5);seam(80,6);
+      seam(64,6);
+      for(const x of [34,470,497,531,940,982]){
+        mark(x,16,7,67,8,10,brown,.7);
+        mark(x+3,20,10,58,5,9,pale,.9);
+      }
+      for(let i=0;i<28;i++){
+        const x=rand()*1024;
+        mark(x,rand()*35+21,rand()*59,31,7,10,pale,.59);
+      }
+    }
+    if(band===0){
+      // Subtle planes on the forearm and deltoid, broken ink at the elbow.
+      mark(482,10,97,56,38,-39,pale,.36);
+      mark(485,47,159,-13,17,22,brown,.14);
+      mark(523,55,95,-12,4,16,brown,.38);
+      mark(633,83,143,-14,18,5,pale,.4);
+      mark(654,67,96,-9,4,14,brown,.31);
+      mark(660,88,73,-28,8,6,brown,.18);
+      mark(722,60,49,-31,4,8,brown,.32);
+      mark(231,27,85,43,18,13,brown,.17);
+      mark(269,26,72,36,12,12,pale,.62);
+      mark(154,93,44,-20,8,-9,brown,.2);
+    }
+    if(band===7){
+      for(let i=0;i<120;i++)mark(i*8.6,rand()*60,rand()*18-13,47+rand()*75,rand()*6+2,7,
+        i%3?pale:brown,.71);
+    }
+    ctx.restore();
+  }
+  wash=new THREE.CanvasTexture(canvas);
+  wash.anisotropy=2;
+  return wash;
+}
+
+// Keep lighting continuous across the duplicate vertices of the wrap seam.
+function normals(g,seams){
+  g.computeVertexNormals();
+  const a=g.attributes.normal.array;
+  for(let j=0;j<seams.length;j+=2){
+    const i=seams[j],k=seams[j+1];
+    const x=a[i]+a[k],y=a[i+1]+a[k+1],z=a[i+2]+a[k+2];
+    const scale=1/(Math.sqrt(x*x+y*y+z*z)||1);
+    a[i]=a[k]=x*scale;a[i+1]=a[k+1]=y*scale;a[i+2]=a[k+2]=z*scale;
+  }
+}
 
 class Part {
   constructor(){
-    this.positions=[]; this.colors=[]; this.indices=[];
+    this.positions=[]; this.colors=[]; this.indices=[]; this.uvs=[]; this.seams=[];
     this.color=new THREE.Color();
   }
   // Parametric rings. U winds around the body, V goes from heel to crown.
-  rings(color,n,m,point){
+  rings(color,n,m,point,band=0){
     const start=this.positions.length/3;
     if (typeof color !== 'function') this.color.setHex(color);
-    for(let j=0;j<=m;j++)for(let i=0;i<n;i++){
-      const a=tau*i/n,t=j/m;
+    for(let j=0;j<=m;j++)for(let i=0;i<=n;i++){
+      const a=tau*(i%n)/n,t=j/m;
       const [x,y,z,value=1]=point(a,t,j);
       if (typeof color==='function') this.color.setHex(color(a,t,j));
       const c=this.color;
       this.positions.push(x,y,z);
       this.colors.push(c.r*value,c.g*value,c.b*value);
-      if (j<m){
-        const k=start+n*j+i,l=start+n*j+(i+1)%n;
-        this.indices.push(k,l,k+n,k+n,l,l+n);
+      // Sample a clean area for the shaved scalp, away from the arm creases.
+      this.uvs.push(i/n,band<0?1-(8+20*(1-t))/1024:1-(band*128+6+116*(1-t))/1024);
+      const k=start+(n+1)*j+i;
+      if (i===0)this.seams.push(k*3,(k+n)*3);
+      if (j<m && i<n){
+        this.indices.push(k,k+1,k+n+1,k+n+1,k+1,k+n+2);
       }
     }
   }
@@ -40,14 +184,14 @@ class Part {
     });
   }
   // Rows [height, radius X, radius Z, forward offset, lateral offset, folds]
-  loft(color,rows,n=20){
+  loft(color,rows,n=20,band=0){
     this.rings(color,n,rows.length-1,(a,t,j)=>{
       const [y,rx,rz=rx,z=0,x=0,fold=0]=rows[j];
       const q=sin(7*a+1.9*t)+.5*sin(4*a-2*t)+.3*sin(12*a-2*t);
       const r=1+fold*q;
       return [x+rx*sin(a)*r,y+fold*.075*sin(5*a+t),z+rz*cos(a)*r,
               .90+.13*t+fold*2.1*q+.026*sin(a*3+t*4)];
-    });
+    },color===gold?4:color===pants?5:color===0x62564f?6:band);
   }
   // Tapered brush marks following the surface, also used for the belt cord.
   line(color,p,r,n=6,segments=p.length*2){
@@ -65,7 +209,8 @@ class Part {
     const g=new THREE.BufferGeometry();
     g.setAttribute('position',new THREE.Float32BufferAttribute(this.positions,3));
     g.setAttribute('color',new THREE.Float32BufferAttribute(this.colors,3));
-    g.setIndex(this.indices);g.computeVertexNormals();
+    g.setAttribute('uv',new THREE.Float32BufferAttribute(this.uvs,2));
+    g.setIndex(this.indices);normals(g,this.seams);
     const obj=new THREE.Mesh(g,materials.paint);
     obj.castShadow=obj.receiveShadow=true;
     if(outline)obj.add(new THREE.Mesh(g,materials.ink));
@@ -81,14 +226,14 @@ function makeFace(parent,materials){
     [.078,.138,.133,.01],[.125,.135,.145,.001],[.178,.132,.139,-.003],
     [.215,.12,.128,-.006],[.244,.102,.107,-.008],[.265,.076,.083,-.009],
     [.28,.044,.044,-.009],[.285,0,0,-.008]
-  ],28);
+  ],28,-1);
   // Dark crescent of stubble behind a shaved crown.
   p.rings(hair,30,4,(a,t)=>{
     const h=pow(max(0,.38-.62*cos(a)),.63);
     const b=.107-.041*h+.077*h*t+.008*sin(a*13)*h;
     const s=h>0?1.025:.87;
-    return [.136*sin(a)*s,b,.144*cos(a)*s-.002,.69+.48*t];
-  });
+    return [.136*sin(a)*s,b,.144*cos(a)*s-.002,.71+.85*t*t+.33*pow(sin(a*8),2)];
+  },7);
   p.oval(beard,0,.021,.065,.127,.09,.097,0,20);
   for(let i=-5;i<=5;i++){
     const x=i*.0185;
@@ -136,10 +281,9 @@ function chest(parent,materials){
     const delta=pow(max(0,cos(a+.61)),10);
     const lift=[0,0,0,0,-.014,.04,.024,.004,0,0,0,0][i];
     return [sin(a)*rx,y,z+cos(a)*rz+delta*lift,.93+.14*t+delta*lift*3];
-  });
+  },1);
   p.oval(shade,-.179,.407,.207,.012,.008,.004);
   p.oval(cheek,0,.162,.281,.012,.009,.007);
-  p.line(shade,[[0,.59,-.14],[-.02,.478,-.21],[0,.456,-.21]],t=>.002*sin(PI*t));
   // Cloth winds from above the left shoulder around the exposed right ribs.
   function robe(a,t){
     const shoulder=pow(.5+.5*sin(a),1.25);
@@ -152,7 +296,7 @@ function chest(parent,materials){
     const x=mix(l[1],r[1],u),z=mix(l[2],r[2],u),offset=mix(l[3],r[3],u);
     return [(x+q)*sin(a),h,(z+q)*cos(a)+offset,.91+.133*fold];
   }
-  p.rings(gold,56,27,robe);
+  p.rings(gold,56,27,robe,3);
   for (const [k,col,rad] of [[1,dark,.012],[.978,light,.008],[.89,trim,.005],[.48,dark,.003],[.35,trim,.004]]) {
     const path=Array.from({length:49},(_,i)=>robe(i*tau/48,k).slice(0,3));
     p.line(col,path,rad,6,72);
@@ -183,10 +327,10 @@ function hem(parent,materials){
   p.rings((a,t,j)=>j===0?dark:j===1?light:j===2?trim:gold,n,m,(a,t)=>{
     const fold=.94+.125*(sin(11*a-2*t)+.72*cos(7*a+6*t)+.55*sin(5*a+3*t));
     return [0,0,0,fold];
-  });
+  },2);
   const skirt=p.mesh(parent,materials);
   skirt.frustumCulled=skirt.children[0].frustumCulled=false;
-  const g=skirt.geometry, pos=g.attributes.position;
+  const g=skirt.geometry, pos=g.attributes.position, seams=p.seams;
   pos.setUsage(THREE.DynamicDrawUsage);
   const samples=Array.from({length:n},(_,i)=>{
     const a=i*tau/n,s=sin(a),c=cos(a),forward=max(0,c);
@@ -236,10 +380,11 @@ function hem(parent,materials){
           y+=raised*d*(.145+.101*sin(PI*d));
           z+=raised*d*.075;
         }
-        pos.setXYZ(j*n+i,x,y,z);
+        pos.setXYZ(j*(n+1)+i,x,y,z);
+        if(i===0)pos.setXYZ(j*(n+1)+n,x,y,z);
       }
     }
-    pos.needsUpdate=true;g.computeVertexNormals();
+    pos.needsUpdate=true;normals(g,seams);
   };
 }
 
@@ -255,10 +400,10 @@ function limbs(root,materials,s){
     const y=-.421+j*.05,rad=.071+.0058*j;
     q.rings((a,t,i)=>i===0?edge:wrap,16,3,(ang,t)=>{
       const w=rad+t*.005+.004*sin(PI*t);
-      return [w*sin(ang),y+t*.052+s*.023*sin(ang),w*cos(ang),.76+.26*t];
+      return [w*sin(ang),y+t*.052+s*.023*sin(ang),w*cos(ang),.68+.35*t+.11*sin(3*ang+j*.9)];
     });
   }
-  r.loft(0x50443e,[[-.101,0,0,.064],[-.101,.091,.166,.068],[-.074,.093,.17,.067],
+  r.loft(0x62564f,[[-.101,0,0,.064],[-.101,.091,.166,.068],[-.074,.093,.17,.067],
     [-.049,.089,.168,.065],[-.03,.086,.15,.053],[.001,.079,.115,.023],[.027,.074,.073,0],[.03,0]]);
   r.loft(0x937d67,[[-.099,.093,.167,.068],[-.091,.094,.17,.068],[-.082,.093,.17,.067]]);
   r.line(edge,[[-.084,-.048,.08],[0,-.013,.124],[.084,-.048,.08]],.008);
@@ -315,8 +460,9 @@ function solve(a,b,start,end,pole,l1,l2){
 }
 
 export function makeMonk(){
+  const map=pigment();
   const materials={
-    paint:new THREE.MeshLambertMaterial({vertexColors:true}),
+    paint:new THREE.MeshLambertMaterial({vertexColors:true,map,color:new THREE.Color().setScalar(map?1.37:1)}),
     ink:new THREE.MeshBasicMaterial({color:0x563d32,side:THREE.BackSide})
   };
   materials.ink.onBeforeCompile=shader=>{
