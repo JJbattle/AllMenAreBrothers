@@ -1,3 +1,4 @@
+import {origin,jarSpot,benches} from './terrace.js';
 import * as T from 'three';
 
 // One fixed local wash for the terrace and path. The map stays in world space.
@@ -17,16 +18,18 @@ export function groundWash(random) {
     g.fillStyle=a;g.fillRect(-1,-1,2,2);g.restore();
   }
   // The stone bench feet and the little jar each need a narrow dark contact.
-  for(const [x,n] of [[-1.47,2.265],[-.40,2.265],[-.22,1.59]]){
+  const [a,b,c0,d]=benches[0],mid=(a+b)/2+origin.x,row=(c0+d)/2+origin.n;
+  for(const [x,n] of [[mid-.32*(b-a),row],[mid+.32*(b-a),row],[jarSpot.x,jarSpot.n]]){
     stain(x,n,.55,.47,.52);
     stain(x,n,.27,.26,.86);
   }
-  for(const x of [.18,3.83])for(const n of [2.14,5.83])stain(x,n,.89,.65,.68);
-  for(let i=0;i<11;i++){
-    stain(-6.67,i-4.56,.71,1.04,.43);
-    if(i<5)stain(i,2.07,1.12,.27,.45);
-    if(i<5)stain(.05,i+2.21,.19,1.16,.45);
-    if(i<5)stain(3.92,i+2.21,.31,1.16,.47);
+  for(const x of [.18,3.83])for(const n of [2.14,5.83])stain(origin.x+x,origin.n+n,.89,.65,.68);
+  for(let i=0;i<11;i++)stain(-6.67,i-4.56,.71,1.04,.43);
+  for(let i=0;i<5;i++){
+    stain(origin.x+i,origin.n+2.07,1.12,.27,.45);
+    stain(origin.x+.05,origin.n+i+2.21,.19,1.16,.45);
+    stain(origin.x+3.92,origin.n+i+2.21,.31,1.16,.47);
+    stain(origin.x+i,origin.n+5.97,1.13,.28,.46);
   }
   // Flat stains, broken contours and dots collect at the margins of the path.
   for(let i=0;i<230;i++) {

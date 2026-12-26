@@ -1,13 +1,24 @@
 import assert from "node:assert/strict";
 import {clear, height, pathTo, translate, end, seat} from "./src/route.js";
 
-const start={x:-1.22,n:1.26};
+import {standPoint as start,atPavilion,jarSpot,returnPoint,practice} from './src/terrace.js';
 const turn={x:4.36,n:16.14};
 assert(clear(start.x,start.n));
 assert(!clear(seat.x,seat.n)); // A seated pose is permitted only during the opening.
 assert(!clear(-6.5,1));
-assert(!clear(.2,2.2));
-assert(!clear(-.22,1.59));
+const westPost=atPavilion(.2,2.2);
+assert(!clear(westPost.x,westPost.n));
+assert(!clear(jarSpot.x,jarSpot.n));
+assert(clear(.2,2.2)&&clear(-.22,1.59)); // The old pillar and jar are gone.
+assert.equal(height(returnPoint.x,returnPoint.n),.08);
+assert.equal(height(2,4),0);
+for(let i=0;i<=practice.width*10;i++)for(let j=0;j<=practice.depth*10;j++){
+  const x=practice.x+i/10,n=practice.n+j/10;
+  assert(clear(x,n),'Blocked training area '+x+','+n);
+  assert.equal(height(x,n),0);
+}
+for(let i=0;i<=5;i++)for(const x of [4.85,6,7.1])assert(clear(x,5.5+i*.10));
+console.log('Terrace OK: 8 × 6 m practice area, clear approach to upper steps.');
 assert(!clear(2,7));
 assert(!clear(4.36,end+.1));
 assert.equal(height(6,6),0);
@@ -33,7 +44,7 @@ function walk(from,to) {
   }
   assert(Math.hypot(p.x-to.x,p.n-to.n)<.001);
 }
-for(const point of [start,{x:1.94,n:3.7},{x:-4.46,n:2.5},{x:-5,n:-7}]){
+for(const point of [start,returnPoint,{x:-5.74,n:-2.26},{x:-5,n:-7}]){
   walk(point,turn);
   walk(turn,point);
 }
@@ -80,3 +91,18 @@ for(let i=0;i<data.length;i++){
 }
 for(let i=0;i<4;i++)assert(hi[i]-lo[i]>20,'Blank relief channel '+i);
 console.log('Stone OK: continuous terrace and stair support, four relief channels.');
+
+// Sample the non-playable extension on both sides of the turn. It must
+// provide a real landing before the first transverse step drops away.
+import {lowerBend} from './src/descent.js';
+const stones=[];
+lowerBend((x,n,w,l,z,h)=>stones.push({x,n,w,l,top:z+h}),()=>{},()=>{},(a,b)=>(a+b)/2);
+function level(x,n){
+  return Math.max(...stones.filter(q=>x>=q.x&&x<=q.x+q.w&&n>=q.n&&n<=q.n+q.l).map(q=>q.top));
+}
+for(const n of [-11.83,-11.07,-10.84,-9.16]){
+  for(const x of [-6.2,-5.1,-3.77])assert(Math.abs(level(x,n)+1.5)<.01);
+  for(let i=0;i<12;i++)assert(Math.abs(level(-3.3+.4*i,n)+1.5+.15*(i+1))<.001);
+}
+assert(clear(-5,-8.25)&&!clear(-5,-8.26));
+console.log('Lower bend OK: level landing, 12 scenic steps, original walking limit.');

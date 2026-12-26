@@ -1,3 +1,4 @@
+import {underRoof,origin} from './terrace.js';
 import * as T from 'three';
 import rockURL from '../assets/stone.webp';
 import soilURL from '../assets/earth.webp';
@@ -6,6 +7,7 @@ import {wildflowers} from './undergrowth.js';
 import {surface,groundWash} from './wash.js';
 import {pine} from './pine.js';
 import {terraceSkirt} from './escarpment.js';
+import {lowerBend} from './descent.js';
 import {stoneRelief} from './relief.js';
 
 const {sin,cos,PI,abs,min,max,pow} = Math;
@@ -182,7 +184,7 @@ export async function terrain(scene,clock){
   }
   for(let i=0;i<13;i++){
     const n=-10+i*.9;
-    if(n< -5.3)block(-2.35,n,-4,1.21,1.35,range(2.25,3.45),.28,.1);
+    if(n< -5.3)block(-2.35,max(-8.05,n),-4,1.21,n< -8?.96:1.35,range(2.25,3.45),.28,.1);
     if(n< -6.5)block(-7.7,n,-4,1.22,1.72,range(2.1,3.4),-.32,.23);
   }
   for(let x=-2.2;x<8.5;x+=1.29)block(x,-6.55,-3,1.35,1.62,x>5?range(2.6,3.72):range(2.48,3.19),.34,-.4);
@@ -195,7 +197,8 @@ export async function terrain(scene,clock){
   }
   for(let n=7.1;n<23;n+=1.38) {
     const edge=lane(n)[0], h=n<10?range(1,2.5):n<13?range(2.5,3.8):range(4.1,6.32);
-    block(edge-1.32,n,-2.4,1.67,1.69,h+2.4,-.4,.04);
+    // Set the shoulder above the first tread back from the practice floor.
+    block(edge-1.32,max(7.82,n),-2.4,1.67,1.69,h+2.4,-.4,.04);
     if(n>11)block(edge-3.6,n,-5,2.61,2.36,h+3.1,-.47,.1);
   }
   for(let i=-2;i<14;i+=2.18)block(i,23.4,-2,3.01,3,range(7,12),.26,.67);
@@ -219,7 +222,7 @@ export async function terrain(scene,clock){
   plant(2.24,12.78,1.38,.91,3.62);
   plant(6.7,15.12,2,1.14,-.53,1);
   plant(3.18,18.9,2,1.16,3.23);
-  plant(-4.95,-10,-2.3,.76,2.48,1);
+  plant(-6.85,-12.6,-1.78,.72,2.48,1);
   function grass(x,n,z,size){
     ground.stain(x,n,.32,.24,.61);
     if(size>.3)brush.add(x,n,z+.022,size*1.22,herb()>.38?2:0);
@@ -242,7 +245,7 @@ export async function terrain(scene,clock){
     let x=(n<=6&&side?-6.78:lane(n)[side?0:1])+(side?1:-1)*range(-.45,.23);
     if(i%5===0){x=range(-6.5,4.1);n=range(5.71,6)}
     if(i%9===0){x=range(-3,7);n=range(-5,-4.68)}
-    if(n>1.95&&n<6&&x>-.12&&x<4.13)continue;
+    if(underRoof(x,n,.13))continue;
     const z=height(x,n);
     if(i%2===0)grass(x,n,z-.043,range(.1,.74));
     if(i%3===0)block(x,n,z-.067,range(.044,.24),range(.09,.21),range(.068,.28),.15,.15,.82);
@@ -262,7 +265,7 @@ export async function terrain(scene,clock){
   }
   for(let i=0;i<440;i++){
     const x=range(-6.85,7.4),n=range(-4.91,5.94),a=r()*6.28,b=range(.012,.084);
-    if((x>0&&x<4&&n>2)||r()<.6&&abs(x)<5)continue;
+    if(underRoof(x,n)||r()<.6&&abs(x)<5)continue;
     leaves.face([[x,n,.007],[x+sin(a)*b,n+cos(a)*b,.012],[x+(sin(a)+.25)*b,n+(cos(a)-.4)*b,.009]],mul(0xc89c56,range(.59,1.35)));
   }
   // Broken flat flags and ragged stone edges lose definition towards
@@ -305,6 +308,7 @@ export async function terrain(scene,clock){
     const n=-7.8+i*.86;
     block(-11.3,n,-8.6,range(1.3,2.23),range(1.1,1.91),range(3.65,5.9),.25,-.3,.89);
   }
+  lowerBend(slab,block,grass,range);
   for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
     const mesh=batch.mesh(surface(rock,soil,type,shade,clock,ground.map,relief),type);scene.add(mesh);
     if(batch===crags)colliders.push(mesh);
@@ -316,7 +320,8 @@ export async function terrain(scene,clock){
     brush.add(x,n,z+.004,size,Math.floor(herb()*4));
     ground.stain(x,n,size*.63,size*.64,.65);
   }
-  for(let [x,n,z,size] of [[-.08,2.05,0,.16],[.14,1.94,.01,.23],[1.2,1.97,0,.11],[3.85,1.91,.01,.24],[4.02,2.2,.01,.32],[4.2,5.45,.06,.36],[-.19,4.68,.01,.2],[-1.69,2.31,.01,.13],[-6.42,-3.71,.01,.48],[5.36,-4.61,.022,.54],[-1.1,-4.92,.008,.68],[4.18,-4.81,.03,.76]]){
+  const byPavilion=[[-.08,2.05,0,.16],[.14,1.94,.01,.23],[1.2,1.97,0,.11],[3.85,1.91,.01,.24],[4.02,2.2,.01,.32],[-.19,4.68,.01,.2],[-.59,1.24,.01,.13],[.4,6.03,.01,.26]].map(([x,n,z,h])=>[x+origin.x,n+origin.n,z,h]);
+  for(let [x,n,z,size] of [...byPavilion,[4.2,5.45,.06,.36],[-6.42,-3.71,.01,.48],[5.36,-4.61,.022,.54],[-1.1,-4.92,.008,.68],[4.18,-4.81,.03,.76]]){
     brush.add(x,n,z,size,Math.floor(herb()*4));
     ground.stain(x,n,size*.84,size*.76,.67);
   }

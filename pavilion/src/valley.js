@@ -1,3 +1,5 @@
+import {overlook} from './terrace.js';
+import {townLayers} from './town.js';
 import * as T from 'three';
 import valleyUrl from '../assets/valley.webp';
 
@@ -8,9 +10,10 @@ export async function valley(scene,clock) {
   art.colorSpace=T.SRGBColorSpace;
   art.wrapS=art.wrapT=T.ClampToEdgeWrapping;
   art.anisotropy=4;
+  const layers=townLayers();
   const mat=new T.ShaderMaterial({
     depthWrite:false,side:T.BackSide,
-    uniforms:{art:{value:art},time:clock},
+    uniforms:{art:{value:art},time:clock,eye:{value:new T.Vector3(...overlook.eye)},...layers.uniforms},
     vertexShader:`varying vec3 ray;
     void main(){
       ray=position;
@@ -18,15 +21,17 @@ export async function valley(scene,clock) {
     }`,
     fragmentShader:`uniform sampler2D art;
     uniform float time;
+    uniform vec3 eye;
     varying vec3 ray;
-    // Rotate to the painted view first. theta=0 points at the river bend.
+    ${layers.glsl}
+    // Rotate to the painted view first. theta=0 points at the market street.
     // Avoid an unwrapped longitude in the rear hemisphere, where the two
     // spheres previously crossed the atan branch cut at different pixels.
     vec3 projectValley(vec3 d,float radius){
-      vec3 delta=cameraPosition-vec3(10.55,5.45,12.7);
+      vec3 delta=cameraPosition-eye;
       float c=dot(delta,d);
       vec3 p=normalize(delta+d*(sqrt(radius*radius-dot(delta,delta)+c*c)-c));
-      const vec2 axis=vec2(-.804599078,-.593818426);
+      const vec2 axis=vec2(-0.724287174,-0.689498433);
       return vec3(dot(p.xz,vec2(-axis.y,axis.x)),p.y,dot(p.xz,axis));
     }
     vec2 painting(vec3 p){
@@ -42,9 +47,7 @@ export async function valley(scene,clock) {
       float front=smoothstep(.46,.72,farRay.z);
       float border=.027*sin(uv.y*18.)+.016*sin(uv.y*33.);
       float original=front*smoothstep(.006,.157,uv.x+border)*(1.-smoothstep(.913,1.004,uv.x+border));
-      float river=smoothstep(.15,.32,uv.x)*(1.-smoothstep(.45,.57,uv.x))*(1.-smoothstep(.17,.28,uv.y));
-      uv.x+=sin(uv.y*540.+time*1.42+sin(uv.x*120.))*.0007*river;
-      vec3 valley=texture2D(art,uv).rgb;
+      vec3 valley=paintTown(texture2D(art,uv).rgb,uv,time);
 
       // Two overlapping projections across the *upper* ridges only. At the
       // edge of each projection the other one takes over, without reversing
@@ -70,8 +73,8 @@ export async function valley(scene,clock) {
       vec3 fog=mix(low,high,.28+.42*smoothstep(.52,.89,high.g));
       fog=mix(fog,vec3(.94,.949,.96),.22);
 
-      ridgeA=mix(fog,ridgeA,smoothstep(.528,.64,a.y));
-      ridgeB=mix(fog,ridgeB,smoothstep(.528,.64,b.y));
+      ridgeA=mix(fog,ridgeA,smoothstep(.56,.655,a.y));
+      ridgeB=mix(fog,ridgeB,smoothstep(.56,.655,b.y));
       vec3 peaks=mix(ridgeA,ridgeB,smoothstep(.47,.84,abs(h.x)));
       vec3 col=mix(peaks,mix(fog,valley,smoothstep(-.018,.143,uv.y)),original);
       float cloud=sin(uv.x*20.+time*.18+sin(uv.y*23.))*.5+.5;

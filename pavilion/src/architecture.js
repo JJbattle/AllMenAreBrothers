@@ -1,3 +1,4 @@
+import {origin,benches} from './terrace.js';
 import {stoneTexture,createSlab,shadeStone} from './masonry.js';
 // The timber frame and benches share their footprint with Wutai.obj.
 // Local origin below the roof centre. x east, z south, y up, all in metres.
@@ -152,6 +153,7 @@ function wash(kind) {
 export function makePavilion() {
   const group=new T.Group();
   group.name='半山酒亭';
+  group.position.set(origin.x,0,-origin.n);
   let seed=4216;
   const rand=()=> (seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296;
   const V=(x,y,z)=>new T.Vector3(x,y,z);
@@ -264,7 +266,7 @@ export function makePavilion() {
       u=e;
     }
   }
-  for (const [a,b,c,d] of [[-1.77,-.1,2.07,2.46],[.37,.76,2.62,5.32],[.95,3.38,5.30,5.68],[3.22,3.65,2.62,5.04]]){
+  for (const [a,b,c,d] of benches){
     const x=(a+b)/2-2,z=4-(c+d)/2,w=b-a,l=d-c;
     for(const s of [-1,1]){
       const X=x+s*.32*(w>l?w:0),Z=z+s*.32*(l>w?l:0);

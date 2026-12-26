@@ -1,3 +1,4 @@
+import {atPavilion,standPoint,returnPoint,jarSpot,overlook} from './terrace.js';
 import * as T from 'three';
 import {terrain,randomStream} from './land.js';
 import {valley} from './valley.js';
@@ -15,11 +16,12 @@ const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
 const player={...seat,dir:-.52};
 let renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
-let yaw=.735,pitch=.193,zoom=1,twist=0,auto=false,guideIndex=0;
+let market=location.hash==="#market";
+let yaw=overlook.yaw,pitch=market?.192:overlook.pitch,zoom=1,twist=0,auto=false,guideIndex=0;
 let last=0,shadeDirty=true,arm=5.8,turning=0,low=false,slow=0,sleeper;
 let keys=new Set(),joy={x:0,y:0},drag=null,joystick=null;
 const posture=t=>clamp(t,0,1);
-const stops=[{x:-2.84,n:.05},{x:-4.46,n:2.5},{x:-1.7,n:.75},{x:5.89,n:.25},{x:6,n:6.5},{x:5.89,n:10},{x:4.17,n:14.28},{x:4.36,n:16.14}];
+const stops=[{x:-5.74,n:-2.26},{x:-4.31,n:-2.34},{x:-.8,n:-1.27},{x:5.89,n:.25},{x:6,n:6.5},{x:5.89,n:10},{x:4.17,n:14.28},{x:4.36,n:16.14}];
 function jar(){
   const c=document.createElement('canvas');c.width=512;c.height=256;
   const g=c.getContext('2d'),rnd=randomStream(336),base=g.createLinearGradient(0,0,0,256);
@@ -48,7 +50,7 @@ function jar(){
     const tail=new T.Mesh(new T.BoxGeometry(.045,.18,.019),red);
     tail.position.set(i*.042,.317,.157);tail.rotation.set(-.58,0,i*.38);a.add(tail)
   }
-  a.traverse(o=>{o.castShadow=o.receiveShadow=true});a.position.set(-.22,0,-1.59);
+  a.traverse(o=>{o.castShadow=o.receiveShadow=true});a.position.set(jarSpot.x,0,-jarSpot.n);
   return a;
 }
 function shadowDisc(){
@@ -68,7 +70,7 @@ function showControls(){
   $('guide').hidden=mode!=='walk';$('act').hidden=mode!=='sit';
   $('title').classList.toggle('sm',mode!=='sit');
   $('joy').classList.toggle('show',mode==='walk'&&touch);
-  $('reset').hidden=mode==='sit'&&abs(twist)<.001&&zoom===1&&pitch===.193;
+  $('reset').hidden=mode==='sit'&&abs(twist)<.001&&zoom===1&&pitch===overlook.pitch&&!market;
 }
 function standUp(){
   if(mode!=='sit')return;
@@ -77,15 +79,16 @@ function standUp(){
 function manual(){
   if(auto||queue.length){auto=false;queue=[];showControls()}
 }
-function reset(){
-  mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=.735;twist=0;pitch=.193;zoom=1;arm=5.8;
+function reset(showTown=false){
+  market=showTown;
+  mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=market?.192:overlook.pitch;zoom=1;arm=5.8;
   Object.assign(player,seat,{dir:-.52});turning=0;targetMode='';clearInput();say('');showControls()
 }
 function guide(){
   if(auto){manual();say('');return}
   if(mode==='sit')standUp();
   say('');
-  auto=true;targetMode=player.n>13?'back':'up';guideIndex=targetMode==='back'?7:(player.n>6?6:player.x>2?3:0);
+  auto=true;targetMode=player.n>13?'back':'up';guideIndex=targetMode==='back'?7:(player.n>6?6:player.x>-.9?3:0);
   queue=[];showControls();
 }
 function update(dt){
@@ -93,8 +96,8 @@ function update(dt){
   let moved=0;
   if(mode==='rise'){
     stand=Math.min(1,stand+dt/1.35);
-    p.x=mix(seat.x,-1.22,smooth(posture(stand*1.23)));
-    p.n=mix(seat.n,1.26,smooth(posture((stand-.26)/.74)));
+    p.x=mix(seat.x,standPoint.x,smooth(posture(stand*1.23)));
+    p.n=mix(seat.n,standPoint.n,smooth(posture((stand-.26)/.74)));
     p.dir=mix(-.52,-.39,smooth(stand));
     if(stand===1){
       mode='walk';arm=5.8;yaw=.46;pitch=.355;zoom=1;showControls();
@@ -111,7 +114,7 @@ function update(dt){
       translate(p,(x*cos(yaw)-y*sin(yaw))*s,(y*cos(yaw)+x*sin(yaw))*s);
     }else{
       if(auto&&queue.length===0){
-        const point=targetMode==='up'?stops[guideIndex]:[stops[6],stops[5],stops[4],stops[3],{x:1.91,n:.38},{x:1.94,n:3.7}][7-guideIndex];
+        const point=targetMode==='up'?stops[guideIndex]:[stops[6],stops[5],stops[4],stops[3],atPavilion(1.91,1.22),returnPoint][7-guideIndex];
         guideIndex+=targetMode==='up'?1:-1;
         if(point)queue=pathTo(p,point);
         else{
@@ -172,15 +175,17 @@ function camera(dt) {
   const ratio=cam.aspect;
   const vertical=ratio<1, narrow=clamp((1.63-ratio)/.96,0,1);
   const a=mode==='walk'?1:smooth(stand);
-  let lens=mix(34+narrow*15,52+narrow*10,a);
-  if(ratio>2)lens-=Math.min(8,(ratio-2)*10);
+  const closeup=market&&mode!=='walk';
+  let lens=mix(closeup?(18.4+narrow*12)*zoom:38+narrow*14,52+narrow*10,a);
+  if(ratio>2&&!closeup)lens-=Math.min(8,(ratio-2)*10);
   cam.fov=lens;
-  const openYaw=.735+twist-.19*narrow;
+  const openYaw=(closeup?1.013+.044*narrow:overlook.yaw-.025*narrow)+twist;
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
   const desired=(vertical?6.18:5.7)*zoom;
   target.set(player.x,monk.root.position.y+1.20,-player.n);
   offset.set(sin(theta)*cos(elev),sin(elev),cos(theta)*cos(elev));
-  const base=new T.Vector3(10.55,5.45,12.7).addScaledVector(new T.Vector3(sin(.735)*cos(.193),sin(.193),cos(.735)),(zoom-1)*14);
+  const base=new T.Vector3(...overlook.eye);
+  if(!closeup)base.addScaledVector(new T.Vector3(sin(overlook.yaw)*cos(overlook.pitch),sin(overlook.pitch),cos(overlook.yaw)*cos(overlook.pitch)),(zoom-1)*14);
   look.copy(base).addScaledVector(offset,-14*zoom);
   if(mode!=='sit'){
     const allowed=cameraClearance(desired);
@@ -272,7 +277,8 @@ function setupInput(){
   $('joy').onpointerdown=e=>{joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
   $('joy').onpointermove=updateJoy;
   $('joy').onlostpointercapture=()=>{joystick=null;joy={x:0,y:0};$('knob').style.transform=''};
-  $('act').onclick=standUp;$('reset').onclick=reset;$('guide').onclick=guide;
+  addEventListener('hashchange',()=>reset(location.hash==='#market'));
+  $('act').onclick=standUp;$('reset').onclick=()=>reset();$('guide').onclick=guide;
   $('book').onclick=()=>{pause(true);$('guidebook').showModal()};
   $('close').onclick=()=>$('guidebook').close();$('guidebook').onclose=()=>pause(false);
   function toggleUI(){
@@ -305,9 +311,12 @@ async function init(){
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={
-      terrace:[5.18,1.22,.025,.38,1.04,-2.56],
-      seat:[1.94,3.2,-.84,.395,.7,2.97],
-      sky:[-2,.4,-2.04,-.085,1,-1.15],
+      terrace:[3.05,-2.7,.57,.211,1.12,.45],
+      approach:[-4.16,-4.47,-.37,.106,1.05,.11],
+      descent:[-4.26,-3.44,-2.6,.413,.91,-2.4],
+      bend:[-6.12,-8.17,-1.92,.86,1.2,2.18],
+      seat:[-3.31,1.8,-.84,.395,.7,2.97],
+      sky:[-5.71,-2.1,1.006,.123,.81,-1.21],
       ledge:[-5.91,-.07,-1.21,.62,1.06,-1.77]
     };
     window.inspectView=name=>{

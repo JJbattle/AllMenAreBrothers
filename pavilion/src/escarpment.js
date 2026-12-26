@@ -38,5 +38,9 @@ export function terraceSkirt(crags, stone, random){
   // The lower road is supported along both sides to its last visible tread.
   sweep([[-6.65,-9,-1.5],[-3.35,-9,-1.5],[-3.35,-4.9,-.02],[-6.65,-4.9,-.02]],
     [[.045,0,1],[.39,.028,.71],[1.48,.51,.94],[3.8,1.7,.81],[8,3,.81],[15,6,.84]],0xcdd1cc);
+  // A second shelf carries the landing and the descending traverse.
+  const bank=[[.05,0,1],[.69,.12,.85],[2.3,.55,.87],[5,1.93,.77],[10,4.6,.83],[20,9,.96]];
+  sweep([[-6.66,-12.15,-1.5],[-3.45,-12.15,-1.5],[-3.45,-8.95,-1.5],[-6.66,-8.95,-1.5]],bank,0xcdd1cc);
+  sweep([[-3.54,-12.15,-1.5],[1.32,-12.15,-3.3],[1.32,-8.85,-3.3],[-3.54,-8.85,-1.5]],bank,0xd1d6d0);
 }
 

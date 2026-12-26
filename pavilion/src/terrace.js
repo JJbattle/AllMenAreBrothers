@@ -1,0 +1,21 @@
+// Survey coordinates are metres east and north. Keep the original 4 × 4 m
+// model in its drawing frame [0,4] × [2,6], move its foundation as one unit.
+export const origin={x:-5.25,n:-1.4};
+export const atPavilion=(x,n)=>({x:x+origin.x,n:n+origin.n});
+export function underRoof(x,n,pad=0){
+  const u=x-origin.x,v=n-origin.n;
+  return u>-pad&&u<4+pad&&v>2-pad&&v<6+pad;
+}
+// The short drinking bench now fronts the southwest corner so both feet
+// stand on the terrace. The three long interior benches stay in place.
+export const benches=[
+  [-.74,.93,1.19,1.58],[.37,.76,2.62,5.32],[.95,3.38,5.3,5.68],[3.22,3.65,2.62,5.04]
+];
+export const seat=atPavilion(.15,1.39);
+export const jarSpot=atPavilion(.81,.71);
+export const standPoint=atPavilion(-.19,.38);
+export const returnPoint=atPavilion(1.94,3.7);
+export const practice={x:-.9,n:-.5,width:8,depth:6};
+
+// The valley's two projected shells share the opening viewpoint.
+export const overlook={eye:[8.72,5.98,13.86],yaw:.69,pitch:.216};
