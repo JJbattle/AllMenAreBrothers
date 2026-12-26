@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<title>从半山酒亭到文殊寺 · 醉打山门</title>
+<title>首院破围 · 醉打山门</title>
 <style>
 @font-face{font-family:brush;src:url(data:font/woff;base64,BRUSH_DATA) format('woff');font-display:swap}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}body{margin:0;overflow:hidden;background:#f6f4ed;color:#263938;font-family: "Songti SC","Noto Serif CJK SC",serif}
@@ -36,10 +36,20 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
 @media(max-height:520px){h1{font-size:32px}#title.sm{transform:scale(.55)}.verb{min-height:44px;font-size:19px}#hint{bottom:calc(var(--bottom) + 75px)}}
 #stops{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:1em 0}#stops button{flex:1;background:#e5ddcb;color:#313d33;padding:9px 4px;border-radius:3px;font-size:16px;min-height:42px}#stops button:hover{background:#dacbae}
 #hint{max-width:min(80vw,460px);text-align:center}
+.changing #hud{visibility:hidden}
+#fight{position:absolute;bottom:var(--bottom);right:var(--right);display:flex;align-items:end;gap:clamp(11px,1.7vw,24px)}
+#fight button{width:clamp(66px,7vw,88px);aspect-ratio:1;border-radius:50%;background:#193330ed;color:#fff5d9;box-shadow:inset 0 0 0 3px #33271747,inset 0 0 0 4px #ead6a891,0 2px 8px #22140840;font:600 clamp(17px,2vw,21px)/1.15 "STKaiti","KaiTi",serif;flex-direction:column;gap:5px;touch-action:none}
+#fight #punch{width:clamp(80px,8.4vw,106px);background:#99391ff5;font-size:clamp(20px,2.45vw,26px);margin-bottom:14px}
+#fight button:active,#fight button.pressed{transform:scale(.93);filter:brightness(1.2)}
+#fight small{font:14px Georgia,serif;color:#fbdfac}
+#tally{position:absolute;top:var(--top);left:50%;transform:translateX(-50%);background:linear-gradient(to right,transparent,#2f2820dc 18%,#2f2820dc 82%,transparent);padding:7px 36px;color:#ffecc7;font:18px "KaiTi",serif;letter-spacing:.08em;white-space:nowrap;pointer-events:none}
+@media(pointer:coarse){#fight small{display:none}}
+@media(max-width:610px){#tally{top:calc(var(--top) + 54px);padding:5px 26px;font-size:16px}#joy{width:94px;height:94px}#hint{bottom:calc(var(--bottom) + 110px)}}
+@media(max-width:360px){#fight{gap:6px}#fight #punch{width:68px}#fight button{width:60px}}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="半山酒亭、盘山石台与文殊寺三维场景" tabindex="0"></canvas>
+<canvas id="game" aria-label="半山酒亭、盘山石台、文殊寺与边疆战场" tabindex="0"></canvas>
 <div id="loading">半山酒亭</div>
 <main id="hud" hidden>
   <header id="title"><span id="seal">醉打<br>山门</span><h1>半山酒亭</h1></header>
@@ -50,12 +60,18 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
   </div>
   <div id="prompt"><button class="verb" id="act"><svg viewBox="0 0 28 28"><path d="M3 12Q5 22 14 22T25 12M10 24h8M3 12q11 4 22 0-11-4-22 0M11 3Q9 5 12 7M17 2q-3 3 0 5"/></svg>饮罢起身</button></div>
   <div id="hint" role="status" hidden></div><button class="verb" id="guide" hidden>沿阶上山</button>
+  <div id="tally" role="status" hidden></div>
+  <div id="fight" hidden>
+    <button id="step" aria-label="踏步" aria-keyshortcuts="K">踏步<small>K</small></button>
+    <button id="punch" aria-label="出拳" aria-keyshortcuts="J">出拳<small>J</small></button>
+  </div>
   <div id="joy" aria-label="行走摇杆"><div id="knob"></div></div>
 </main>
 <dialog id="guidebook">
-  <h2>从酒亭到文殊寺</h2>
-  <p>饮罢起身，沿阶上山。到石台后再上石阶，左转便见文殊寺。撞门进院后，持棍僧人会从两翼赶来。选下方起点可重看。</p>
+  <h2>从酒亭到边疆</h2>
+  <p>饮罢起身，沿阶上山。到石台后再上石阶，左转便见文殊寺。撞门后四路来僧，门扇落定便可动手。</p>
   <p>拖动画面环顾，滚轮调远近。点地前往，或用摇杆、WASD 行走。右下角按钮分段带路，途中随时可以接手。</p>
+  <p>按住「出拳」或 J，逼近对手连打。带方向按「踏步」或 K，闪开棍击。击倒六名青衣僧，炉烟散后便是战场。</p>
   <nav id="stops" aria-label="选择起点"><button data-view="patrol">巡山僧拦路</button><button data-view="turn">山腰转角</button><button data-view="guardians">门前月台</button><button data-view="entry">首院合围</button></nav>
   <button class="verb" id="close" autofocus>继续</button>
 </dialog>

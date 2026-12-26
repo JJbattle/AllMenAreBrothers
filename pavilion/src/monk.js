@@ -352,7 +352,7 @@ function hem(parent,materials){
     return {rows,a,s,c,blend:.5+.5*clamp(s*2.08,-1,1),
       curve:1.18-.23*cos(3*a),front:pow(forward,.68),side:s*pow(Math.abs(s),1.5)};
   });
-  return (time,stride,walk,sit,knees)=>{
+  return (time,stride,walk,sit,knees,stance)=>{
     // Blend the two knees' influence continuously across the centre seam.
     const l=knees[0].shin.position,r=knees[1].shin.position;
     const weight=1-clamp(sit*1.65-.49,0,1);
@@ -362,7 +362,7 @@ function hem(parent,materials){
       const moveZ=walk*(.014*sin(stride*2+a)-.037*s*cos(stride));
       const drop=max(.07,parent.position.y-mix(l.y,r.y,blend));
       const kneeX=mix(l.x,r.x,blend)-parent.position.x;
-      const kneeZ=mix(l.z,r.z,blend);
+      const kneeZ=mix(l.z,r.z,blend)-parent.position.z;
       const raised=clamp((.30-drop)/.129,0,1)*pow(front,.78)*weight;
       for(let j=0;j<=m;j++){
         const row=rows[j],d=row.d;
@@ -375,6 +375,7 @@ function hem(parent,materials){
           if(c>0) z+=w*front*min(.259,max(0,Cz+radius-.251)*curve)*(1-.21*d*d);
           if(c<0) z-=w*(-c)*max(0,-Cz+radius-.215);
           x+=w*side*(max(0,Math.abs(Cx)-.144)+.016+.03*walk);
+          if(stance)z+=w*front*.055*blend;
           y+=w*front*max(0,-drop-y+.102)*.61;
           // Clear the leading knee when one foot is a full stair above its mate.
           y+=raised*d*(.145+.101*sin(PI*d));
@@ -459,6 +460,27 @@ function solve(a,b,start,end,pole,l1,l2){
   b.quaternion.setFromUnitVectors(down,end.clone().sub(joint).normalize());
 }
 
+// Bare-hand lead, short left hook, then a longer straight driven off the
+// rear leg. The wrist goals live in the rotating chest's frame of reference.
+const punches=[
+  {side:-1,twist:.39,x:.346,y:.52,z:.633,lean:.126,drive:.059},
+  {side: 1,twist:.55,x:.341,y:.623,z:.545,lean:.114,drive:.071},
+  {side:-1,twist:.47,x:.367,y:.565,z:.63,lean:.212,drive:.114}
+];
+const ease=(v,a,b)=>THREE.MathUtils.smoothstep(v,a,b);
+function fightingPose(fight){
+  const {punch:t=0,combo=0,hurt=0,step=0,ready=false}=fight;
+  if(!ready&&!t&&!hurt&&!step)return null;
+  const hit=punches[combo]||punches[0];
+  const wind=ease(t,0,.2)*(1-ease(t,.2,.435));
+  const reach=ease(t,.19,.46)*(1-ease(t,combo===2?.63:.55,1));
+  const twist=hit.side*(wind*.27-reach*hit.twist);
+  // The belt trails the shoulders as the fist returns to guard.
+  const trail=ease(t,.36,.63)*(1-ease(t,.63,1));
+  const dash=sin(PI*step);
+  return {hit,wind,reach,twist,trail,dash,hurt};
+}
+
 export function makeMonk(){
   const map=pigment();
   const materials={
@@ -488,19 +510,32 @@ export function makeMonk(){
   belt.position.set(.235,.089,.217);
   let stride=0,last=null;
   // footY(localX,localZ) optionally samples ground relative to root.position.y.
-  function update(time,walk=0,sit=0,footY=null,shove=0){
+  function update(time,walk=0,sit=0,footY=null,shove=0,fight=null){
+    const stance=fight&&fightingPose(fight);
+    if(stance)walk*=1-max(stance.reach,stance.dash,stance.hurt);
     const dt=last===null?0:clamp(time-last,0,.1);
     last=time; stride+=dt*8.45*clamp(walk*1.65,0,1);
     const step=cos(stride),breath=sin(2.1*time),drink=.5+.5*sin(1.8*time);
     pelvis.position.set(.027*walk*sin(stride),mix(.92-.042*walk-.038*walk*cos(2*stride),.673,sit),0);
     upper.rotation.set(.025+.33*shove+.11*walk-.232*sit+.008*breath,
-      -.114*step*walk-.075*sit-.24*shove,.026*walk*sin(stride)+.016*sit);
+      -.114*step*walk-.075*sit-.24*shove,.026*walk*sin(stride)+.016*sit,'XYZ');
     upper.scale.y=1+.007*breath;
     head.position.set(0,.641,.015);
     head.rotation.order='YXZ';
     head.rotation.set(-.026-.46*sit-.091*drink*sit-.064*walk,-.48*sit+.07*sin(time*.77)-.04*step*walk,.021*breath);
 
     belt.rotation.set(-.23*walk*step-.93*sit,0,.099*sin(time*2)+.21*walk*sin(stride));
+    if(stance){
+      const {hit,wind,reach,twist,trail,dash,hurt}=stance;
+      pelvis.position.y-=.048+.045*wind+.038*dash+.052*hurt;
+      pelvis.position.x+=.034*hit.side*(wind-reach)+.036*hurt;
+      pelvis.position.z=hit.drive*reach-.046*wind-.042*hurt;
+      upper.rotation.set(.084+hit.lean*reach+.21*dash-.34*hurt,
+        -.09+twist+.20*hurt,.043*hit.side*(reach-wind)+.095*hurt,'YXZ');
+      head.rotation.set(.016-.11*reach-.13*dash-.19*hurt,-.84*upper.rotation.y,-.05*hurt);
+      belt.rotation.x+=.24*reach-.41*trail-.37*dash;
+      belt.rotation.z+=hit.side*(.32*trail-.18*reach);
+    }
     const mouth=V(0,.043,.167).applyQuaternion(head.quaternion).add(head.position);
     const pour=V(-.71,.042+drink*.31,.805).normalize();
     const grip=mouth.clone().addScaledVector(pour,.186).add(V(-.051,-.102,.032));
@@ -509,15 +544,22 @@ export function makeMonk(){
       const ankle=shoe.position;
       ankle.set(s*mix(.16+.025*(1-walk),.288,sit),.101+walk*.116*pow(lift,1.54),
         mix(mix(.04*s,cos(phase)*.335,walk),.448+.034*s,sit));
+      if(stance){
+        const plant=1-walk;
+        ankle.x+=s*plant*(.067+.046*stance.dash);
+        ankle.z+=s*plant*(.152+.058*stance.reach+.095*stance.dash);
+        ankle.y+=.104*stance.dash*(s>0?.65:1);
+      }
       if(footY && sit<.85){
         const y=footY(ankle.x,ankle.z);
         if(Number.isFinite(y))ankle.y+=clamp(y,-.2,.2)*clamp((.85-sit)/.6,0,1);
         // Lower the hips on ascents so the downhill foot remains planted.
         const dx=ankle.x-pelvis.position.x-.14*s;
-        const available=sqrt(max(0,.892**2-ankle.z**2-dx**2));
+        const available=sqrt(max(0,.892**2-(ankle.z-pelvis.position.z)**2-dx**2));
         pelvis.position.y=min(pelvis.position.y,ankle.y+available);
       }
       shoe.rotation.set(-.24*walk*lift*cos(phase),s*mix(.092,.33,sit),0);
+      if(stance)shoe.rotation.y+=s<0?-.36+.245*stance.reach:.046;
     }
     for(const {s,thigh,shin,shoe,upper:a,lower:b,hand} of sides){
       const phase=stride+(s===1?PI:0),ankle=shoe.position;
@@ -552,11 +594,23 @@ export function makeMonk(){
         pole.lerp(V(1,.18,-.65),sit);
       }
       if(shove)wrist.lerp(V(.26*s,.32,.48),shove);
+      if(stance){
+        const {hit,wind,reach,dash,hurt}=stance;
+        const lead=s===hit.side;
+        wrist.set(s*(s>0?.254:.29),.46+.071*s+.016*breath,.376+.064*s);
+        if(lead){
+          wrist.lerp(V(.427*s,.278,.135),wind);
+          wrist.lerp(V(hit.x*s,hit.y,hit.z),reach);
+        }else wrist.lerp(V(.402*s,.232,.211),reach);
+        wrist.y-=.054*dash;
+        wrist.lerp(V(s*.491,.207,.232),hurt);
+        pole.set(.72*s,-1+((lead&&s>0)?.86*reach:0),-.44);
+      }
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
-      hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),.28*(1-sit));
+      hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),stance?0:.28*(1-sit));
     }
-    drape(time,stride,walk,sit,sides);
+    drape(time,stride,walk,sit,sides,stance);
   }
   update(0,0,0);
   return {root,update};

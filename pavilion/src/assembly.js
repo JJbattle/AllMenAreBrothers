@@ -1,64 +1,61 @@
 import * as T from 'three';
 import {height} from './route.js';
-import {patrol,defenders,approach,turnToward,EncounterCue} from './encounters.js';
+import {patrol,defenders,approach,turnToward} from './encounters.js';
 import {watchmen} from './gateMonks.js';
 
-// Only the mountain patrol contests passage. The inner court remains
-// open for inspecting the four entrances.
-export function assembly(scene,temple,alphaMap,block){
-  const cue=new EncounterCue();
+// All court movement and outcomes belong to CourtFight. The patrol still
+// uses its separate roadblock, including the manual pass on the tour.
+export function assembly(scene,temple,alphaMap,block,fight){
   const shadeMat=new T.MeshBasicMaterial({color:0x36231e,alphaMap,opacity:.42,
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
   const disc=new T.PlaneGeometry(1.02,.77);
-  function cast(parent,config,indoors){
+  function cast(parent,config){
     const actors=watchmen(config);
     for(const actor of actors){
       const shade=new T.Mesh(disc,shadeMat);
       shade.rotation.x=-Math.PI/2;
       shade.position.y=.025;
+      actor.shade=shade;
       actor.root.add(shade);parent.add(actor.root);
     }
-    return function(time,x,n,visible,dt,phase){
+    return actors;
+  }
+  const bay=cast(scene,patrol),wings=cast(temple,defenders);
+  return {
+    reset(){for(const a of bay)a.yaw=null},
+    update(player,opened,dt,phase){
+      const {cue}=fight;
+      const {x,n}=player;
       let moving=false;
-      for(const [i,actor] of actors.entries()){
+      for(const [i,actor] of bay.entries()){
         const {root,brace}=actor;
-        const c=config[i];
-        root.visible=visible&&(!indoors||time>=c.delay);
+        root.visible=n>18&&n<41&&x> -2.5;
         if(!root.visible){actor.yaw=null;continue}
-        const p=approach(c,time);
-        if(!indoors)block.pose(i,p,x,n,dt);
+        const p=block.pose(i,approach(patrol[i],cue.bay),x,n,dt);
         if(p.run>0)moving=true;
-        const dx=x-p.x,dn=n-p.n;
-        const dist=Math.hypot(dx,dn);
-        const facing=Math.atan2(dx,-dn);
-        const yaw=turnToward(p.yaw,facing,!indoors?1:p.face);
+        const dx=x-p.x,dn=n-p.n,dist=Math.hypot(dx,dn);
+        const yaw=Math.atan2(dx,-dn);
         if(actor.yaw==null)actor.yaw=yaw;
         if(dist>.28)actor.yaw=turnToward(actor.yaw,yaw,1-Math.exp(-11*dt));
         root.rotation.y=actor.yaw;
-        // Displace in the same plane as the floor, staying well inside the
-        // walls. Leave the plinth clear even when the player brushes past.
-        if((indoors||block.open===1)&&dist<1.14&&p.face>0){
+        if(block.open===1&&dist<1.14&&p.face>0){
           const off=(1.14-dist)*p.face/Math.max(.08,dist);
           p.x-=dx*off;p.n-=dn*off;
         }
-        if(indoors){
-          const u=p.x+2.2,d=p.n-11,r=Math.hypot(u,d);
-          if(r<1.36){p.x=-2.2+(r?u/r:1)*1.36;p.n=11+(r?d/r:0)*1.36}
-        }
-        root.position.set(p.x,indoors?.004:height(p.x,p.n)+.002,-p.n);
+        root.position.set(p.x,height(p.x,p.n)+.002,-p.n);
         brace(p.distance,p.run,phase*1.86+1.9*i);
       }
-      return moving;
-    };
-  }
-  const bay=cast(scene,patrol,false),wings=cast(temple,defenders,true);
-  return {
-    reset(p){cue.reset(p)},
-    update(p,opened,dt,phase){
-      cue.step(p,opened,dt);
-      const onTrail=bay(cue.bay,p.x,p.n,p.n>18&&p.n<41&&p.x> -2.5,dt,phase);
-      const inCourt=wings(cue.court,p.n-44,-p.x-12.5,opened&&p.x< -3,dt,phase);
-      return onTrail||inCourt;
+      for(const [i,{root,brace,shade}] of wings.entries()){
+        const a=fight.cast[i];
+        root.visible=opened&&cue.court>=defenders[i].delay;
+        if(!root.visible)continue;
+        root.rotation.y=a.yaw;
+        root.position.set(a.x,.004,-a.n);
+        shade.scale.y=1+1.6*a.down;shade.position.z=-.63*a.down;
+        brace(a.distance,a.run,phase*1.86+1.9*i,a);
+        if(a.run>0||a.hurt||a.swing||a.down>0&&a.down<1)moving=true;
+      }
+      return moving||fight.phase==='closing';
     }
   };
 }

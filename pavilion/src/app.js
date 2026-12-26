@@ -1,3 +1,6 @@
+import {CourtFight,fighterCount} from './courtFight.js';
+import {enableSound,makeImpact,makeVeil} from './impact.js';
+import {makeBattlefield} from './battlefield.js';
 import {mountTemple} from './temple.js';
 import {PatrolBlock} from './encounters.js';
 import {GateEvent} from './gateEvent.js';
@@ -18,7 +21,10 @@ const smooth=x=>x*x*(3-2*x);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.048,150);
 const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
 const gate=new GateEvent(),patrol=new PatrolBlock();
-let temple;
+const fight=new CourtFight();
+const fieldFog=new T.Fog(0xc9925d,8,40),dayFog=new T.FogExp2(0xfffcf8,.017);
+const village=new T.Group();
+let temple,sky,field,impact,veil,jolt=0,attackBuffer=0,stepBuffer=0,punchPointer=null;
 const player={...seat,dir:-.52};
 let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
@@ -69,7 +75,7 @@ function shadowDisc(){
   mesh.rotation.x=-PI/2;scene.add(mesh);return mesh;
 }
 function placeShadow(p,h){
-  shadow.visible=!onSteps(p.n,p.x);
+  shadow.visible=fight.field||!onSteps(p.n,p.x);
   const prev=shadow.position;
   if(!shadow.visible||(prev.x===p.x&&prev.z===-p.n&&prev.y===h+.018))return;
   // After rotation, local X/Y run east/north and local Z is elevation.
@@ -79,7 +85,7 @@ function placeShadow(p,h){
   const v=shadow.geometry.attributes.position;
   for(let i=0;i<v.count;i++){
     const x=p.x+v.getX(i),n=p.n>34&&p.x<12.5?p.n+v.getY(i):clamp(p.n+v.getY(i),lo,hi);
-    v.setZ(i,footHeight(x,n)-h);
+    v.setZ(i,fight.field?0:footHeight(x,n)-h);
   }
   v.needsUpdate=true;
   prev.set(p.x,h+.018,-p.n);
@@ -91,13 +97,18 @@ function say(msg,duration=3300){
 function showControls(){
   const section=leg(player.n,player.x);
   $('guide').textContent=auto?'停步':section==='enter'&&gate.opened?'进入首院':labels[section];
-  const place=locationName(player.n,player.x);
+  const place=fight.field?'边疆战场':locationName(player.n,player.x);
+  if(fight.phase==='field')$('guide').textContent='再战首院';
+  document.body.classList.toggle('changing',fight.phase==='smoke');
+  $('fight').hidden=!fight.ready;
+  $('tally').hidden=!fight.active;
+  $('tally').textContent='破围　'+fight.defeated+' / '+fighterCount;
   $('title').querySelector('h1').textContent=place;
-  $('title').classList.toggle('temple',place.startsWith('文殊寺'));
+  $('title').classList.toggle('temple',place.startsWith('文殊寺')||fight.field);
   $('guide').classList.toggle('temple',!auto&&(section==='gate'||section==='enter'));
-  $('guide').hidden=mode!=='walk';$('act').hidden=mode!=='sit';
+  $('guide').hidden=mode!=='walk'||fight.locked;$('act').hidden=mode!=='sit';
   $('title').classList.toggle('sm',mode!=='sit');
-  $('joy').classList.toggle('show',mode==='walk'&&touch);
+  $('joy').classList.toggle('show',mode==='walk'&&touch&&fight.phase!=='smoke');
   $('reset').hidden=mode==='sit'&&abs(twist)<.001&&zoom===1&&pitch===overlook.pitch&&!market;
 }
 function standUp(){
@@ -125,6 +136,8 @@ function openView(){
   else reset(id==='market');
 }
 function guide(){
+  if(fight.phase==='field'){setView(viewpoints.entry);return}
+  if(fight.locked)return;
   if(auto){manual();say('');return}
   if(mode==='sit')standUp();
   say('');
@@ -132,9 +145,19 @@ function guide(){
   if(targetMode==='elbow')patrol.release();
   queue=[];showControls();
 }
+// Build the field under the last strike, even if the fight ends against
+// a wall. The monk and the projected ridge stay in world coordinates.
+function fieldPoint(x,n){
+  const o=field.root.position;
+  return {x:clamp(x,o.x-8,o.x+8),n:clamp(n,-o.z-7.5,-o.z+7.5)};
+}
+function walk(p,x,n){
+  if(!fight.field){translate(p,x,n);return}
+  Object.assign(p,fieldPoint(p.x+x,p.n+n));
+}
 function update(dt){
   const p=player;
-  let moved=0;
+  let moved=0,across=0,forward=0;
   if(mode==='rise'){
     stand=Math.min(1,stand+dt/1.35);
     p.x=mix(seat.x,standPoint.x,smooth(posture(stand*1.23)));
@@ -145,15 +168,17 @@ function update(dt){
       if(!auto)say(touch?'左侧摇杆行走，滑动右侧环顾':'W A S D 行走　·　拖动环顾　·　点地前往',4200);
     }
   }
-  if(mode==='walk'){
+  if(mode==='walk'&&fight.phase!=='smoke'){
     const x0=p.x,n0=p.n;
     let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+joy.x;
     let y=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-joy.y;
     const f=hypot(x,y);
     let advance=false;
     if(f>.05){
+      across=y*cos(yaw)+x*sin(yaw);
+      forward=y*sin(yaw)-x*cos(yaw);
       manual();const s=dt*(keys.has('ShiftLeft')?4.1:2.72)/Math.max(1,f);
-      translate(p,(x*cos(yaw)-y*sin(yaw))*s,(y*cos(yaw)+x*sin(yaw))*s);
+      walk(p,(x*cos(yaw)-y*sin(yaw))*s,(y*cos(yaw)+x*sin(yaw))*s);
     }else{
       if(auto&&queue.length===0){
         goal=tour.shift();
@@ -166,12 +191,12 @@ function update(dt){
       if(queue.length){
         let q=queue[0], u=q.x-p.x,v=q.n-p.n,d=hypot(u,v);
         const ds=Math.min(d,dt*(auto?(targetMode==='home'?3.45:targetMode==='enter'?3.16:2.24):2.68));
-        if(d>.001)translate(p,u*ds/d,v*ds/d);
+        if(d>.001)walk(p,u*ds/d,v*ds/d);
         advance=d<ds+.018||hypot(x0-p.x,n0-p.n)<.0001;
       }
     }
-    patrol.step(dt);
-    if(patrol.intercept(p,x0,n0,clear)){
+    if(!fight.field)patrol.step(dt);
+    if(!fight.field&&patrol.intercept(p,x0,n0,clear)){
       manual();
       if(!patrol.notified){
         say('巡山僧拦住去路。点「再上石阶」跳过交手。');
@@ -179,7 +204,7 @@ function update(dt){
       }
     }
     const wasOpen=gate.opened,before=gate.swing;
-    const held=gate.step(p,dt);
+    const held=!fight.field&&gate.step(p,dt);
     if(advance&&!held)queue.shift();
     if(gate.swing!==before){shadeDirty=true;previousReach=-1}
     if(wasOpen!==gate.opened)showControls();
@@ -194,12 +219,45 @@ function update(dt){
         pitch+=(tilt-pitch)*(1-Math.exp(-2.6*dt));
       }
     }
-    if(leg(n0,x0)!==leg(p.n,p.x)||locationName(n0,x0)!==locationName(p.n,p.x))showControls();
+    if(!fight.field&&(leg(n0,x0)!==leg(p.n,p.x)||locationName(n0,x0)!==locationName(p.n,p.x)))showControls();
+  }
+  const before=fight.phase,wasField=fight.field,score=fight.defeated,x1=p.x,n1=p.n;
+  const held=keys.has('KeyJ')||punchPointer!==null;
+  fight.step(dt,p,gate.opened,{attack:attackBuffer>0||held,held,step:stepBuffer>0,
+    moving:moved>.0001,x:across,n:forward});
+  if(fight.punch)attackBuffer=0;
+  if(fight.stepTime)stepBuffer=0;
+  attackBuffer=Math.max(0,attackBuffer-dt);stepBuffer=Math.max(0,stepBuffer-dt);
+  moved+=hypot(x1-p.x,n1-p.n);
+  if(before!==fight.phase||wasField!==fight.field||score!==fight.defeated){
+    if(fight.phase==='rush'){
+      if(targetMode!=='enter')manual();
+      say('');
+    }
+    if(fight.active&&before!==fight.phase){
+      manual();
+      say(touch?'按住出拳连打，踏步避棍':'按住 J 连打　·　K 踏步避棍',2900);
+    }
+    if(fight.phase==='smoke'&&before!=='smoke'){
+      manual();clearInput();say('');shadeDirty=true;
+    }
+    showControls();
+  }
+  if(fight.ready&&!drag&&time>turning){
+    pitch=mix(pitch,.57,1-Math.exp(-dt*2.2));
+  }
+  if(fight.phase==='smoke'){
+    // Ease the gaze back to the ridge; preserve bearing and lens across
+    // the actual swap under dense smoke.
+    const w=1-Math.exp(-dt*3.6*posture((fight.since-.18)/.34));
+    pitch=mix(pitch,.096,w);zoom=mix(zoom,1,w);
+    yaw+=Math.atan2(cos(yaw),sin(yaw))*w;
+    if(!fight.punch)p.dir+=Math.atan2(-cos(p.dir),-sin(p.dir))*w;
   }
   walking=moved>.0001;
   speed+=(clamp(moved/Math.max(.001,dt*2.48),0,1)-speed)*(1-Math.exp(-dt*13));
   animation+=dt*(speed>.01?clamp(moved/(dt*2.5),.2,1.5):1);
-  const sit=1-smooth(posture(stand*1.86)), h=height(p.x,p.n);
+  const sit=1-smooth(posture(stand*1.86)), h=fight.field?9:height(p.x,p.n);
   monk.root.position.set(p.x,h,-p.n);monk.root.rotation.y=mode==='walk'?PI-p.dir:p.dir;
   if(mode==='rise')monk.root.rotation.y=mix(p.dir,-PI+.39,smooth(posture((stand-.56)*2.3)));
   const shove=gate.force;
@@ -210,12 +268,28 @@ function update(dt){
   const a=monk.root.rotation.y;
   monk.update(animation,speed,sit,(x,z)=>{
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
-    return footHeight(east,north)-h;
-  },shove+.46*stumble);
+    return fight.field?0:footHeight(east,north)-h;
+  },shove+.46*stumble,fight.locked?fight.pose:undefined);
   // Keep moving shadows with the runners while the player stands still.
-  if(temple.update(p,dt))shadeDirty=true;
+  jolt=impact(dt,fight.events);
+  if(fight.field!==field.root.visible){
+    if(fight.field)field.root.position.set(p.x,9,-p.n);
+    field.root.visible=fight.field;village.visible=!fight.field;shadeDirty=true;
+    scene.fog=fight.field?fieldFog:dayFog;
+    previousReach=-1;
+  }
+  sky.material.uniforms.storm.value=smooth(posture((fight.smoke-.16)/1.25));
+  if(fight.field)field.update(dt,clock.value);
+  else if(temple.update(p,dt)||fight.punch||fight.hurt)shadeDirty=true;
   placeShadow(p,h);
-  mountainLight(p,h);
+  if(fight.field){
+    skyLight.color.setHex(0xb2b6c4);skyLight.groundColor.setHex(0x956d53);skyLight.intensity=1.42;
+    sun.intensity=2.9;sun.color.setHex(0xffdfac);
+    sun.target.position.set(p.x,h,-p.n);sun.position.set(p.x-11,h+9,-p.n+8);
+  }else{
+    sun.color.setHex(0xffedd9);mountainLight(p,h);
+    sun.intensity*=1-.66*sky.material.uniforms.storm.value;
+  }
 }
 // Move the shadow volume with the climb. Colour is based on position so
 // backtracking and direct views have exactly the same exposure.
@@ -261,7 +335,9 @@ function camera(dt) {
   cam.fov=lens+face*6;
   const openYaw=(closeup?1.013+.044*narrow:overlook.yaw-.025*narrow)+twist;
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
-  const desired=(vertical?6.18:5.7)*zoom;
+  const focus=fight.ready?smooth(posture((fight.clock-4.6)/1.42)):
+    fight.phase==='smoke'?1-smooth(posture((fight.since-.19)/.66)):0;
+  const desired=((vertical?6.18:5.7)+focus*1.56)*zoom;
   target.set(player.x,monk.root.position.y+1.20,-player.n);
   // Give the retreating monks space above the player's shoulder.
   const forward=Math.max(0,sin(theta));
@@ -274,7 +350,8 @@ function camera(dt) {
     smooth(posture((12-player.x)/4))*smooth(posture((player.x+2.5)/3))*Math.max(0,cos(theta))**2;
   const panorama=T.MathUtils.radToDeg(2*Math.atan(1.05/ratio));
   cam.fov+=bay*Math.max(0,Math.min(73,panorama)-lens)*posture((zoom-.65)/.32);
-  const throughDoor=player.n>34?smooth(posture((-player.x-12.8)/4.2))*smooth(posture((player.x+25)/4.9))*forward**4:0;
+  const doorway=fight.phase==='smoke'?1-smooth(posture(fight.smoke/.93)):1;
+  const throughDoor=!fight.field&&player.n>34?doorway*smooth(posture((-player.x-12.8)/4.2))*smooth(posture((player.x+25)/4.9))*forward**4:0;
   // Open the horizontal framing only once the lintel has passed the
   // camera. Avoid a fisheye on narrow screens and let manual zoom win.
   const wide=T.MathUtils.radToDeg(2*Math.atan(1.30/ratio));
@@ -282,22 +359,37 @@ function camera(dt) {
   cam.fov+=Math.max(0,Math.min(78,wide)-lens)*extent;
   target.z+=throughDoor*.84*(1-.58*narrow)*posture(1.4-abs(player.n-44)/6);
   target.y+=throughDoor*.19;
+  if(focus){
+    cam.fov=mix(cam.fov,vertical?74:57,focus);
+    target.y=mix(target.y,.88+monk.root.position.y,focus);
+    target.x+=clamp(-22.5-target.x,-.66,.66)*focus;
+    target.z=mix(target.z,-player.n,focus);
+    target.z+=clamp(-44-target.z,-.7,.7)*focus;
+  }
   offset.set(sin(theta)*cos(elev),sin(elev),cos(theta)*cos(elev));
   const base=new T.Vector3(...overlook.eye);
   if(!closeup)base.addScaledVector(new T.Vector3(sin(overlook.yaw)*cos(overlook.pitch),sin(overlook.pitch),cos(overlook.yaw)*cos(overlook.pitch)),(zoom-1)*14);
   look.copy(base).addScaledVector(offset,-14*zoom);
   if(mode!=='sit'){
-    const allowed=cameraClearance(desired);
+    const allowed=fight.field?desired:cameraClearance(desired);
     arm=allowed<arm?allowed:mix(arm,allowed,1-Math.exp(-6*dt));
     base.lerp(offset.clone().multiplyScalar(arm).add(target),a);
     look.lerp(target,a);
   }
   if(!reduced&&gate.force>0)base.y-=gate.force*.059;
+  if(!reduced&&jolt>0){base.y+=jolt;look.y-=jolt}
   cam.position.copy(base);cam.lookAt(look);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  veil(cam,fight.smoke);
 }
 function clickMove(x,y){
+  if(fight.phase==='smoke')return;
   const v=new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2);
   ray.setFromCamera(v,cam);ray.far=60;ray.near=.08;
+  if(fight.field){
+    const q=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-9),new T.Vector3());
+    if(q){manual();queue=[fieldPoint(q.x,-q.z)]}
+    return;
+  }
   const hit=ray.intersectObjects(pickables,false)[0];
   if(!hit)return;
   if(temple.leaves.includes(hit.object)&&!gate.opened){
@@ -327,19 +419,47 @@ function frame(now){
   if(first){first=false;$('loading').hidden=true;$('hud').hidden=false;showControls()}
   if(!low&&time>2&&(slow=clamp(slow+(delta>.045?1:-1),0,80))>=50){low=true;resize()}
 }
-function clearInput(){keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
+function clearInput(){
+  attackBuffer=0;stepBuffer=0;punchPointer=null;
+  for(const id of ['punch','step'])$(id).classList.remove('pressed');
+  keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
 function pause(v){
   paused=v;clearInput();
   if(!v){last=performance.now();shadeDirty=true}
 }
 function setupInput(){
   const board=renderer.domElement;
+  addEventListener('pointerdown',enableSound,{once:true});
+  addEventListener('keydown',enableSound,{once:true});
+  function combatPress(id){
+    if(paused||!fight.ready)return;
+    manual();$(id).classList.add('pressed');
+    if(id==='punch')attackBuffer=.22;
+    else stepBuffer=.18;
+  }
+  for(const id of ['punch','step']){
+    const b=$(id);
+    b.onpointerdown=e=>{
+      if(e.button!==0)return;
+      b.setPointerCapture(e.pointerId);
+      if(id==='punch')punchPointer=e.pointerId;
+      combatPress(id);
+    };
+    b.onlostpointercapture=e=>{
+      if(e.pointerId===punchPointer)punchPointer=null;
+      b.classList.remove('pressed');
+    };
+    b.onclick=e=>{if(!e.detail){combatPress(id);b.classList.remove('pressed')}};
+  }
   const keyList=['KeyA','KeyW','KeyS','KeyD','ShiftLeft','ArrowRight','ArrowDown','ArrowLeft','ArrowUp'];
   addEventListener('resize',resize);addEventListener('blur',clearInput);
   document.addEventListener('visibilitychange',()=>pause(document.hidden||$('guidebook').open));
   addEventListener('keydown',e=>{
     if(paused||e.metaKey||e.ctrlKey||e.altKey)return;
-    if(keyList.includes(e.code)){
+    if(e.code==='KeyJ'||e.code==='KeyK'){
+      e.preventDefault();keys.add(e.code);
+      if(!e.repeat)combatPress(e.code==='KeyJ'?'punch':'step');
+    }else if(keyList.includes(e.code)){
       e.preventDefault();keys.add(e.code);standUp();
     }else if(!e.repeat){
       if(e.code==='Space'&&e.target.tagName!=='BUTTON'){e.preventDefault();if(mode==='sit')standUp();else guide()}
@@ -347,9 +467,12 @@ function setupInput(){
       if(e.code==='KeyH')toggleUI();
       if(e.code==='Escape')manual();
     }
-  });addEventListener('keyup',e=>keys.delete(e.code));
+  });addEventListener('keyup',e=>{
+    keys.delete(e.code);
+    if(e.code==='KeyJ'||e.code==='KeyK')$(e.code==='KeyJ'?'punch':'step').classList.remove('pressed');
+  });
   board.addEventListener('pointerdown',e=>{
-    if(paused||mode==='rise'||drag||e.button!==0)return;
+    if(paused||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
     board.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,twist,pitch,travel:0}
   });
@@ -403,7 +526,7 @@ async function init(){
   renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,powerPreference:'high-performance',alpha:false});
   renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
   scene.background=new T.Color(0xf9f6ef);
-  scene.fog=new T.FogExp2(0xfffcf8,.017);
+  scene.fog=dayFog;
   sun=new T.DirectionalLight(0xffedd9,2.10);
   sun.position.set(-10.1,17,5.5);sun.target.position.set(0,0,-4);
   sun.castShadow=true;sun.shadow.mapSize.setScalar(touch?1024:1536);
@@ -414,8 +537,14 @@ async function init(){
   const loading=Promise.all([terrain(scene,clock),valley(scene,clock)]);
   pavilion=makePavilion();scene.add(pavilion);
   monk=makeMonk();scene.add(monk.root);shadow=shadowDisc();scene.add(jar());
-  const [cliffs]=await loading;
-  temple=mountTemple(scene,pavilion,clock,gate,patrol);
+  const [cliffs,backdrop]=await loading;sky=backdrop;
+  temple=mountTemple(scene,pavilion,clock,gate,patrol,fight);
+  for(const child of scene.children.slice()){
+    if(![sky,sun,sun.target,skyLight,monk.root,shadow].includes(child))village.add(child);
+  }
+  scene.add(village);
+  field=makeBattlefield(scene);
+  veil=makeVeil(scene);impact=makeImpact(scene);
   scene.updateMatrixWorld(true);
   rocks=cliffs.concat(pavilion.children,temple.stops);
   pickables=temple.stops.slice();
@@ -423,7 +552,7 @@ async function init(){
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,phase:fight.phase,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={

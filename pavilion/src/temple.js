@@ -45,12 +45,12 @@ function incenseSmoke(clock){
   return group;
 }
 
-export function mountTemple(scene,pavilion,clock,gate,patrol){
+export function mountTemple(scene,pavilion,clock,gate,patrol,fight){
   const temple=new T.Group();
   temple.name='文殊寺';
   temple.position.set(-12.5,9,-44);
   temple.rotation.y=Math.PI/2;
-  const {shell,doors}=buildTempleWood(pavilion);
+  const {shell,doors,closePassages}=buildTempleWood(pavilion);
   const art=buildTempleArt(),actors=watchmen(),smoke=incenseSmoke(clock);
   temple.add(shell,art,...doors,smoke,...actors.map(a=>a.root));
   scene.add(temple);
@@ -84,13 +84,14 @@ export function mountTemple(scene,pavilion,clock,gate,patrol){
     return shadow;
   });
   temple.add(...artShadows);
-  const arrivals=assembly(scene,temple,alphaMap,patrol);
+  const arrivals=assembly(scene,temple,alphaMap,patrol,fight);
   function update(p,dt){
     const moving=arrivals.update(p,gate.opened,dt,clock.value);
     const show=p.n>35;
     terrain.visible=show;
     temple.visible=show;
     if(!show)return moving;
+    closePassages(fight.doors);
     smoke.visible=p.x< -6;
     for(let i=0;i<2;i++){
       doors[i].rotation.y=(i?-1:1)*Math.PI*.5*gate.swing;
@@ -102,7 +103,7 @@ export function mountTemple(scene,pavilion,clock,gate,patrol){
     }
     return moving||gate.elapsed>=0&&gate.elapsed<2.63;
   }
-  return {update,stops,leaves,reset:arrivals.reset};
+  return {update,stops,leaves,reset(p){arrivals.reset();fight.reset(p);closePassages(0)}};
 }
 function shadowMap(){
   const c=document.createElement('canvas');c.width=c.height=96;

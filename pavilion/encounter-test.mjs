@@ -27,7 +27,7 @@ cue.reset();
 assert.equal(cue.court,-1);
 
 assert.equal(patrol.length,2);
-assert.equal(defenders.length,6);
+assert.equal(defenders.length,12);
 
 // The same flags guide both the approach and the ascent. A line joining
 // the two guards cuts that route, leaving the stair as their backdrop.
@@ -137,4 +137,4 @@ for(const [start,portal,end] of lanes.values()){
 }
 ray.set(P([0,.2],1.7),P([0,1],0));ray.far=21;
 assert.equal(ray.intersectObjects(shell.children,false)[0]?.object.name,'首院木作');
-console.log('Patrol, 3 pairs, 4 open lanes, 12 entrance sightlines and closed hall OK.');
+console.log('Patrol, 3 ranks of four, 4 open lanes, 12 entrance sightlines and closed hall OK.');

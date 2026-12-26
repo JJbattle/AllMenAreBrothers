@@ -13,17 +13,31 @@ export async function valley(scene,clock) {
   const layers=townLayers();
   const mat=new T.ShaderMaterial({
     depthWrite:false,side:T.BackSide,
-    uniforms:{art:{value:art},time:clock,eye:{value:new T.Vector3(...overlook.eye)},...layers.uniforms},
+    uniforms:{storm:{value:0},art:{value:art},time:clock,eye:{value:new T.Vector3(...overlook.eye)},...layers.uniforms},
     vertexShader:`varying vec3 ray;
     void main(){
       ray=position;
       gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*ray,1.);
     }`,
     fragmentShader:`uniform sampler2D art;
-    uniform float time;
+    uniform float time,storm;
     uniform vec3 eye;
     varying vec3 ray;
     ${layers.glsl}
+    float speck(vec2 p){
+      vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    float weather(vec2 p){
+      float value=0.,w=.52;
+      for(int i=0;i<6;i++){
+        vec2 b=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+        value+=w*mix(mix(speck(b),speck(b+vec2(1.,0.)),f.x),
+                     mix(speck(b+vec2(0.,1.)),speck(b+vec2(1.)),f.x),f.y);
+        w*=.5;p=mat2(1.46,1.38,-1.38,1.46)*p+7.2;
+      }
+      return value;
+    }
     // Rotate to the painted view first. theta=0 points at the market street.
     // Avoid an unwrapped longitude in the rear hemisphere, where the two
     // spheres previously crossed the atan branch cut at different pixels.
@@ -81,11 +95,26 @@ export async function valley(scene,clock) {
       float haze=.15*cloud*exp(-110.*pow(abs(uv.y-.52),2.));
       col=mix(col,vec3(.96,.95,.925),.105+.895*haze);
       col=mix(col,skyColor,smoothstep(.949,1.024,distant.y)*original);
+      if(storm>0.){
+        // The same projected mountain wash forms the ridge under a bank
+        // of low clouds. No new sky sphere or change of camera bearing.
+        float shade=dot(col,vec3(.28,.58,.14));
+        float cover=weather(2.7*d.xz/(.39+max(0.,d.y))+vec2(time*.025,0.));
+        float shelf=d.y+cover*.29;
+        float rim=1.-smoothstep(.23,.33,shelf);
+        vec3 overcast=mix(vec3(.017,.021,.03),vec3(.159,.125,.106),cover);
+        vec3 ridge=mix(vec3(.036,.045,.054),vec3(.69,.429,.23),
+                       smoothstep(.51,.97,shade));
+        ridge+=vec3(.36,.19,.076)*smoothstep(.77,.94,shade)*rim;
+        vec3 dusk=mix(overcast,ridge,max(rim,1.-smoothstep(.04,.21,d.y)));
+        dusk=mix(dusk,vec3(.48,.26,.12),.81*(1.-smoothstep(-.08,.07,d.y)));
+        col=mix(col,dusk,storm);
+      }
       gl_FragColor=vec4(col,1.);
       #include <colorspace_fragment>
     }`
   });
   const sky=new T.Mesh(new T.SphereGeometry(100,36,24),mat);
-  sky.frustumCulled=false;sky.renderOrder=100;scene.add(sky);
+  sky.frustumCulled=false;sky.renderOrder=100;scene.add(sky);return sky;
 }
 

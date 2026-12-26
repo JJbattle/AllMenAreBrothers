@@ -1,4 +1,4 @@
-// Block the two encounters spatially without starting a fight. Coordinates
+// Stage the two encounters in their respective frames. Coordinates
 // on the mountain are (east,north). In the temple they are (right,forward)
 // from the inside edge of the arch, so a side lane can be checked in plan.
 import {courtLine} from './pathSurface.js';
@@ -72,17 +72,26 @@ export class PatrolBlock{
 const wing=[[13.35,10.5],[10.3,10.5],[8.6,10.5]];
 const passage=[[13.8,19.35],[10.65,17.35],[8.5,16]];
 const entry=(side,path,...last)=>[...path,...last].map(([u,d])=>[side*u,d]);
-export const defenders=[
-  // First pair closes from the open rooms. Leave both the door axis and
-  // the left side of the incense plinth clear for the third group.
-  {delay:.12,height:1.04,robe:0x665f52,pace:4.36,route:entry(-1,wing,[6.6,9.83],[4.65,8.77],[3.14,7.52])},
-  {delay:.41,height:.985,robe:0x596572,pace:4.58,route:entry(1,wing,[6.58,10],[4.66,9.11],[3.61,7.96])},
-  // Come around the back corners. Keep the abbot's central door shut.
-  {delay:1.67,height:.975,robe:0x576869,pace:4.21,route:entry(1,passage,[5.83,14.68],[3.48,13.15],[2.41,11.58])},
-  {delay:2.1,height:1.06,robe:0x7d6c56,pace:4.41,route:entry(-1,passage,[6.84,14.87],[5.32,13.28],[4.54,11.71])},
-  {delay:3.78,height:1,robe:0x495864,pace:4.07,route:entry(-1,passage,[6.63,15.14],[4.43,14.69],[2.25,14.1],[1.36,13.52])},
-  {delay:4.22,height:1.02,robe:0x80624e,pace:3.88,route:entry(1,wing,[7.84,10.56],[6.67,10.89],[5.74,11.36])}
+// Three staggered ranks. Each of the four passages admits exactly three men.
+// The dark-robed vanguard takes the floor. Grey robes hold the outer ring.
+const ranks=[
+  ['fighter',-1,wing,.05,1.04,4.36,[[6.6,9.8],[4.65,8.77],[3.14,7.52]]],
+  ['fighter', 1,wing,.26,.985,4.58,[[6.58,10],[4.66,9.11],[3.61,7.96]]],
+  ['fighter', 1,passage,.44,.975,4.45,[[5.83,14.68],[3.48,13.15],[2.41,11.58]]],
+  ['fighter',-1,passage,.72,1.06,4.41,[[6.84,14.87],[5.32,13.28],[4.54,11.71]]],
+  ['fighter',-1,wing,1.26,1,4.14,[[6.76,9.08],[6.18,7.4],[5.74,5.7]]],
+  ['fighter', 1,wing,1.47,1.02,4.13,[[6.74,9.04],[6.18,7.4],[5.84,5.59]]],
+  ['extra', 1,passage,1.65,.96,4.2,[[6.68,16.5],[4.15,17.5]]],
+  ['extra',-1,passage,1.88,1.01,4.39,[[6.84,16.8],[4.32,17.3]]],
+  ['extra',-1,wing,2.36,.986,4.07,[[7.22,11.6]]],
+  ['extra', 1,wing,2.52,1.03,3.94,[[7.3,11.52]]],
+  ['extra', 1,passage,2.82,.978,4.02,[[7.45,15.17]]],
+  ['extra',-1,passage,3.08,1.04,4.18,[[7.24,15.12]]]
 ];
+export const defenders=ranks.map(([role,side,path,delay,height,pace,stops],i)=>({
+  role,delay,height,pace,route:entry(side,path,...stops),
+  robe:(role==='fighter'?[0x37495b,0x4b5864,0x394753]:[0x948576,0x8b8074,0x958d7f])[i%3]
+}));
 
 const {atan2,cos,hypot,max,min,sin}=Math;
 const clamp=t=>max(0,min(1,t));

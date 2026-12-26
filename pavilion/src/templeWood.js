@@ -323,6 +323,17 @@ export function buildTempleWood(pavilion){
       knocker(stone,s*.27,sill-.027,z+.145,detail?.928:.75);
     }
   }
+  // Record each pair in its own wall frame. The wing doors and the
+  // oblique gates both swing into their cloisters, clear of the courtyard.
+  const passages=[];
+  function passage(z,width,top,grille){
+    const frame=new T.Group();
+    frame.name=grille?'禅房门':'角门';
+    frame.position.set(origin[0]+sn*z,0,origin[2]+cs*z);
+    frame.rotation.y=Math.atan2(sn,cs);
+    shell.add(frame);
+    passages.push({frame,width,top,grille});
+  }
   // Axes are specified by the level plan, not stretched to fill the roof.
   // The facade is recessed by a metre behind the projecting post line.
   function hall(w,depth,eave,rise,axes,main=false,open=false){
@@ -353,9 +364,9 @@ export function buildTempleWood(pavilion){
     }
     box(wood,0,beam*.5,-depth+.365,jamb*2+.056,beam,.728,0x453433);
     if(open){
-      // Open lattice leaves folded against the jambs. The silhouetted
-      // interior is a roofed, paved chamber, with light falling off inside.
+      // The silhouetted interior is a roofed, paved chamber.
       const h=beam-.12;
+      passage(-1.02,jamb,h-.094,true);
       box(wood,0,h+.035,-1.13,jamb*2,.167,.29,umber);
       box(wood,0,h+.095,-.96,jamb*2,.042,.043,bright);
       box(stone,0,.021,-.964,jamb*2,.051,.296,0xe2d5be);
@@ -365,18 +376,8 @@ export function buildTempleWood(pavilion){
         box(stone,0,-.054,-1.12-t*(i+.5),2*jamb,.117,t-.003,
           [0x9a8e7e,0x776b63,0x635854,0x564c4a,0x4a4141,0x403839,0x373134][i]);
       }
-      for(const k of sides){
-        const x=k*(jamb-.045),z=-1-jamb*.5;
-        box(wood,x,h/2,z,.076,h-.03,jamb,0x644136);
-        for(const y of [.123,h*.402,h-.092])
-          box(wood,x-k*.044,y,z,.074,.102,jamb-.04,red);
-        for(const Z of [-1.04,-1-jamb+.061])
-          box(wood,x-k*.046,h*.5,Z,.079,h-.03,.116,heart);
-        for(let j=1;j<6;j++)
-          box(wood,x-k*.044,h*.696,-1-j*jamb/6,.048,h*.52,.039,0x986853);
-        box(wood,x-k*.086,h*.385,-1.19,.034,.098,.114,patina);
-        for(const Z of [-2.46,-4.24])box(wood,x,beam*.5,Z,.12,beam,.178,0x503837);
-      }
+      for(const k of sides)for(const Z of [-2.46,-4.24])
+        box(wood,k*(jamb-.045),beam*.5,Z,.12,beam,.178,0x503837);
       for(const z of [-1.29,-2.46,-4.24])box(wood,0,h-.04,z,jamb*2,.093,.198,0x563932);
       for(const x of [-.79,-.56,-.33,-.1,.13,.36,.59,.82])
         box(wood,x,1.368,-depth+.77,.07,1.713,.096,0x503738);
@@ -416,16 +417,14 @@ export function buildTempleWood(pavilion){
     // Two small, oblique gates under tiled hoods face the threshold.
     // In this frame, -Z runs from the courtyard to the hidden cloister.
     frame(10.65*s,-17.35,-s*angle);
+    passage(-.18,1.254,2.426,false);
     for(const k of sides){
       post(k*1.47,.07,2.66,.163);
       bracket(k*1.47,.08,2.494,.73);
       box(wood,k*1.334,1.22,-.16,.161,2.51,.278,heart);
-      // An ochre reveal, a cold stone plinth and an open timber leaf.
+      // An ochre reveal and a cold stone plinth.
       box(stone,k*1.577,1.371,-.86,.392,2.847,1.673,0xe4c297);
       box(stone,k*1.58,.183,-.875,.448,.416,1.711,0xac9d8a);
-      box(wood,k*1.305,1.244,-.929,.096,2.431,1.266,0x854f3e);
-      for(const y of [.19,1.153,2.329])
-        box(wood,k*1.23,y,-.93,.069,.117,1.232,0xa26047);
       box(wood,k*1.574,1.38,-3.916,.32,2.83,4.536,0x563934);
       for(const z of [-1.71,-3.94,-6.06])
         box(wood,k*1.42,1.335,z,.189,2.732,.192,0x704637);
@@ -462,5 +461,36 @@ export function buildTempleWood(pavilion){
   box(wood,0,10.338,7.944,25.23,.074,.166,bright);
   roof(14.4,9,0,11,4.58,6.2,.87,0);
   finish(shell,'后院大殿');
-  return {shell,doors};
+
+  // Keep each moving leaf and its fittings in a single batch. A rebate
+  // behind the meeting edges keeps the dark centre seam closed in sunlight.
+  for(const {frame,width:w,top,grille} of passages)for(const k of sides){
+    const leaf=new T.Group();
+    leaf.position.x=k*w;
+    frame.add(leaf);
+    begin();
+    const mid=-k*w*.5,h=top-.054,y=top-h*.5,rail=grille?top*.416:1.13;
+    box(wood,mid,y,0,w-.004,h,.06,grille?0x483434:0x5f3b31);
+    if(k<0)box(wood,w,y,-.046,.058,h,.032,0x493430);
+    const high=grille?rail:top;
+    for(let j=0;j<6;j++)
+      box(wood,-k*w*(j+.5)/6,(high+.054)/2,.041,w/6-.006,high-.054,.039,
+        j%3===1?0x9e5946:0xad6b54);
+    if(grille)for(let j=1;j<6;j++)
+      box(wood,-k*w*j/6,(top+rail)/2,.047,.043,top-rail-.15,.061,red);
+    for(const x of [.065,w-.065])
+      box(wood,-k*x,y,.052,.115,h,.08,heart);
+    for(const Y of [.146,rail,top-.093])
+      box(wood,mid,Y,.067,w-.029,.136,.072,grille?red:0x9e5d47);
+    knocker(wood,-k*(w-.224),rail,.101,.65);
+    finish(leaf,frame.name);
+  }
+  function closePassages(t){
+    const p=Math.max(0,Math.min(1,t));
+    const swing=(1-p*p*(3-2*p))*PI*.5;
+    for(const {frame} of passages)for(const [i,leaf] of frame.children.entries())
+      leaf.rotation.y=-sides[i]*swing;
+  }
+  closePassages(0);
+  return {shell,doors,closePassages};
 }
