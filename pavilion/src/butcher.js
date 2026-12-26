@@ -269,6 +269,7 @@ export function makeButcher(){
     build(p);p.mount(o,paint,edge);return o;
   }
   const hips=make(apron),body=make(jacket),head=make(face,body),blade=make(knife);
+  head.name='郑屠头部';
   const sides=[-1,1].map(s=>limb(make,s));
   const dropFrom=V(),dropRot=new T.Quaternion(),groundRot=new T.Quaternion().setFromEuler(new T.Euler(.01,.46,PI*.5,'YXZ'));
   let released=false;

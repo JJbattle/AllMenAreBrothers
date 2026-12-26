@@ -76,3 +76,27 @@ for(const action of ['heavy','attack']){
  assert.equal(foe.hp,action==='heavy'?20:19);
 }
 console.log('Officer reads repeated heavy strikes, mixed attack breaks through.');
+
+// Against any edge the two characters separate gradually and remain
+// inside the arena, including when the last hit was a disarming throw.
+for(const rate of [16,30,60,120])for(const sign of [-1,1])for(const swap of [false,true]){
+ const limit=p=>{for(const k of ['x','n'])p[k]=Math.max(-4.4,Math.min(4.4,p[k]))};
+ const h={x:sign*(swap?4.4:3.7),n:sign*(swap?4.4:3.7)};
+ const d=sign*(swap?3.7:4.4);
+ const b=new Boxing('duel',[[d,d]],limit),a=b.enemies[0];
+ Object.assign(a,{hp:12,fly:.47,swing:.3});
+ const events=[];
+ for(let i=0;i<3*rate&&!b.bare;i++){
+  const old=[a,h].map(p=>[p.x,p.n]);
+  b.tick(1/rate,h,{attack:true,step:true,heavy:true});
+  events.push(...b.events.map(e=>e.type));
+  for(const [index,p] of [a,h].entries()){
+   assert(Math.abs(p.x)<=4.4&&Math.abs(p.n)<=4.4);
+   assert(Math.hypot(p.x-old[index][0],p.n-old[index][1])<4/rate);
+  }
+ }
+ assert.deepEqual(events,['block','miss','drum']);
+ assert(b.bare&&a.hp===12&&b.hp===12&&!a.fly&&!a.swing);
+ assert(Math.abs(Math.hypot(a.x-h.x,a.n-h.n)-2.01)<1e-6);
+}
+console.log('Corner contest, release and paired retreat verified at four frame rates.');

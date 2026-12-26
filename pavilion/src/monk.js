@@ -1,3 +1,4 @@
+import {catchTime,release,resetTime,ramp} from './contest.js';
 // Lu Zhishen. All joints and cloth are authored in metres, +Z forward.
 // Each rigid part is packed into one vertex-coloured geometry at construction.
 import * as THREE from 'three';
@@ -500,6 +501,7 @@ export function makeMonk(){
   const jar=wine(upper,materials);
   const sides=[-1,1].map(s=>{
     const limb=limbs(root,materials,s);
+    limb.hand.name=s<0?'右手':'左手';
     upper.add(limb.upper,limb.lower,limb.hand);
     return limb;
   });
@@ -512,6 +514,10 @@ export function makeMonk(){
   // footY(localX,localZ) optionally samples ground relative to root.position.y.
   function update(time,walk=0,sit=0,footY=null,shove=0,fight=null){
     const stance=fight&&fightingPose(fight);
+    const v=fight?.contest||0;
+    const brace=ramp(v,0,catchTime)*(1-ramp(v,release,release+.29));
+    const recoil=sin(PI*ramp(v,release,resetTime));
+    if(v)walk=0;
     if(stance)walk*=1-max(stance.reach,stance.dash,stance.hurt);
     const dt=last===null?0:clamp(time-last,0,.1);
     last=time; stride+=dt*8.45*clamp(walk*1.65,0,1);
@@ -524,19 +530,27 @@ export function makeMonk(){
     head.rotation.order='YXZ';
     head.rotation.set(-.026-.46*sit-.091*drink*sit-.064*walk,-.48*sit+.07*sin(time*.77)-.04*step*walk,.021*breath);
 
-    if(fight?.listen){head.rotation.y-=1.12*fight.listen;upper.rotation.y-=.42*fight.listen}
+    if(fight?.listen&&!stance){head.rotation.y-=1.12*fight.listen;upper.rotation.y-=.42*fight.listen}
     belt.rotation.set(-.23*walk*step-.93*sit,0,.099*sin(time*2)+.21*walk*sin(stride));
     if(stance){
       const {hit,wind,reach,twist,trail,dash,hurt}=stance;
       if(fight.stamp)pelvis.position.y-=.11*reach;
       if(fight.charge)pelvis.position.y-=.055*min(1,fight.charge*2);
-      if(fight.guard||fight.contest)pelvis.position.y-=.085;
+      pelvis.position.y-=.085*(fight.guard?1:brace);
       pelvis.position.y-=.048+.045*wind+.038*dash+.052*hurt;
       pelvis.position.x+=.034*hit.side*(wind-reach)+.036*hurt;
       pelvis.position.z=hit.drive*reach-.046*wind-.042*hurt;
       upper.rotation.set(.084+hit.lean*reach+.21*dash-.34*hurt,
         -.09+twist+.20*hurt,.043*hit.side*(reach-wind)+.095*hurt,'YXZ');
+      if(v){
+        upper.rotation.x+=brace*(.088+.032*sin(12*v))-.23*recoil;
+        upper.rotation.y*=1-brace;
+        pelvis.position.z+=.041*brace-.067*recoil;
+        pelvis.position.y+=.046*ramp(v,1.23,release)*brace;
+      }
       head.rotation.set(.016-.11*reach-.13*dash-.19*hurt,-.84*upper.rotation.y,-.05*hurt);
+      // The call turns his head while the striking shoulder stays fixed.
+      if(fight.listen)head.rotation.y-=.82*fight.listen;
       belt.rotation.x+=.24*reach-.41*trail-.37*dash;
       belt.rotation.z+=hit.side*(.32*trail-.18*reach);
     }
@@ -553,6 +567,11 @@ export function makeMonk(){
         ankle.x+=s*plant*(.067+.046*stance.dash);
         ankle.z+=s*plant*(.152+.058*stance.reach+.095*stance.dash);
         ankle.y+=.104*stance.dash*(s>0?.65:1);
+      }
+      if(v){
+        ankle.x+=s*.057*brace;
+        ankle.z+=s*.062*brace;
+        ankle.y+=.119*sin(PI*ramp(v,release+(s>0?.29:0),release+(s>0?.68:.32)));
       }
       if(fight?.stamp&&s>0){
         ankle.y+=.32*sin(PI*clamp(fight.stamp/.46,0,1));
@@ -627,8 +646,16 @@ export function makeMonk(){
       if(fight?.grab)wrist.lerp(V(s*.19,.39,.68),sin(PI*fight.grab));
       if(fight?.grip)wrist.set(.14*s,.39,.56);
       if(fight?.slam)wrist.lerp(V(s*.21,-.12,.42),fight.slam);
-      if(fight?.contest)wrist.set(s*.237,.31,.58);
+
       if(fight?.staff)wrist.copy(fight.staff.grip).addScaledVector(fight.staff.axis,.24*s);
+      if(fight?.shared){
+        const {center,axis,blend}=fight.shared;
+        wrist.lerp(V(.482*s,.58,.32),recoil);
+        const point=center.clone().addScaledVector(axis,(fight.inner?.186:-.392)*s);
+        // Once the staff flies free the hands follow through, not the projectile.
+        if(v<=release)wrist.lerp(upper.worldToLocal(point),blend);
+        else wrist.lerp(V((fight.inner?.186:.392)*s,.62,.49),blend);
+      }
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
       hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),stance?0:.28*(1-sit));

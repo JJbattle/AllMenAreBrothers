@@ -139,3 +139,47 @@ beat.reset();
 assert(!beat.on&&!beat.inside&&!beat.available);
 checkReset();
 console.log('Market OK: direct and wind entry, walking, throw, two hits, interrupted third, echo and replay at six frame rates.');
+
+// Compare the deformed pose in world space, not just the absence of damage.
+// A separating plane perpendicular to the punch must remain between the
+// forward knuckles and every vertex of Zheng Tu's head through the call.
+import {makeMonk} from './src/monk.js';
+import {makeButcher} from './src/butcher.js';
+import {Vector3} from 'three';
+const monk=makeMonk(),butcher=makeButcher();
+const fist=monk.root.getObjectByName('右手'),face=butcher.root.getObjectByName('郑屠头部');
+function extent(root,dir){
+ const v=new Vector3();
+ let far=-Infinity;
+ root.traverseVisible(m=>{
+  if(!m.geometry)return;
+  const pos=m.geometry.attributes.position;
+  for(let i=0;i<pos.count;i++){
+   v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);
+   far=Math.max(far,v.dot(dir));
+  }
+ });
+ return far;
+}
+let smallest=Infinity,largest=0;
+for(const hz of [16,24,30,60,90,144]){
+ beat.start();
+ for(let i=0;i<10*hz&&!beat.finished;i++){
+  if(beat.available)beat.act();
+  beat.step(1/hz);
+ }
+ assert(beat.finished);
+ for(let i=0;i<=.81*hz;i++){
+  monk.root.position.set(beat.x,0,beat.z);monk.root.rotation.y=beat.facing;
+  monk.update(beat.age,0,0,null,0,beat.pose);
+  butcher.root.position.set(beat.bx,0,beat.bz);butcher.root.rotation.y=beat.enemyYaw;
+  butcher.update(beat.age,beat.foe);
+  for(const rig of [monk,butcher])rig.root.updateMatrixWorld(true);
+  const dir=new Vector3(Math.sin(beat.facing),0,Math.cos(beat.facing));
+  const gap=-extent(fist,dir)-extent(face,dir.negate());
+  assert(gap>.04&&gap<.12,'interrupted punch gap '+gap);
+  smallest=Math.min(smallest,gap);largest=Math.max(largest,gap);
+  beat.step(1/hz);
+ }
+}
+console.log('Interrupted third, projected fist-to-face clearance (cm)',(smallest*100).toFixed(2),(largest*100).toFixed(2));

@@ -1,3 +1,4 @@
+import {contest} from './contest.js';
 // World coordinates in metres: x east, n north. Angles measured from north.
 const {sin,cos,hypot,atan2,min,max,PI}=Math;
 const clamp=(v,a,b)=>max(a,min(v,b));
@@ -18,7 +19,7 @@ export class Boxing{
   this.heldAge=0;this.grapple=null;this.volley=1.65;this.volleyCount=0;this.lock=null;
  }
  get pose(){return {ready:true,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,hurt:this.hurt,guard:this.guard,
-  grab:this.action==='grab'?this.punch:0,grip:this.grapple!=null,slam:this.slam,burst:this.burst,contest:this.clash>0&&this.clash<=1.56}}
+  grab:this.action==='grab'?this.punch:0,grip:this.grapple!=null,slam:this.slam,burst:this.burst,contest:this.clash||0,shared:this.shared}}
  get title(){return this.bare?'鲁达 · 太祖长拳':rules[this.stage][0]}
  emit(type,a){this.events.push({type,x:a.x,z:-a.n})}
  hit(a,h,damage,force){
@@ -50,15 +51,7 @@ export class Boxing{
   const first=live[0];
   if(!first){this.done=true;return}
   if(dual&&!this.bare&&first.hp===12){
-   first.repeat=0;first.fly=0;first.force=0;first.held=false;this.grapple=null;
-   this.guard=false;this.charge=0;this.chain=0;this.resume=null;
-   this.clash=(this.clash||0)+dt;this.punch=this.step=first.swing=first.hurt=0;
-   h.dir=angle(h,first);first.dir=angle(first,h);
-   slide(first,first.dir,(dist(h,first)-1.19-.06*sin(this.clash*15))*min(1,dt*12));
-   if(this.clash>=1.56&&this.clash-dt<1.56)this.emit('miss',first);
-   if(this.clash>2.32){
-    this.bare=true;this.index=0;this.clash=0;first.rest=.85;slide(first,first.dir,-.94);this.emit('drum',h);
-   }
+   contest(this,h,first,dt);
    return;
   }
   if(dual&&this.time>first.readUntil)first.repeat=0;

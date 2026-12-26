@@ -40,7 +40,7 @@ export class MarketBeat{
     return '';
   }
   get foe(){
-    return {hit:this.count&&this.afterHit<.54?this.afterHit/.54:0,
+    return {hit:this.count&&this.afterHit<.54?max(.00001,this.afterHit/.54):0,
       count:this.count,down:this.down,alarm:this.alarm,
       splatter:Math.max(0,1-this.afterThrow/1.03)};
   }
@@ -104,7 +104,9 @@ export class MarketBeat{
       if(this.duel>=1)this.change('guard');
     }else if(this.phase==='strike'){
       const t=unit(this.elapsed/times[this.combo]);
-      const drive=.12*ease(t/.46)+.10*ease((t-.65)/.35);
+      // Clamp travel as well as the arm on the interrupted third input.
+      // Even a long frame may not advance through Zheng Tu's face.
+      const drive=this.combo===2?.067*ease(t/.41):.12*ease(t/.46)+.10*ease((t-.65)/.35);
       this.x=this.launchX+sin(this.facing)*drive;
       this.z=this.launchZ+cos(this.facing)*drive;
       if(this.combo===2&&t>=.41){
@@ -113,17 +115,16 @@ export class MarketBeat{
       if(this.punch<.46&&t>=.46){
         this.count++;this.afterHit=0;
         const {height,depth}=aims[this.combo];
-        this.events.push({type:this.count===3?'down':'punch',
+        this.events.push({type:'punch',
           x:this.bx-depth*sin(this.facing),z:this.bz-depth*cos(this.facing),y:9+height});
       }
       this.punch=t;
-      const retreat=(this.count===3?.46:.22)*ease((t-.46)/.34);
+      const retreat=.22*ease((t-.46)/.34);
       const distance=1.28+retreat;
       this.bx=this.launchX+sin(this.facing)*distance;
       this.bz=this.launchZ+cos(this.facing)*distance;
-      if(t>=1){this.punch=0;this.change(this.count===3?'fall':'guard')}
-    }else if(this.phase==='fall'&&this.afterHit>1.52)this.change('echo');
-    if(this.count===3)this.down=unit((this.afterHit-.18)/.68);
+      if(t>=1){this.punch=0;this.change('guard')}
+    }
     if(this.phase!=='strike')this.moving=unit(hypot(this.x-x,this.z-z)/max(.001,dt*2.9));
   }
 }

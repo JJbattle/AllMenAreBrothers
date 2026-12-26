@@ -7,16 +7,18 @@ const code=(await build({stdin:{contents:readFileSync('src/app.js','utf8')
 .replace('async function init(){','T.TextureLoader.prototype.loadAsync=async()=>new T.Texture(); async function init(){')
 .replace(/renderer=new T.WebGLRenderer.*;/,'renderer=window.nullRenderer;')
 .replace('init().catch(err=>','window.boot=init().catch(err=>'),resolveDir:process.cwd()+'/src'},bundle:true,write:false,format:'iife',define:{__INSPECT__:'true'},loader:{'.webp':'empty','.mp3':'empty'}})).outputFiles[0].text;
+let inspectFrame,plays=0;
 const noop=()=>{},listener={},nodes={};
 const brush=new Proxy({},{get:(_,k)=>k==='data'?[]:()=>brush});
-function element(){return {classList:{toggle:noop,remove:noop,add:noop},style:{},setPointerCapture:noop,addEventListener:noop,
+function element(){return {classList:{toggle:noop,remove:noop,add:noop},style:{},getBoundingClientRect:()=>({x:0,y:0,width:94,height:94}),setPointerCapture:noop,addEventListener:noop,
  querySelector:()=>element(),getContext:()=>brush}}
 const get=id=>nodes[id]??=element();
 Object.assign(globalThis,{window:globalThis,innerWidth:980,innerHeight:550,devicePixelRatio:1,Path2D:class{constructor(){return brush}},
  location:{hash:'',search:'?step'},document:{body:element(),getElementById:get,querySelectorAll:()=>[],createElement:element,addEventListener:noop},
- matchMedia:()=>({matches:false}),Audio:class{pause(){}play(){return Promise.resolve()}},
+ matchMedia:q=>({matches:q.includes('coarse')}),Audio:class{paused=true;pause(){this.paused=true}play(){plays++;this.paused=false;return Promise.resolve()}},
  nullRenderer:{setSize:noop,setPixelRatio:noop,shadowMap:{},info:{},domElement:element(),render(scene,cam){
  scene.updateMatrixWorld(true);
+ inspectFrame?.(scene,cam);
  scene.traverseVisible(m=>assert(m.matrixWorld.elements.every(Number.isFinite),'nonfinite '+[m.name,m.parent?.name,m.parent?.parent?.name,m.geometry?.type,JSON.stringify(m.position),JSON.stringify(m.rotation)]));
  assert(cam.matrixWorld.elements.every(Number.isFinite));
  }},
@@ -34,7 +36,13 @@ for(let i=0;i<40;i++){
  else run(174)
 }
 if(readScene().stage==="wind")run(70);assert.equal(readScene().stage,"street");
-for(let i=0;i<4;i++){press('J');run(142)}
+for(let i=0;i<3;i++){press('J');assert.equal(run(142).hits,i)}
+press('J');const echo=run(14);
+assert.equal(echo.stage,'echo');assert.equal(echo.hits,2);assert.equal(echo.ending,0);
+const silent=plays;
+assert(silent>0);
+press('J');get('guidebook').onclose();assert.equal(plays,silent);
+run(128);
 assert(readScene().ending>0)
 location.hash='#duel';listener.hashchange[0]();run(900);
 assert.equal(readScene().hp,0);get('guide').onclick();run(1);
@@ -44,3 +52,76 @@ for(let i=0;i<5;i++){
 }
 assert(readScene().foes[0]<24);
 console.log('Direct duel, defeat, full retry and touch input verified.');
+
+// Simultaneous fingers, stale capture loss, keyboard release and cancellation.
+function pointer(id,kind,pointerId,clientX=47){
+ get(id)['on'+kind]({pointerId,button:0,clientX,clientY:47});
+}
+function duel(){
+ location.hash='#duel';listener.hashchange[0]();stepGame(1);
+}
+duel();
+pointer('guard','pointerdown',1);pointer('guard','pointerdown',2);
+pointer('guard','lostpointercapture',2);press('L');
+assert(stepGame(2).guard);
+pointer('guard','pointercancel',1);assert(!stepGame(1).guard);
+pointer('joy','pointerdown',3,89);pointer('joy','pointerdown',4,6);
+pointer('joy','lostpointercapture',4);
+assert(get('knob').style.transform.startsWith('translate(38px'));
+pointer('joy','pointercancel',3);assert.equal(get('knob').style.transform,'');
+console.log('Touch ownership, cancellation and keyboard independence verified.');
+
+// Project the two live rigs and measure each wrist against the rendered
+// staff axis, including the transition to the unarmed phase.
+for(const [w,h] of [[360,840],[390,844],[844,390],[1280,720]]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();duel();
+ let frames=0,contact=0,worst=0,edge=0,last,flight=false;
+ inspectFrame=(scene,cam)=>{
+  const r=readScene();
+  const staff=scene.getObjectByName('哨棒');
+  if(r.bare){assert(!staff.visible);return}
+  if(!r.clash)return;
+  frames++;
+  assert.equal(r.foes[0],12);assert(staff.visible);
+  const center=staff.position.clone().setFromMatrixPosition(staff.matrixWorld);
+  const axis=center.clone().set(0,1,0).transformDirection(staff.matrixWorld);
+  const rigs=[];
+  scene.traverseVisible(m=>{if(m.name==='Lu Zhishen')rigs.push(m)});
+  assert.equal(rigs.length,2);
+  const hands=[];
+  const pos=rigs.map(rig=>{
+   const point=rig.position.clone().setFromMatrixPosition(rig.matrixWorld);
+   for(const height of [.12,1.55,1.91]){
+    const screen=point.clone();screen.y+=height;screen.project(cam);
+    edge=Math.max(edge,Math.abs(screen.x),Math.abs(screen.y));
+    assert(Math.abs(screen.x)<.94&&Math.abs(screen.y)<.94&&screen.z<1,
+     JSON.stringify({w,h,t:r.clash,screen}));
+   }
+   for(const name of ['左手','右手']){
+    const delta=center.clone().setFromMatrixPosition(rig.getObjectByName(name).matrixWorld).sub(center);
+    hands.push(delta.dot(axis));
+    if(r.clash>=.28&&r.clash<=1.56)worst=Math.max(worst,delta.cross(axis).length());
+   }
+   return point;
+  });
+  if(last)pos.forEach((p,i)=>assert(p.distanceTo(last[i])<.21,'abrupt displacement'));
+  last=pos;
+  if(r.clash>=.28&&r.clash<=1.56){
+   hands.sort((a,b)=>a-b);
+   assert(hands.every((x,i)=>!i||x-hands[i-1]>.16));
+   contact++;
+  }
+  if(r.clash>1.56&&center.y>11.5)flight=true;
+ };
+ for(let j=0;j<65&&!readScene().clash;j++){
+  press(Math.floor(j/4)%3!==2?'U':'J');stepGame(11);
+ }
+ assert(readScene().clash);
+ for(let i=0;i<60&&!readScene().bare;i++){
+  press('J');press('K');stepGame(1);
+ }
+ inspectFrame=null;
+ assert(readScene().bare&&readScene().foes[0]===12&&flight&&contact>=15&&worst<.001);
+ console.log(w+'x'+h,frames,'contest frames,',contact,'grip samples, max wrist offset (mm)',
+  (worst*1000).toFixed(3),'max |NDC|',edge.toFixed(3));
+}

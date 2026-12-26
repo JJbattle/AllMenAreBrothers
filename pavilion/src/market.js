@@ -87,7 +87,7 @@ export function makeStreet(scene,pavilion,monk,shadow,soil){
     contact.position.set(b.bx+.21*b.down,.012,b.bz-.70*b.down);
     contact.scale.y=1+1.58*b.down;
     food(b);
-    const quiet=b.finished?0:b.count===3?1-ease(b.afterHit,0,.27):1;
+    const quiet=b.finished?0:1;
     horn.volume=.78*quiet;
     voices.volume=(.42-fear*.25)*ease(b.wind,.77,1.72)*quiet;
     if(!quiet&&(!horn.paused||!voices.paused))pause();

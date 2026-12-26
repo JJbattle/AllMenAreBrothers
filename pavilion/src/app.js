@@ -1,3 +1,4 @@
+import {ramp,release,resetTime} from './contest.js';
 import {Boxing,rules} from './boxing.js';
 import {company} from './company.js';
 import {MarketBeat} from './marketBeat.js';
@@ -30,7 +31,7 @@ const streetFog=new T.Fog(0xffefda,9,42);
 let street;
 const fieldFog=new T.Fog(0xc9925d,8,40),dayFog=new T.FogExp2(0xfffcf8,.017);
 const village=new T.Group();
-let temple,sky,field,impact,veil,jolt=0,specialBuffer=0,attackBuffer=0,stepBuffer=0,punchPointer=null;
+let temple,sky,field,impact,veil,jolt=0,specialBuffer=0,attackBuffer=0,stepBuffer=0;
 const player={...seat,dir:-.52};
 let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
@@ -98,7 +99,7 @@ function placeShadow(p,h){
 }
 let initialCourt,team,boxing=null,finish=0,ending=0,broken=0,saved=null;
 const flags=new Set(),taps=new Set(),buttons={KeyJ:'punch',KeyK:'step',KeyU:'heavy',KeyI:'grab',KeyL:'guard',KeyQ:'lock'};
-const controls=Object.values(buttons);
+const controls=Object.values(buttons), fingers=new Map();
 function begin(stage){
   manual();clearInput();say('');finish=0;
   const p=player,o=field.root.position;
@@ -146,14 +147,14 @@ function battleUI(){
   $('title').querySelector('h1').textContent=fight.field?'边疆战场':locationName(player.n,player.x);
   $('guide').hidden=!a.lost;$('guide').textContent='再战';
   $('fight').hidden=a.lost||!!finish||!!a.clash;
-  $('joy').classList.toggle('show',touch&&!a.lost&&!finish);
+  $('joy').classList.toggle('show',touch&&!a.lost&&!finish&&!a.clash);
   $('reset').hidden=false;$('act').hidden=true;
   $('tally').hidden=false;
   const alive=a.enemies.filter(e=>e.hp);
   const info={
    drill:'点按 J · 连出三招',post:a.lock?'U 重拳 · 震塌亭柱':'Q 锁定亭柱',
    giants:alive.some(e=>e.open)?'失衡 · 追击': '举拳时用 U 破招',
-   duel:a.clash?'夺棒':alive[0]?.repeat>=2?'变招破架':a.bare?'徒手':'持棒',
+   duel:a.clash?(a.clash>release?'脱手':'夺棒'):alive[0]?.repeat>=2?'变招破架':a.bare?'徒手':'持棒',
    line:'踏步切侧 · 擒投破阵',flank:'左右夹攻'
   };
   if(touch){
@@ -170,9 +171,9 @@ function battleTick(dt,moved){
  const a=boxing,p=player,stage=a?.stage;
  if(!a)return;
  const {x,y}=movement();
- const held=keys.has('KeyJ')||punchPointer!==null;
- const input={attack:attackBuffer>0,held,guard:keys.has('KeyL')||taps.has('guard'),
-  grab:taps.has('grab'),holdGrab:keys.has('KeyI')||taps.has('grip'),heavy:taps.has('heavy'),step:stepBuffer>0,lock:taps.has('lock'),
+ const held=keys.has('KeyJ')||fingers.has('punch');
+ const input={attack:attackBuffer>0,held,guard:keys.has('KeyL')||fingers.has('guard'),
+  grab:taps.has('grab'),holdGrab:keys.has('KeyI')||fingers.has('grab'),heavy:taps.has('heavy'),step:stepBuffer>0,lock:taps.has('lock'),
   move:hypot(x,y)>.1?Math.atan2(x*cos(yaw)-y*sin(yaw),y*cos(yaw)+x*sin(yaw)):null};
  if(stage==='post'){
   input.attack=input.grab=false;
@@ -184,7 +185,9 @@ function battleTick(dt,moved){
   if(!reduced)$('game').style.filter='blur('+Math.max(0,6*sin(PI*a.time/1.62))+'px)';
  }else if(!finish){
   if(stage==='giants')$('game').style.filter='';
+  const contestBefore=a.clash;
   a.tick(dt,p,input);
+  if(a.clash&&!contestBefore){clearInput();turning=0}
   if(a.done)finish=.001;
  }
  if(!a.freeze)specialBuffer=Math.max(0,specialBuffer-dt);
@@ -482,7 +485,7 @@ function update(dt){
     if(!fight.field&&(leg(n0,x0)!==leg(p.n,p.x)||locationName(n0,x0)!==locationName(p.n,p.x)))showControls();
   }
   const before=fight.phase,wasField=fight.field,score=fight.defeated,x1=p.x,n1=p.n;
-  const held=keys.has('KeyJ')||punchPointer!==null;
+  const held=keys.has('KeyJ')||fingers.has('punch');
   if(!boxing)fight.step(dt,p,gate.opened,{attack:attackBuffer>0||held,held,step:stepBuffer>0,
     moving:moved>.0001,x:across,n:forward});
   else fight.events=[];
@@ -613,7 +616,7 @@ function camera(dt) {
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
   const focus=fight.ready?smooth(posture((fight.clock-4.6)/1.42)):
     fight.phase==='smoke'?1-smooth(posture((fight.since-.19)/.66)):0;
-  const desired=(boxing?.clash?3.3:boxing?.stage==='giants'?6.65:((vertical?6.18:5.7)+focus*1.56))*zoom;
+  const desired=(boxing?.stage==='giants'?6.65:((vertical?6.18:5.7)+focus*1.56))*zoom;
   target.set(player.x,monk.root.position.y+1.20,-player.n);
   // Give the retreating monks space above the player's shoulder.
   const forward=Math.max(0,sin(theta));
@@ -651,6 +654,25 @@ function camera(dt) {
     arm=allowed<arm?allowed:mix(arm,allowed,1-Math.exp(-6*dt));
     base.lerp(offset.clone().multiplyScalar(arm).add(target),a);
     look.lerp(target,a);
+  }
+  // Frame the space between the two faces. Keep the side consistent with
+  // the normal duel orbit. Retreat before releasing the controls.
+  if(boxing?.stage==='duel'){
+    const foe=boxing.enemies[0],v=boxing.clash||0;
+    const cut=reduced?0:ramp(v,0,.42)*(1-ramp(v,release+.04,resetTime));
+    const follow=drag||turning>time?0:.44;
+    const center=new T.Vector3((player.x+foe.x)/2,10.2,-(player.n+foe.n)/2);
+    const shift=center.clone().sub(target).multiplyScalar(follow);
+    base.add(shift);look.add(shift);
+    if(cut){
+      // Orbit in polar coordinates so an opposite manual view cannot
+      // interpolate straight through the combatants.
+      const delta=-boxing.axis+1.16-theta;
+      const angle=theta+cut*Math.atan2(sin(delta),cos(delta));
+      const distance=mix(arm*cos(elev),Math.max(2.85,1.04/(ratio*Math.tan(cam.fov*PI/360))),cut);
+      look.lerp(center,cut);
+      base.set(sin(angle)*distance,mix(arm*sin(elev),.53,cut),cos(angle)*distance).add(look);
+    }
   }
   if(!reduced&&gate.force>0)base.y-=gate.force*.059;
   if(boxing?.stage==='giants'&&finish&&!reduced){
@@ -704,13 +726,13 @@ function frame(now){
   if(!low&&time>2&&(slow=clamp(slow+(delta>.045?1:-1),0,80))>=50){low=true;resize()}
 }
 function clearInput(){
-  taps.clear();
-  specialBuffer=attackBuffer=stepBuffer=0;punchPointer=null;
+  taps.clear();fingers.clear();
+  specialBuffer=attackBuffer=stepBuffer=0;
   for(const id of controls)$(id).classList.remove('pressed');
   keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
 function pause(v){
   paused=v;clearInput();
-  if(beat.on){if(v)street.pause();else if(beat.count<3)street.start()}
+  if(beat.on){if(v)street.pause();else if(!beat.finished)street.start()}
   if(!v){last=performance.now();shadeDirty=true}
 }
 function setupInput(){
@@ -718,13 +740,13 @@ function setupInput(){
   addEventListener('pointerdown',enableSound,{once:true});
   addEventListener('keydown',enableSound,{once:true});
   function resumeMarket(){
-    if(beat.on&&!paused&&beat.count<3)street.start();
+    if(beat.on&&!paused&&!beat.finished)street.start();
   }
   addEventListener('pointerdown',resumeMarket);
   addEventListener('keydown',resumeMarket);
   function combatPress(id){
     if(beat.on){if(id==='punch'&&beat.available)guide();return}
-    if(paused||!boxing||boxing.lost||finish)return;
+    if(paused||!boxing||boxing.lost||finish||boxing.clash)return;
     manual();$(id).classList.add('pressed');
     if(['punch','heavy','grab'].includes(id)){
       taps.delete('heavy');taps.delete('grab');
@@ -732,20 +754,20 @@ function setupInput(){
       specialBuffer=id==='punch'?0:.32;
       if(specialBuffer)taps.add(id);
     }
-    else if(id==='step')stepBuffer=.18;else taps.add(id);
+    else if(id==='step')stepBuffer=.18;else if(id==='lock')taps.add(id);
   }
   for(const id of controls){
     const b=$(id);
     b.onpointerdown=e=>{
-      if(e.button!==0)return;
+      if(e.button!==0||fingers.has(id)||paused||boxing?.clash)return;
+      fingers.set(id,e.pointerId);
       b.setPointerCapture(e.pointerId);
-      if(id==='punch')punchPointer=e.pointerId;
-      if(id==='grab')taps.add('grip');
       combatPress(id);
     };
-    b.onlostpointercapture=e=>{
-      if(e.pointerId===punchPointer)punchPointer=null;if(id==='guard')taps.delete(id);if(id==='grab')taps.delete('grip');
-      b.classList.remove('pressed');
+    b.onpointercancel=b.onpointerup=b.onlostpointercapture=e=>{
+      if(fingers.get(id)!==e.pointerId)return;
+      fingers.delete(id);
+      if(![...keys].some(k=>buttons[k]===id))b.classList.remove('pressed');
     };
     b.onclick=e=>{if(!e.detail){combatPress(id);b.classList.remove('pressed')}};
   }
@@ -754,6 +776,7 @@ function setupInput(){
   document.addEventListener('visibilitychange',()=>pause(document.hidden||$('guidebook').open));
   addEventListener('keydown',e=>{
     if(paused||e.metaKey||e.ctrlKey||e.altKey)return;
+    if(boxing?.clash&&(buttons[e.code]||keyList.includes(e.code)))return;
     if(buttons[e.code]){
       e.preventDefault();keys.add(e.code);
       if(!e.repeat)combatPress(buttons[e.code]);
@@ -767,10 +790,10 @@ function setupInput(){
     }
   });addEventListener('keyup',e=>{
     keys.delete(e.code);
-    if(buttons[e.code])$(buttons[e.code]).classList.remove('pressed');if(e.code==='KeyL')taps.delete('guard');
+    if(buttons[e.code]&&!fingers.has(buttons[e.code]))$(buttons[e.code]).classList.remove('pressed');
   });
   board.addEventListener('pointerdown',e=>{
-    if(paused||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
+    if(paused||boxing?.clash||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
     board.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,twist,pitch,travel:0}
   });
@@ -806,9 +829,9 @@ function setupInput(){
     const dist=Math.max(hypot(x,y),38);
     joy.x=x/dist;joy.y=y/dist;$('knob').style.transform='translate('+joy.x*38+'px,'+joy.y*38+'px)';
   };
-  $('joy').onpointerdown=e=>{joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
+  $('joy').onpointerdown=e=>{if(joystick!==null||e.button!==0)return;joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
   $('joy').onpointermove=updateJoy;
-  $('joy').onlostpointercapture=()=>{joystick=null;joy={x:0,y:0};$('knob').style.transform=''};
+  $('joy').onpointerup=$('joy').onpointercancel=$('joy').onlostpointercapture=e=>{if(e.pointerId!==joystick)return;joystick=null;joy={x:0,y:0};$('knob').style.transform=''};
   addEventListener('hashchange',()=>openView());
   $('act').onclick=standUp;$('reset').onclick=()=>reset();$('guide').onclick=guide;
   $('book').onclick=()=>{pause(true);$('guidebook').showModal()};
@@ -854,7 +877,7 @@ async function init(){
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,clash:boxing?.clash,guard:boxing?.guard,grapple:!!boxing?.grapple,charge:boxing?.charge,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={

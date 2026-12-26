@@ -1,3 +1,4 @@
+import {catchTime,release,resetTime,ramp} from './contest.js';
 import * as T from 'three';
 import {watchmen} from './gateMonks.js';
 import {makeMonk} from './monk.js';
@@ -33,7 +34,7 @@ function captain(){
   oval(u,brass,s*.38,.452,.237,.081,.085,.024);
  }
  ring(u,red,.493,.305,.08).scale.z=.86;
- const rod=new T.Group();m.upper.add(rod);
+ const rod=new T.Group();rod.name='哨棒';m.upper.add(rod);
  ring(rod,0x572918,0,.037,2.2);
  for(const s of [-1,1]){
   ring(rod,brass,s*1.034,.044,.14);
@@ -85,6 +86,20 @@ export function company(scene,temple,pavilion){
    temple.artShadows[i].position.set(i?4.5:-4.5,.024,2.5);
   }
  }
+ // World coordinates, shared by both rigs. The officer holds the inner
+ // grips, the monk takes the outer grips. Flight starts at the release pose.
+ function shaft(b,p,a){
+  const v=b.clash,held=Math.min(v,release);
+  const loft=ramp(held,1.23,release),q=(v-held)/(resetTime-release);
+  const tilt=.08*sin(held*13)*(1-loft)+q*PI*2;
+  const dir=b.axis,dx=cos(dir),dz=sin(dir);
+  const center=new T.Vector3(q?b.pair.x:(a.x+p.x)/2,
+   10.16+.04*sin(held*12)*(1-loft)+.26*loft+q*(7.5-8.7*q),
+   q?-b.pair.n:-(a.n+p.n)/2);
+  center.x+=dx*q*4;center.z+=dz*q*4;
+  return {center,axis:new T.Vector3(dx*cos(tilt),sin(tilt),dz*cos(tilt)),
+    blend:ramp(v,0,catchTime)*(1-ramp(v,release,release+.17))};
+ }
  function draw(b,p,t){
   clear();
   const {stage}=b;
@@ -115,12 +130,13 @@ export function company(scene,temple,pavilion){
     root.visible=true;root.position.set(a.x,y+.18*a.down+fly*.8,-a.n);
     root.rotation.set(-1.48*a.down+fly,PI-a.dir,0,'YXZ');
     // Keep both hands on the same shaft through the change of grip.
-    const q=unit((v-1.56)/.76);
+    const shared=v?shaft(b,p,a):null;
+    b.shared=shared;
     const f=a.swing,wind=sin(PI*unit(f/.62)),drive=sin(PI*unit((f-.43)/.38));
     const variant=a.variant||0;
     const grip=new T.Vector3(0,.34,.47),axis=new T.Vector3(1,.23,0);
     if(a.parry){grip.set(0,.46,.55);axis.set(.4,.9,0)}
-    else if(v){grip.set(0,.31,.58);axis.set(1,.04*sin(16*v),0)}
+    else if(v){grip.set(0,.31,.48);axis.set(1,0,0)}
     else if(variant===0){
       axis.lerp(new T.Vector3(.29,.1,.96),Math.min(1,wind+drive));
       grip.z+=.11*drive-.16*wind;
@@ -130,11 +146,21 @@ export function company(scene,temple,pavilion){
       grip.y+=.45*wind-.22*drive;axis.set(.9,-.25,.4*drive);
     }
     axis.normalize();
-    boss.update(t,a.run,0,null,0,{staff:b.bare||q>0?null:{grip,axis},ready:true,guard:a.parry>0||a.repeat>=2&&!a.swing&&!a.hurt,contest:v>0&&!q,punch:a.swing,stamp:b.bare&&a.variant===2?a.swing:0,combo:b.bare?[0,1,0,2][a.variant||0]:a.variant||0,hurt:a.hurt});
+    // The AI deals damage at .62, while the monk's fist/foot lands at .46.
+    const strike=f<.62?f*.46/.62:.46+(f-.62)*.54/.38;
+    boss.update(t,a.run,0,null,0,{
+     staff:b.bare||v>release?null:{grip,axis},ready:true,shared,inner:true,
+     guard:a.parry>0||a.repeat>=2&&!a.swing&&!a.hurt,contest:v,
+     punch:b.bare?strike:f,stamp:b.bare&&variant===2?strike:0,
+     combo:b.bare?[0,1,0,2][variant]:variant,hurt:a.hurt});
     rod.visible=!b.bare;
-    rod.position.copy(grip);rod.position.x+=q*4;rod.position.y+=sin(PI*q)*2.3;
+    if(shared){
+     const weight=ramp(v,0,catchTime);
+     grip.lerp(boss.upper.worldToLocal(shared.center.clone()),weight);
+     axis.lerp(shared.axis.clone().transformDirection(boss.upper.matrixWorld.clone().invert()),weight).normalize();
+    }
+    rod.position.copy(grip);
     rod.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);
-    rod.rotateZ(q*10);
    }else if(stage!=='drill'&&stage!=='post'){
     const m=corps[a.i+(['road','reinforce'].includes(stage)?4:0)];
     m.root.visible=true;m.root.position.set(a.x,y+fly*.94,-a.n);
