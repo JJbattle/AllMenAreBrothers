@@ -1,3 +1,5 @@
+import './route-test.mjs';
+import {itinerary,leg} from './src/guide.js';
 import assert from "node:assert/strict";
 import {clear, height, pathTo, translate, end, seat, lane} from "./src/route.js";
 
@@ -171,3 +173,23 @@ for(const [x,n] of Object.values(viewpoints)){
   walk({x,n},start);
 }
 console.log('Lower bend OK: continuous scenic flights, walking and click targets stop above the first turn.');
+
+// Exercise the same tour as the three guide button presses. Also check
+// restarting from a viewpoint partway up the climb or on the top landing.
+function guided(p){
+  const route=itinerary(p);
+  assert(route.length);
+  for(const dest of route){
+    if(dest.x!==p.x||dest.n!==p.n)walk(p,dest);
+    p=dest;
+  }
+  return p;
+}
+let pos=start;
+for(const target of ['elbow','home','ascent']){
+  pos=guided(pos);
+  assert.equal(leg(pos.n),target);
+}
+assert.deepEqual(pos,returnPoint);
+for(const [x,n] of Object.values(viewpoints))guided({x,n});
+console.log('Guided walk OK: pavilion to court, upper turn, return and all viewpoint starts.');

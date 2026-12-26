@@ -2,7 +2,9 @@ import {origin,benches,jarSpot,atPavilion} from './terrace.js';
 export {seat} from './terrace.js';
 export const trail=[[10,6,3],[12,5.3,3.6],[14,4.15,3.3],[16,4.35,3],[18,5.15,2.75],[20,5.85,2.5],[21,6,2.5],[23,6,3]];
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-export const end=16.35;
+// The upper landing is 3 m wide. Stop before its north edge and leave
+// the west flight closed until the gate section is present.
+export const end=45.18;
 export function lane(n) {
   const i=trail.findIndex(t=>t[0]>=n);
   if(i<=0)return [4.5,7.5];
@@ -10,21 +12,61 @@ export function lane(n) {
   const t=(n-a)/(b-a), c=x*(1-t)+t*y, s=(w*(1-t)+v*t)/2;
   return [c-s,c+s];
 }
+// Each ten-step flight has 40 cm treads and 15 cm risers. Follow the
+// slope with the body, but put the two feet on the actual stone steps.
+function rise(n,start){
+  return Math.min(1.5,(n-start)*.375+.064);
+}
 export function height(x,n) {
-  if(n>6)return Math.min(1.5,(n-6)*.375+.064);
+  if(n>37)return 3+rise(n,37);
+  if(n>23)return 1.5+rise(n,23);
+  if(n>6)return rise(n,6);
   if(n< -5)return Math.min(0,(n+5)*.375+.064);
   x-=origin.x;n-=origin.n;
   return .08*clamp(7*Math.min(x,4-x,n-2,6-n),0,1);
 }
-const objects=[{...jarSpot,r:.24}];
-for(const x of [.2,3.8])for(const n of [2.2,5.8])objects.push({...atPavilion(x,n),r:.17});
+export function onSteps(n){
+  return n< -5||(n>=6&&n<10)||(n>=23&&n<27)||(n>=37&&n<41);
+}
+export function footHeight(x,n){
+  if(!onSteps(n))return height(x,n);
+  const base=n>=37?37:n>=23?23:n>=6?6:-5;
+  const h=base===37?3:base===23?1.5:0;
+  return h+Math.ceil((n-base)*2.5-1e-9)*.15;
+}
+const objects=[[jarSpot.x,jarSpot.n,.24]];
+for(const x of [.2,3.8])for(const n of [2.2,5.8]){
+  const post=atPavilion(x,n);
+  objects.push([post.x,post.n,.17]);
+}
+// B_Pines, B_Lamp and B_Rock. Move the old pine 20 cm north to clear the court.
+const fixtures=[[4.5,35.3,.62],[11.8,36.4,.45],[15.55,35.6,.43],[6,35.5,.44]];
+// Join the two north rocks behind the pine and lantern. The sliver between
+// them is completely enclosed and must not be a click-to-walk target.
+const outcrops=[[2,4,34.3,37],[4,11.8,35.4,37],[14.9,16,30.6,35.5],[2,3.8,27,32]];
+function hitsBox(x,n,boxes){
+  for(const [a,b,c,d] of boxes){
+    if((x-clamp(x,a,b))**2+(n-clamp(n,c,d))**2<.31**2)return true;
+  }
+  return false;
+}
 export function clear(x,n) {
-  if(n> end||n< -8.25||x< -6.35||x>7.12)return false;
-  if(n>5.65){const [a,b]=lane(n); if(x<a+.32-1e-8||x>b-.32+1e-8)return false}
+  if(n>end||n< -8.25)return false;
+  if(n>36.68)return x>=12.82-1e-8&&x<=15.18+1e-8;
+  if(n>=27.32){
+    if(x<2.32-1e-8||x>15.68+1e-8||hitsBox(x,n,outcrops))return false;
+    for(const [u,v,r] of fixtures)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
+    return true;
+  }
+  if(n>=23)return x>=4.82-1e-8&&x<=7.18+1e-8;
+  if(x< -6.35||x>7.12)return false;
+  if(n>5.65){
+    const [a,b]=lane(n);
+    return x>=a+.32-1e-8&&x<=b-.32+1e-8;
+  }
   if(n< -4.65&&(x< -6.17||x> -3.83))return false;
-  const dx=x-origin.x,dn=n-origin.n;
-  for(const [a,b,c,d] of benches)if(Math.hypot(dx-clamp(dx,a,b),dn-clamp(dn,c,d))<.31)return false;
-  for(const {x:u,n:v,r} of objects)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
+  if(hitsBox(x-origin.x,n-origin.n,benches))return false;
+  for(const [u,v,r] of objects)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
   return true;
 }
 export function translate(p,dx,dn){
@@ -34,9 +76,37 @@ export function translate(p,dx,dn){
 }
 // Navigation for click-to-walk and the guided ascent. Only accept an edge if
 // the character can walk it, including the diagonal part at each corner.
+const joins=[-4.65,5.65,...trail.map(([n])=>n),27.32,36.68];
+function corners(boxes,x,n){
+  return boxes.flatMap(([l,r,b,t])=>[[x+l,n+b,0],[x+r,n+b,0],[x+l,n+t,0],[x+r,n+t,0]]);
+}
+const lowRounds=objects.concat(corners(benches,origin.x,origin.n));
+const highRounds=fixtures.concat(corners(outcrops,0,0));
+function grazes(a,dx,dn,rounds){
+  const len2=dx*dx+dn*dn;
+  for(const [u,v,r] of rounds){
+    const x=u-a.x,n=v-a.n,t=x*dx+n*dn;
+    if(t>0&&t<len2&&(x*dn-n*dx)**2<(r+.31)**2*len2)return true;
+  }
+  return false;
+}
 function reachable(a,b){
-  const count=Math.ceil(Math.hypot(b.x-a.x,b.n-a.n)/.055);
-  for(let i=1;i<=count;i++)if(!clear(a.x+(b.x-a.x)*i/count,a.n+(b.n-a.n)*i/count))return false;
+  const dx=b.x-a.x,dn=b.n-a.n,lo=Math.min(a.n,b.n),hi=Math.max(a.n,b.n);
+  // A narrow cut across a corner can slip between evenly spaced samples.
+  // Where the width changes abruptly test both sides of the join.
+  if(dn)for(const n of joins){
+    if(n<lo||n>hi)continue;
+    const x=a.x+dx*((n-a.n)/dn);
+    if((n>lo&&!clear(x,n-1e-9))||(n<hi&&!clear(x,n+1e-9)))return false;
+  }
+  // Between the joins, the empty trail and stair edges are linear.
+  if((lo>5.65&&hi<27.32)||lo>36.68)return true;
+  // Test the closest approach to round posts and corners exactly. A segment
+  // crossing the solid part of a box is inside the margin for at least 62 cm.
+  if(lo<=5.65&&grazes(a,dx,dn,lowRounds))return false;
+  if(hi>=27.32&&grazes(a,dx,dn,highRounds))return false;
+  const count=Math.ceil(Math.hypot(dx,dn)/.31);
+  for(let i=1;i<count;i++)if(!clear(a.x+dx*i/count,a.n+dn*i/count))return false;
   return true;
 }
 export function pathTo(p,dest) {
@@ -47,7 +117,7 @@ export function pathTo(p,dest) {
   let best=first;
   for(let k=0;k<list.length;k++){
     const q=list[k];if(err(q)<err(best))best=q;
-    if(err(q)<h && clear(dest.x,dest.n)&&reachable(q,dest)){best={...dest,parent:q};break}
+    if(err(q)<h*1.5 && clear(dest.x,dest.n)&&reachable(q,dest)){best={...dest,parent:q};break}
     for(let i=q.i-1;i<=q.i+1;i++)for(let j=q.j-1;j<=q.j+1;j++){
       const id=key(i,j); if(seen.has(id))continue;
       const t={i,j,x:p.x+i*h,n:p.n+j*h,parent:q};

@@ -1,3 +1,4 @@
+import {buildPass} from './pass.js';
 import {uphillBed,uphillGrade} from './uphill.js';
 import {lowerSpurs} from './lowerSpurs.js';
 import {underRoof,origin} from './terrace.js';
@@ -92,11 +93,16 @@ export async function terrain(scene,clock){
     t.wrapS=t.wrapT=t===rock?T.RepeatWrapping:T.MirroredRepeatWrapping;t.colorSpace=T.SRGBColorSpace;
     t.anisotropy=2;
   }
-  const r=randomStream(75412),range=(a,b)=>a+r()*(b-a);
-  const crags=new Batch(),paving=new Batch(),earth=new Batch(),leaves=new Batch(), tufts=new Batch();
+  let r=randomStream(75412),bed=randomStream(54189);
+  const range=(a,b)=>a+r()*(b-a);
+  const upper=new T.Group();
+  upper.name='盘山石台';
+  scene.add(upper);
+  let root=scene;
+  let crags=new Batch(),paving=new Batch(),earth=new Batch(),leaves=new Batch(), tufts=new Batch();
   const trees=[],colliders=[],groves=new Map();
   const herb=randomStream(82),brush=wildflowers(herb);
-  const relief=stoneRelief(), bed=randomStream(54189);
+  const relief=stoneRelief();
   function plant(x,n,z,size,angle,variant=0){
     const below=z< -2.9;
     const key=variant+(below?3:0);
@@ -113,8 +119,22 @@ export async function terrain(scene,clock){
     }
     const tree=trees[key].clone();
     tree.position.set(x,z,-n);tree.rotation.y=angle;tree.scale.setScalar(size);
-    if(size<.52)tree.traverse(o=>o.castShadow=false);
-    scene.add(tree)
+    if(n>=8&&variant!==2){
+      // Both levels share the same model origin. Keep the full trunk for
+      // camera obstruction; only the rendered twigs and outline change.
+      const lod=new T.LOD();
+      lod.position.copy(tree.position);tree.position.set(0,0,0);
+      lod.addLevel(tree,0);
+      trees[key+3]??=pine(34+variant*118,false,true);
+      const distant=trees[key+3].clone();
+      distant.rotation.copy(tree.rotation);distant.scale.copy(tree.scale);
+      lod.addLevel(distant,17,.14);
+      root.add(lod);
+      colliders.push(tree.getObjectByName('Ink bark'));
+    }else{
+      if(size<.52)tree.traverse(o=>o.castShadow=false);
+      root.add(tree);
+    }
   }
   function addGroves(){
     for(const {source,matrices} of groves.values())for(const part of source.children){
@@ -131,7 +151,7 @@ export async function terrain(scene,clock){
     // spans each block so the ink does not jump at the edges of faces.
     crags.strata=[bed(),bed(),bed()*.88-.29+.13*sin(n*.63)];
     const floor=height(x,n);
-    if(x>-9&&x<12&&n>-8&&n<21&&base<=floor+.1&&base+h>floor-.16&&rx<4) {
+    if(x>-9&&x<20&&n>-8&&n<47&&base<=floor+.1&&base+h>floor-.16&&rx<4) {
       const q=min(1,max(0,(floor-base)/h)),c=x+rx*leanX*q,d=n+ry*leanN*q;
       ground.stain(c,d,rx*1.19+.22,ry*1.22+.22,.88);
     }
@@ -221,11 +241,12 @@ export async function terrain(scene,clock){
     block(edge-1.32,max(7.82,n),-2.4,1.67,1.69,h+2.4,-.4,.04);
     if(n>11)block(edge-3.6,n,-5,2.61,2.36,h+3.1,-.47,.1);
   }
-  for(let i=-2;i<14;i+=2.18)block(i,23.4,-2,3.01,3,range(7,12),.26,.67);
+  // The previous end wall is split into two spurs behind the cut.
+  for(let i=-2;i<14;i+=2.18)block(i<6?i*.51-1.07:i*.7+5.85,23.4,-2,3.01,2.45,range(7,12),.26,.67);
   // Two secondary ridges, softened by atmospheric perspective.
   for(let i=0;i<18;i++){
     let x=range(3,26), n=range(27,44);
-    block(x,n,-9,range(4,9),range(4,9),range(15,26),.38,.13,.99);
+    block(x<13?x-2:x+6,n+31,-9,range(4,9),range(4,9),range(15,26),.38,.13,.99);
   }
   for(let i=0;i<9;i++)block(24,range(-12,21),-7,7,6,range(13,24),.31,.23);
   for(let i=0;i<44;i++){
@@ -333,10 +354,6 @@ export async function terrain(scene,clock){
   lowerBend(slab,block,grass,range,plant);
   lowerSpurs(block,plant);
   addGroves();
-  for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
-    const mesh=batch.mesh(surface(rock,soil,type,shade,clock,ground.map,relief),type);scene.add(mesh);
-    if(batch===crags)colliders.push(mesh);
-  }
   for(let s of [1,-1])for(let i=0;i<57;i++){
     const n=herb()*14+5.9,x=lane(n)[s===1?1:0]-s*(herb()*.25-.09);
     const z=uphillGrade(n);
@@ -358,8 +375,37 @@ export async function terrain(scene,clock){
     [7.71,2.42,.56,.15,3],[7.83,2.35,.59,.24,1],[7.98,2.33,.66,.27,0],
     [8.14,1.88,.79,.29,2],[8.07,1.81,.75,.19,1],[7.76,1.83,.61,.16,3],
     [7.87,3.76,.93,.24,3],[7.68,3.79,.77,.32,0]])brush.add(...tuft);
-  scene.add(brush.mesh());
+  // Keep separate bounds and occluders for each section. Both use the
+  // same projection, stone textures, brush atlas and shader programs.
+  const materials={};
   const herbMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
-  for(const m of [leaves.mesh(herbMat,'Stonecrop'),tufts.mesh(herbMat,'Silver grass')]){m.castShadow=false;scene.add(m)}
+  function bake(){
+    for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
+      materials[type]??=surface(rock,soil,type,shade,clock,ground.map,relief);
+      const mesh=batch.mesh(materials[type],type);
+      root.add(mesh);
+      if(batch===crags)colliders.push(mesh);
+    }
+    for(const m of [leaves.mesh(herbMat,'Stonecrop'),tufts.mesh(herbMat,'Silver grass')]){
+      m.castShadow=false;root.add(m);
+    }
+  }
+  bake();
+  root=upper;
+  crags=new Batch();paving=new Batch();earth=new Batch();
+  leaves=new Batch();tufts=new Batch();
+  r=randomStream(7639);bed=randomStream(329);
+  buildPass({block,slab,plant,grass,range,ground,earth,paving,leaves,mul});
+  // Roll the west face down towards the valley. Its distant silhouette
+  // frames the pavilion when seen from the lower flight.
+  for(let i=0;i<crags.p.length;i+=3){
+    const x=crags.p[i],z=crags.p[i+1];
+    if(x<1.35){
+      crags.p[i]=1.35+(x-1.35)*.39;
+      crags.p[i+1]-=Math.max(0,z-4)*Math.min(.77,(1.35-x)*.24);
+    }
+  }
+  bake();
+  scene.add(brush.mesh());
   return colliders;
 }

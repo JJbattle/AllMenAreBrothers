@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>从半山酒亭到盘山石台 · 醉打山门</title>
+<style>
+*{box-sizing:border-box}
+:root{font-family:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",serif;background:#f7f5ee;color:#203c38;--ink:#203c38;--seal:#a64128}
+body{margin:0 auto;padding:clamp(20px,4vw,60px) 4vw 28px;max-width:1570px}
+header,footer,figcaption,.title{display:flex;align-items:center}
+header,footer,figcaption{justify-content:space-between;gap:14px}
+header{border-bottom:1px solid var(--ink);padding-bottom:20px;flex-wrap:wrap}
+.title{gap:clamp(12px,1.6vw,24px)}
+.seal{color:#fff6dc;font-size:clamp(14px,1.45vw,21px);line-height:1.07;background:var(--seal);box-shadow:0 0 0 1px var(--seal),inset 0 0 0 1px #fdeccf;transform:rotate(-3deg);padding:.27em;text-align:center}
+h1{font-size:clamp(21px,3vw,40px);letter-spacing:.07em;margin:0;line-height:1.45}
+p{margin:4px 0 0;font-size:clamp(13px,1.1vw,16px);color:#536560;line-height:1.5}
+main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 2.3vw;padding:26px 0}
+a{color:inherit;text-decoration:none}
+a:focus-visible{outline:2px solid var(--seal);outline-offset:5px}
+figure{margin:0}
+img{display:block;width:100%;height:auto;aspect-ratio:16/9}
+figcaption{padding:12px 0 0;font-size:clamp(16px,1.5vw,23px);letter-spacing:.05em;font-weight:600}
+small{color:var(--seal);font:600 13px Georgia,serif;letter-spacing:.1em;margin-right:.8em}
+.entry{font-size:14px;font-weight:400;letter-spacing:0;color:#43665e;white-space:nowrap}
+a:hover .entry,a:hover figcaption,footer a:hover{color:var(--seal)}
+.start{font-size:16px;letter-spacing:.08em;color:#fff9e9;background:var(--ink);padding:12px 19px;border-radius:2px}
+.start:hover{background:#375b50}
+footer{padding:18px 0;border-top:1px solid #afbbb2;color:#50635f;font-size:14px;flex-wrap:wrap}
+@media(max-width:760px){main{grid-template-columns:1fr;gap:26px}header{gap:20px}.start{font-size:14px;padding:9px 14px}footer{font-size:13px}h1{letter-spacing:.02em}}
+</style>
+</head>
+<body>
+<header><div class="title"><span class="seal">醉打<br>山门</span><div>
+<h1>从半山酒亭到盘山石台</h1>
+<p>沿山路选一张实机图，从画中位置开始走。</p></div></div>
+<a class="start" data-at="" href="../">从酒亭出发　→</a></header>
+<main>
+<a data-at="foothill" href="../#foothill"><figure><img src="v06/foothill.webp" alt="从低处石阶望向松树旁的酒亭"><figcaption><span><small>01</small>阶下望亭</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="trail" href="../#trail"><figure><img src="v06/trail.webp" alt="盘山道在松荫里收窄，两侧山石遮住河谷"><figcaption><span><small>02</small>转入松荫</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="flight" href="../#flight"><figure><img src="v06/flight.webp" alt="沿石阶仰望石台边的石灯"><figcaption><span><small>03</small>阶上见灯</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="court" href="../#court"><figure><img src="v06/court.webp" alt="盘山石台有松影和漏光，右后方接下一段石阶"><figcaption><span><small>04</small>盘山石台</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="lamp" href="../#lamp"><figure><img src="v06/lamp.webp" alt="走近石台左后的老松和石灯"><figcaption><span><small>05</small>松下石灯</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="elbow" href="../#elbow"><figure><img src="v06/elbow.webp" alt="上方的石阶在岩壁前向左转"><figcaption><span><small>06</small>山腰左转</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+</main>
+<footer><span>五台山　·　场景走查　0.6.0</span><a href="compare.html">回看酒亭与下山道的修改　→</a></footer>
+<script>
+if(location.protocol==='file:')for(const link of document.querySelectorAll('[data-at]')){
+  link.href='../dist/index.html'+(link.dataset.at?'#'+link.dataset.at:'');
+}
+</script>
+</body></html>

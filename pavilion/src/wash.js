@@ -5,10 +5,10 @@ import * as T from 'three';
 // Red stores light at points of contact. Green stores broad scattered stains.
 export function groundWash(random) {
   const c=document.createElement('canvas');
-  c.width=1024;c.height=1536;
+  c.width=1536;c.height=3072;
   const g=c.getContext('2d');
   g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
-  g.setTransform(51.2,0,0,-51.2,9*51.2,21*51.2);
+  g.setTransform(51.2,0,0,-51.2,9*51.2,51*51.2);
   function stain(x,n,w,h,p,ink='0,255,255',angle=0){
     g.save();g.translate(x,n);g.rotate(angle);g.scale(w,h);
     const a=g.createRadialGradient(0,0,0,0,0,1);
@@ -79,7 +79,7 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       vec2 top=q.xz*.2;
       vec3 colors=texture2D(soil,top).rgb;
       vec3 grain=texture2D(soil,q.xz*.085+q.y*vec2(.103,.173)).rgb;
-      vec2 pool=1.-texture2D(contact,(vec2(q.x,-q.z)+vec2(9.,9.))/vec2(20.,30.)).rg;
+      vec2 pool=1.-texture2D(contact,(vec2(q.x,-q.z)+vec2(9.,9.))/vec2(30.,60.)).rg;
       float dust=grain.r;
       float rim=min(min(joint.x,joint.y),1.-max(joint.x,joint.y));
       float pen=1.-smoothstep(0.,.018+fwidth(rim),rim);
@@ -114,7 +114,7 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
                       +texture2D(wash,plane*(q.xy+q.z*vec2(.27,.19))+bend).rgb*d.z;
           float crack=1.-smoothstep(.10,.50,pigment.g+.10*pit.a);
           float seam=smoothstep(.30,.62,dry+.16*crack);
-          float floorLevel=clamp((-q.z-6.)*.375,0.,1.5);
+          float floorLevel=clamp((-q.z-6.)*.375,0.,1.5)+clamp((-q.z-23.)*.375,0.,1.5)+clamp((-q.z-37.)*.375,0.,1.5);
           float damp=1.-smoothstep(.05,1.32,q.y-floorLevel);
           float patina=smoothstep(.31,.72,.38*dry+.24*tooth+.22*damp+.26*pool.r-.12);
           vec3 slate=mix(vec3(.42,.48,.52),vec3(.79,.761,.69),bed.y);
@@ -132,6 +132,22 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
           paint*=1.-pen*(.12+.26*dry);
           paint*=mix(vec3(.71,.735,.76),vec3(1.),d.y);
         #endif
+      #endif
+      // A narrow opening in the canopy lights the diagonally split rock
+      // and the route out of the court. All marks stay in world space.
+      float north=-q.z;
+      float shadeZone=smoothstep(14.,24.,north);
+      vec2 lightUV=vec2(q.x,north)-vec2(-.58,-.55)*(q.y-3.);
+      vec2 axis=vec2(.84,.54);
+      vec2 bank=lightUV-vec2(8.3,32.3);
+      float slot=abs(dot(bank,axis)+1.9*(dust-.68)+.62*(grain.r-.53));
+      float opening=1.-smoothstep(.25,3.8,slot);
+      float glow=opening*smoothstep(.04,.96,cover)*shadeZone;
+      paint*=mix(vec3(1.),vec3(.94,.985,1.06),shadeZone);
+      paint*=1.+glow*vec3(.60,.39,.13);
+      #ifdef CLIFF
+        float lichen=smoothstep(.56,.86, .34*dry+.44*dust+.18*pit.b+.31*max(0.,slope.y)+.18*damp);
+        paint*=mix(vec3(1.),vec3(.64,.77,.62),lichen*shadeZone*.54);
       #endif
       diffuseColor.rgb*=max(vec3(.015),paint);
     `).replace('#include <normal_fragment_maps>',`

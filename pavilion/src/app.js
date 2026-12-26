@@ -1,10 +1,11 @@
-import {atPavilion,standPoint,returnPoint,jarSpot,overlook,viewpoints} from './terrace.js';
+import {leg,labels,arrival,itinerary,guideCamera,locationName} from './guide.js';
+import {standPoint,jarSpot,overlook,viewpoints} from './terrace.js';
 import * as T from 'three';
 import {terrain,randomStream} from './land.js';
 import {valley} from './valley.js';
 import {makePavilion} from './architecture.js';
 import {makeMonk} from './monk.js';
-import {seat,clamp,height,pathTo,translate} from './route.js';
+import {seat,clamp,height,pathTo,translate,onSteps,footHeight} from './route.js';
 
 const $=id=>document.getElementById(id);
 const {sin,cos,PI,hypot,abs}=Math, mix=T.MathUtils.lerp;
@@ -14,14 +15,13 @@ const smooth=x=>x*x*(3-2*x);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.048,150);
 const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
 const player={...seat,dir:-.52};
-let renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
+let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
 let market=false;
-let yaw=overlook.yaw,pitch=overlook.pitch,zoom=1,twist=0,auto=false,guideIndex=0;
+let yaw=overlook.yaw,pitch=overlook.pitch,zoom=1,twist=0,auto=false,tour=[],goal=null;
 let last=0,shadeDirty=true,arm=5.8,turning=0,low=false,slow=0,sleeper;
 let keys=new Set(),joy={x:0,y:0},drag=null,joystick=null;
 const posture=t=>clamp(t,0,1);
-const stops=[{x:-5.74,n:-2.26},{x:-4.31,n:-2.34},{x:-.8,n:-1.27},{x:5.89,n:.25},{x:6,n:6.5},{x:5.89,n:10},{x:4.17,n:14.28},{x:4.36,n:16.14}];
 function jar(){
   const c=document.createElement('canvas');c.width=512;c.height=256;
   const g=c.getContext('2d'),rnd=randomStream(336),base=g.createLinearGradient(0,0,0,256);
@@ -66,7 +66,8 @@ function say(msg,duration=3300){
   if(msg)sleeper=setTimeout(()=>$('hint').hidden=true,duration);
 }
 function showControls(){
-  $('guide').textContent=auto?'停步':player.n>13?'下山回亭':'沿阶上山';
+  $('guide').textContent=auto?'停步':labels[leg(player.n)];
+  $('title').querySelector('h1').textContent=locationName(player.n);
   $('guide').hidden=mode!=='walk';$('act').hidden=mode!=='sit';
   $('title').classList.toggle('sm',mode!=='sit');
   $('joy').classList.toggle('show',mode==='walk'&&touch);
@@ -99,7 +100,7 @@ function guide(){
   if(auto){manual();say('');return}
   if(mode==='sit')standUp();
   say('');
-  auto=true;targetMode=player.n>13?'back':'up';guideIndex=targetMode==='back'?7:(player.n>6?6:player.x>-.9?3:0);
+  auto=true;targetMode=leg(player.n);tour=itinerary(player);
   queue=[];showControls();
 }
 function update(dt){
@@ -125,12 +126,11 @@ function update(dt){
       translate(p,(x*cos(yaw)-y*sin(yaw))*s,(y*cos(yaw)+x*sin(yaw))*s);
     }else{
       if(auto&&queue.length===0){
-        const point=targetMode==='up'?stops[guideIndex]:[stops[6],stops[5],stops[4],stops[3],atPavilion(1.91,1.22),returnPoint][7-guideIndex];
-        guideIndex+=targetMode==='up'?1:-1;
-        if(point)queue=pathTo(p,point);
+        goal=tour.shift();
+        if(goal)queue=pathTo(p,goal);
         else{
           auto=false;showControls();
-          say(targetMode==='up'?'松荫渐深，前方是盘山道。':'已回到酒亭。');targetMode='';
+          say(arrival[targetMode]);targetMode='';
         }
       }
       if(queue.length){
@@ -145,13 +145,12 @@ function update(dt){
       const heading=Math.atan2(p.x-x0,p.n-n0);
       p.dir+=Math.atan2(sin(heading-p.dir),cos(heading-p.dir))*(1-Math.exp(-12*dt));
       if(auto&&!drag&&time>turning){
-        const desired=targetMode==='up'?(p.n<5.3&&guideIndex<=2?1.11:guideIndex<=4?-1.10:p.n<10?.015:.205):p.n>4?PI-.03:1.67;
-        yaw+=Math.atan2(sin(desired-yaw),cos(desired-yaw))*(1-Math.exp(-2*dt));
-        pitch+=((p.n>5?.268:.355)-pitch)*dt*2;
+        const [desired,tilt]=guideCamera(p.x,p.n,targetMode,goal);
+        yaw+=Math.atan2(sin(desired-yaw),cos(desired-yaw))*(1-Math.exp(-2.6*dt));
+        pitch+=(tilt-pitch)*(1-Math.exp(-2.6*dt));
       }
     }
-    if((n0<=13)!==(p.n<=13))showControls();
-    if(n0<16.3&&p.n>=16.3)say('前方是盘山道，走查到此。');
+    if(leg(n0)!==leg(p.n)||locationName(n0)!==locationName(p.n))showControls();
   }
   walking=moved>.0001;
   speed+=(clamp(moved/Math.max(.001,dt*2.48),0,1)-speed)*(1-Math.exp(-dt*13));
@@ -162,12 +161,25 @@ function update(dt){
   const a=monk.root.rotation.y;
   monk.update(animation,speed,sit,(x,z)=>{
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
-    let ground=height(east,north);
-    if(north>6&&north<10)ground=Math.ceil((north-6)/.4)*.15;
-    if(north< -5)ground=Math.ceil((north+5)/.4)*.15;
-    return ground-h;
+    return footHeight(east,north)-h;
   });
-  shadow.position.set(p.x,h+.018,-p.n);shadow.visible=p.n<5.93&&p.n>-4.95||p.n>10;
+  shadow.position.set(p.x,h+.018,-p.n);shadow.visible=!onSteps(p.n);
+  mountainLight(p,h);
+}
+// Move the shadow volume with the climb. Colour is based on position so
+// backtracking and direct views have exactly the same exposure.
+const lightDir=new T.Vector3(-10.1,17,9.5);
+const porcelain=new T.Color(0xf0f3ff),inkBlue=new T.Color(0xc1d8ed);
+const straw=new T.Color(0xdfd6cc),greenStone=new T.Color(0xa5b2b4);
+function mountainLight(p,h){
+  const follow=smooth(clamp((p.n-6)/8,0,1));
+  const shade=smooth(clamp((p.n-9)/11,0,1))*(1-.68*smooth(clamp((p.n-22)/7,0,1)));
+  skyLight.color.copy(porcelain).lerp(inkBlue,shade);
+  skyLight.groundColor.copy(straw).lerp(greenStone,shade);
+  skyLight.intensity=1.92-.42*shade;
+  sun.intensity=2.10-.72*shade;
+  sun.target.position.set(p.x*follow,h*follow,-4-(p.n-4)*follow);
+  sun.position.copy(sun.target.position).add(lightDir);
 }
 const look=new T.Vector3(),offset=new T.Vector3();
 // Reuse the last collision distance while idle. Only static scenery obstructs the camera.
@@ -209,7 +221,7 @@ function camera(dt) {
 function clickMove(x,y){
   const v=new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2);
   ray.setFromCamera(v,cam);ray.far=60;ray.near=.08;
-  const hit=ray.intersectObjects(scene.children.filter(o=>o.name==='earth'||o.name==='step'||o.name==='cliff'),false)[0];
+  const hit=ray.intersectObjects(pickables,false)[0];
   if(!hit||hit.object.name==='cliff')return;
   manual();queue=pathTo(player,{x:hit.point.x,n:-hit.point.z});
 }
@@ -227,6 +239,9 @@ function frame(now){
   if(shadeDirty||walking||mode==='rise'||Math.floor(time*3)!==Math.floor((time-dt)*3)){
     renderer.shadowMap.needsUpdate=true;shadeDirty=false;
   }
+  // Past the crest the outcrops mask the pavilion even looking back.
+  // Keep the valley and the two rock silhouettes available at all times.
+  pavilion.visible=player.n<27||cam.position.z>-22;
   renderer.render(scene,cam);
   if(first){first=false;$('loading').hidden=true;$('hud').hidden=false;showControls()}
   if(!low&&time>2&&(slow=clamp(slow+(delta>.045?1:-1),0,80))>=50){low=true;resize()}
@@ -305,18 +320,23 @@ async function init(){
   renderer.shadowMap.enabled=true;renderer.shadowMap.autoUpdate=false;renderer.shadowMap.type=T.PCFSoftShadowMap;
   scene.background=new T.Color(0xf9f6ef);
   scene.fog=new T.FogExp2(0xfffcf8,.017);
-  const sun=new T.DirectionalLight(0xffedd9,2.10);
+  sun=new T.DirectionalLight(0xffedd9,2.10);
   sun.position.set(-10.1,17,5.5);sun.target.position.set(0,0,-4);
   sun.castShadow=true;sun.shadow.mapSize.setScalar(touch?1024:1536);
   Object.assign(sun.shadow.camera,{left:-14,right:14,top:14,bottom:-14,near:.5,far:55});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.022;sun.shadow.bias=-.00023;
-  scene.add(new T.HemisphereLight(0xf0f3ff,0xdfd6cc,1.92),sun,sun.target);
+  skyLight=new T.HemisphereLight(0xf0f3ff,0xdfd6cc,1.92);
+  scene.add(skyLight,sun,sun.target);
   const loading=Promise.all([terrain(scene,clock),valley(scene,clock)]);
   pavilion=makePavilion();scene.add(pavilion);
   monk=makeMonk();scene.add(monk.root);shadow=shadowDisc();scene.add(jar());
   const [cliffs]=await loading;
   scene.updateMatrixWorld(true);
   rocks=cliffs.concat(pavilion.children);
+  pickables=[];
+  scene.traverse(o=>{
+    if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
+  });
   setupInput();resize();openView();
   if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
