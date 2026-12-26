@@ -269,11 +269,12 @@ export function makeButcher(){
     build(p);p.mount(o,paint,edge);return o;
   }
   const hips=make(apron),body=make(jacket),head=make(face,body),blade=make(knife);
-  head.name='郑屠头部';
+  head.name='郑屠头部';blade.name='郑屠尖刀';
   const sides=[-1,1].map(s=>limb(make,s));
+  for(const {s,shoe} of sides)shoe.name=s<0?'郑屠后脚':'郑屠前脚';
   const dropFrom=V(),dropRot=new T.Quaternion(),groundRot=new T.Quaternion().setFromEuler(new T.Euler(.01,.46,PI*.5,'YXZ'));
   let released=false;
-  function update(time,{splatter=0,hit=0,count=0,down=0,alarm=0}={}){
+  function update(time,{splatter=0,hit=0,count=0,retreat=0,down=0,alarm=0}={}){
     const breath=sin(time*2.83),f=ease(down,.03,.94),bow=PI*.5*f;
     const recoil=ease(hit,0,.17)*(1-ease(hit,.24,.95)),flinch=recoil*(1-f);
     const turn=count===1?-1:count===2?1:0;
@@ -294,6 +295,14 @@ export function makeButcher(){
     for(const {s,thigh,shin,shoe,arm,fore,hand} of sides){
       const ankle=shoe.position;
       ankle.set(s*mix(.234,.345,f),mix(.09,.108,f)+.035*sin(PI*f)**2,mix(s*.166,.276+s*.048,f));
+      // The root retreats 22 cm. Cancel that displacement for the
+      // planted foot while the other foot steps back, heel first.
+      if(retreat>0&&retreat<1){
+        const travel=.22*ease(retreat,0,.34/.54);
+        const step=s<0?ease(retreat,0,.48):ease(retreat,.48,1);
+        ankle.z+=travel-.22*step;
+        ankle.y+=(s<0 ? .091 : .064)*sin(PI*step);
+      }
       shoe.rotation.set(-bow,s*(.145+.28*f),0,'YXZ');
       chain(thigh,shin,hips.position.clone().add(V(.14*s,0,0)),ankle,V(.21*s,sin(bow),cos(bow)),.427);
       const wield=s<0;

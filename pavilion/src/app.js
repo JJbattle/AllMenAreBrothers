@@ -383,6 +383,7 @@ function openView(id=location.hash.slice(1)){
   else reset(id==='market');
 }
 function guide(){
+  if(paused)return;
   if(ending){if(!$('guide').hidden)reset();return}
   if(boxing){if(boxing.lost){Object.assign(player,{x:saved.x,n:saved.n,dir:saved.dir});begin(saved.stage)}return}
   if(beat.on){
@@ -417,8 +418,9 @@ function movement(){
 function enterMarket(wind){
   if(!wind){reset();stand=1;mode='walk'}
   manual();clearInput();say('');walking=false;speed=0;
-  if(!street)street=makeStreet(scene,pavilion,monk,shadow,textures.soil);
+  if(!street)street=makeStreet(scene,pavilion,monk,shadow,textures.soil,reduced);
   beat.start(wind);street.begin(wind);
+  if(!paused)street.start();
   yaw=0;pitch=.16;zoom=1;showControls();
 }
 function updateMarket(dt){
@@ -783,12 +785,21 @@ function clearInput(){
   specialBuffer=attackBuffer=stepBuffer=0;
   for(const id of controls)$(id).classList.remove('pressed');
   keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
-function pause(v){
-  paused=v;clearInput();
-  if(beat.on){if(v)street.pause();else if(!beat.finished)street.start()}
-  if(!v){last=performance.now();shadeDirty=true}
-}
 function setupInput(){
+  // Mobile browsers can restore a GL context while the page is still
+  // hidden. A single resume event must not clear the other pause reasons.
+  let contextLost=false,pageAway=false;
+  function syncPause(){
+    const blocked=!!(contextLost||pageAway||document.hidden||$('guidebook').open);
+    if(blocked===paused)return;
+    paused=blocked;clearInput();
+    if(paused){
+      if(beat.on)street.pause();
+      return;
+    }
+    last=performance.now();shadeDirty=true;
+    if(beat.on&&!beat.finished)street.start();
+  }
   const board=renderer.domElement;
   addEventListener('pointerdown',enableSound,{once:true});
   addEventListener('keydown',enableSound,{once:true});
@@ -798,8 +809,9 @@ function setupInput(){
   addEventListener('pointerdown',resumeMarket);
   addEventListener('keydown',resumeMarket);
   function combatPress(id){
+    if(paused)return;
     if(beat.on){if(id==='punch'&&beat.available)guide();return}
-    if(paused||!boxing||boxing.lost||finish||boxing.clash)return;
+    if(!boxing||boxing.lost||finish||boxing.clash)return;
     manual();$(id).classList.add('pressed');
     if(['punch','heavy','grab'].includes(id)){
       taps.delete('heavy');taps.delete('grab');
@@ -826,7 +838,9 @@ function setupInput(){
   }
   const keyList=['KeyA','KeyW','KeyS','KeyD','ShiftLeft','ArrowRight','ArrowDown','ArrowLeft','ArrowUp'];
   addEventListener('resize',resize);addEventListener('blur',clearInput);
-  document.addEventListener('visibilitychange',()=>pause(document.hidden||$('guidebook').open));
+  document.addEventListener('visibilitychange',syncPause);
+  addEventListener('pagehide',()=>{pageAway=true;syncPause()});
+  addEventListener('pageshow',()=>{pageAway=false;syncPause()});
   addEventListener('keydown',e=>{
     if(paused||e.metaKey||e.ctrlKey||e.altKey)return;
     if(boxing?.clash&&(buttons[e.code]||keyList.includes(e.code)))return;
@@ -869,10 +883,12 @@ function setupInput(){
     if(drag.travel<6&&mode==='walk')clickMove(e.clientX,e.clientY);
     drag=null;
   });
-  board.addEventListener('lostpointercapture',e=>{if(e.pointerId===drag?.id)drag=null});
+  const cancelDrag=e=>{if(e.pointerId===drag?.id)drag=null};
+  board.addEventListener('pointercancel',cancelDrag);
+  board.addEventListener('lostpointercapture',cancelDrag);
   board.addEventListener('wheel',e=>{
     e.preventDefault();
-    if(beat.on&&!beat.explore)return;
+    if(paused||ending||beat.on&&!beat.explore)return;
     if(beat.explore){zoom=clamp(zoom*Math.exp(.0008*e.deltaY),.74,1.23);return}
     zoom=clamp(zoom*Math.exp(.0008*e.deltaY),.56,mode==='sit'?1.14:1.42);showControls();
   },{passive:false});
@@ -882,23 +898,24 @@ function setupInput(){
     const dist=Math.max(hypot(x,y),38);
     joy.x=x/dist;joy.y=y/dist;$('knob').style.transform='translate('+joy.x*38+'px,'+joy.y*38+'px)';
   };
-  $('joy').onpointerdown=e=>{if(joystick!==null||e.button!==0)return;joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
+  $('joy').onpointerdown=e=>{if(paused||joystick!==null||e.button!==0)return;joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
   $('joy').onpointermove=updateJoy;
   $('joy').onpointerup=$('joy').onpointercancel=$('joy').onlostpointercapture=e=>{if(e.pointerId!==joystick)return;joystick=null;joy={x:0,y:0};$('knob').style.transform=''};
   addEventListener('hashchange',()=>openView());
   $('act').onclick=standUp;$('reset').onclick=()=>reset();$('guide').onclick=guide;
-  $('book').onclick=()=>{pause(true);$('guidebook').showModal()};
+  $('book').onclick=()=>{$('guidebook').showModal();syncPause()};
   for(const button of document.querySelectorAll('[data-view]')){
-    button.onclick=()=>{$('guidebook').close();openView(button.dataset.view)};
+    button.onclick=()=>{$('guidebook').close();openView(button.dataset.view);syncPause()};
   }
-  $('close').onclick=()=>$('guidebook').close();$('guidebook').onclose=()=>pause(false);
+  $('close').onclick=()=>$('guidebook').close();$('guidebook').onclose=syncPause;
   function toggleUI(){
     document.body.classList.toggle('clear');
     $('hide').setAttribute('aria-label',document.body.classList.contains('clear')?'显示界面':'隐藏界面');
   }
   $('hide').onclick=toggleUI;
-  board.addEventListener('webglcontextlost',e=>{e.preventDefault();pause(true);say('画面暂停，正在恢复…',10000)});
-  board.addEventListener('webglcontextrestored',()=>{say('');pause(false)});
+  board.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true;syncPause();say('画面暂停，正在恢复…',10000)});
+  board.addEventListener('webglcontextrestored',()=>{contextLost=false;say('');syncPause()});
+  syncPause();
 }
 async function init(){
   renderer=new T.WebGLRenderer({canvas:$('game'),antialias:true,powerPreference:'high-performance',alpha:false});
@@ -949,6 +966,7 @@ async function init(){
       return window.stepGame();
     };
     window.stepGame=(n=1)=>{
+      if(paused)return window.readScene();
       for(let i=0;i<n;i++){time+=1/30;update(1/30);if(i===n-1||i%10===0)camera(.033)}
       shadeDirty=true;frame(last+16);return window.readScene();
     };

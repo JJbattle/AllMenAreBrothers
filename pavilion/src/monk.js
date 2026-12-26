@@ -282,7 +282,11 @@ function chest(parent,materials){
     const [y,rx,rz,z]=body[i];
     const delta=pow(max(0,cos(a+.61)),10);
     const lift=[0,0,0,0,-.014,.04,.024,.004,0,0,0,0][i];
-    return [sin(a)*rx,y,z+cos(a)*rz+delta*lift,.93+.14*t+delta*lift*3];
+    // Pick out the two planes of the shoulder blade in the exposed back.
+    const blade=pow(max(0,cos(a-3.81)),12)*sin(PI*clamp((y-.32)/.30,0,1));
+    const spine=pow(max(0,-cos(a)),110);
+    return [sin(a)*(rx+.017*blade),y,z+cos(a)*(rz+.024*blade-.008*spine)+delta*lift,
+      .93+.14*t+delta*lift*3+.1*blade-.12*spine];
   },1);
   p.oval(shade,-.179,.407,.207,.012,.008,.004);
   p.oval(cheek,0,.162,.281,.012,.009,.007);
@@ -421,7 +425,7 @@ function limbs(root,materials,s){
       t=>.004*sin(t*PI));
   } else {
     a.loft(skin,[[-.397,0],[-.371,.058,.068],[-.321,.082,.083],[-.258,.093,.098,.005],
-      [-.212,.106,.115,.006],[-.136,.098,.097],[-.063,.124,.13],[.017,.112,.123],
+      [-.212,.116,.121,.006],[-.136,.11,.11],[-.063,.132,.137],[.017,.123,.131],
       [.064,.086,.095],[.09,.046,.058],[.1,0]]);
     a.line(shade,[[-.083,-.099,.071],[-.089,-.133,.044],[-.103,-.201,-.023]],t=>.003*sin(t*PI));
   }
@@ -502,6 +506,7 @@ export function makeMonk(){
   const jar=wine(upper,materials);
   const sides=[-1,1].map(s=>{
     const limb=limbs(root,materials,s);
+    limb.shoe.name=s<0?'后脚':'前脚';
     limb.hand.name=s<0?'右手':'左手';
     upper.add(limb.upper,limb.lower,limb.hand);
     return limb;
@@ -609,7 +614,14 @@ export function makeMonk(){
       if(stance){
         const plant=(1-walk)*(1-relax);
         ankle.x+=s*plant*(.067+.046*stance.dash);
-        ankle.z+=s*plant*(.152+.058*stance.reach+.095*stance.dash);
+        ankle.z+=s*plant*(.152+(fight.feet?0:.058*stance.reach)+.095*stance.dash);
+        if(fight.feet){
+          // Street punches advance in two steps. Subtract root motion
+          // from both ankles so the supporting foot stays planted.
+          const {lead,rear,stride,travel}=fight.feet,k=s>0?lead:rear;
+          ankle.z+=plant*(stride*k-travel);
+          ankle.y+=plant*(s>0 ? .057 : .042)*sin(PI*k);
+        }
         ankle.y+=.104*stance.dash*(s>0?.65:1);
         ankle.x+=s*(.052*block+.065*(push+tuck))+.05*side;
         ankle.z+=s*.058*block;

@@ -8,15 +8,16 @@ const code=(await build({stdin:{contents:readFileSync('src/app.js','utf8')
 .replace(/renderer=new T.WebGLRenderer.*;/,'renderer=window.nullRenderer;')
 .replace('init().catch(err=>','window.boot=init().catch(err=>'),resolveDir:process.cwd()+'/src'},bundle:true,write:false,format:'iife',define:{__INSPECT__:'true'},loader:{'.webp':'empty','.mp3':'empty'}})).outputFiles[0].text;
 let inspectFrame,plays=0;
-const noop=()=>{},listener={},nodes={};
+const noop=()=>{},listener={},nodes={},docEvents={},canvasEvents={};
 const brush=new Proxy({},{get:(_,k)=>k==='data'?[]:()=>brush});
 function element(){return {classList:{toggle:noop,remove:noop,add:noop},style:{},getBoundingClientRect:()=>({x:0,y:0,width:94,height:94}),setPointerCapture:noop,addEventListener:noop,
+ showModal(){this.open=true},close(){this.open=false;this.onclose?.()},
  querySelector:()=>element(),getContext:()=>brush}}
 const get=id=>nodes[id]??=element();
 Object.assign(globalThis,{window:globalThis,innerWidth:980,innerHeight:550,devicePixelRatio:1,Path2D:class{constructor(){return brush}},
- location:{hash:'',search:'?step'},document:{body:element(),getElementById:get,querySelectorAll:()=>[],createElement:element,addEventListener:noop},
+ location:{hash:'',search:'?step'},document:{body:element(),getElementById:get,querySelectorAll:()=>[],createElement:element,addEventListener:(k,f)=>docEvents[k]=f},
  matchMedia:q=>({matches:q.includes('coarse')}),Audio:class{paused=true;pause(){this.paused=true}play(){plays++;this.paused=false;return Promise.resolve()}},
- nullRenderer:{setSize:noop,setPixelRatio:noop,shadowMap:{},info:{},domElement:element(),render(scene,cam){
+ nullRenderer:{setSize:noop,setPixelRatio:noop,shadowMap:{},info:{},domElement:{...element(),addEventListener:(k,f)=>canvasEvents[k]=f},render(scene,cam){
  scene.updateMatrixWorld(true);
  inspectFrame?.(scene,cam);
  scene.traverseVisible(m=>assert(m.matrixWorld.elements.every(Number.isFinite),'nonfinite '+[m.name,m.parent?.name,m.parent?.parent?.name,m.geometry?.type,JSON.stringify(m.position),JSON.stringify(m.rotation)]));
@@ -422,4 +423,108 @@ for(const [w,h] of [[320,900],[360,840],[390,844],[844,390],[1280,720]]){
  assert(!get('guide').hidden&&get('guide').textContent==='重回半山');
  get('guide').onclick();stepGame(1);inspectFrame=null;
  assert(cleared);
+}
+
+// Check both fresh mobile inputs and framing during the market beats.
+for(const [w,h] of [[320,900],[360,840],[390,844],[844,390],[1280,720]]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();
+ location.hash='#bazaar';listener.hashchange[0]();stepGame(1);
+ get('guide').onclick();stepGame(73);
+ let edge=0,gap=Infinity;
+ const samples=[0,0,0],seen=[0,0];
+ inspectFrame=(scene,cam)=>{
+  const r=readScene(),hero=scene.getObjectByName('Lu Zhishen'),butcher=scene.getObjectByName('郑屠');
+  const oil=scene.getObjectByName('油酱铺'),silk=scene.getObjectByName('彩帛铺');
+  assert(!(oil.visible&&silk.visible));
+  const target=point(butcher.getObjectByName('郑屠头部'),0,.12,.14);
+  for(const p of [target,point(butcher.getObjectByName('郑屠头部'),0,.34,0),
+   point(hero.getObjectByName('面部'),0,.25,0),point(butcher.getObjectByName('郑屠尖刀'),0,.46,0)]){
+    edge=Math.max(edge,inFrame(cam,p));
+  }
+  if(r.stage==='echo'){
+   assert(!oil.visible&&!silk.visible&&r.hits===2&&!get('call').hidden);
+   samples[2]++;
+   const hand=point(hero.getObjectByName('右手')).project(cam);
+   const face=target.clone().project(cam);
+   gap=Math.min(gap,Math.hypot((hand.x-face.x)*w/2,(hand.y-face.y)*h/2));
+  }
+  for(const [i,m] of [oil,silk].entries()){
+   if(!m.visible)continue;
+   if(!samples[i])seen[i]=r.hits;
+   assert.equal(r.hits,i+1);
+   assert(inFrame(cam,point(m))<.85);
+   samples[i]++;
+  }
+ };
+ for(let i=0;i<3;i++){
+  assert.equal(get('guide').textContent,['第一拳','第二拳','第三拳'][i]);
+  get('guide').onclick();
+  for(let j=0;j<19&&get('guide').hidden&&readScene().stage!=='echo';j++)stepGame(1);
+ }
+ for(let j=0;j<10;j++)stepGame(1);
+ console.log(w+'x'+h,'market frames',samples,'max |NDC|',edge.toFixed(3),'wrist to face px',gap.toFixed(1));
+ assert(edge<.93&&gap>14);assert.deepEqual(seen,[1,2]);assert(samples.every(n=>n>=6));
+ inspectFrame=null;
+}
+
+// Visibility, the guidebook, page cache and GL loss are independent.
+// A single resume must not start market sound behind a modal or deliver
+// a buffered punch. Exercise both orders during the first wind-up.
+{
+ const hidden=v=>{document.hidden=v;docEvents.visibilitychange()};
+ const lose=()=>canvasEvents.webglcontextlost({preventDefault:noop});
+ const restore=()=>canvasEvents.webglcontextrestored();
+ location.hash='#bazaar';listener.hashchange[0]();stepGame(1);
+ pointer('joy','pointerdown',302,86);lose();
+ assert.equal(get('knob').style.transform,'');
+ hidden(true);restore();const silent=plays;
+ press('J');get('guide').onclick();
+ assert.equal(stepGame(95).stage,'street');
+ hidden(false);assert.equal(plays,silent+2);
+ get('guide').onclick();stepGame(77);
+ assert.equal(readScene().stage,'guard');
+ get('guide').onclick();stepGame(2);
+ get('book').onclick();
+ const before=plays;
+ lose();hidden(true);restore();hidden(false);
+ assert.equal(stepGame(50).hits,0);assert.equal(plays,before);
+ lose();get('close').onclick();
+ assert.equal(stepGame(50).hits,0);assert.equal(plays,before);
+ listener.pagehide[0]();restore();
+ assert.equal(stepGame(50).hits,0);assert.equal(plays,before);
+ listener.pageshow[0]();assert.equal(plays,before+2);
+ assert.equal(stepGame(31).hits,1);
+ get('guide').onclick();stepGame(29);get('guide').onclick();stepGame(14);
+ assert.equal(readScene().stage,'echo');
+ const quiet=plays;
+ hidden(true);lose();hidden(false);restore();
+ assert.equal(plays,quiet);assert(stepGame(28).ending>0);
+ console.log('Market visibility, guidebook, GL loss, page cache, input and silence verified.');
+}
+
+// Record Web Audio scheduling separately from the two street recordings.
+// The interrupted strike may start neither a thump nor an accent.
+{
+ const starts=[],tones=[];
+ const node=()=>({connect:noop,start(){starts.push(this)},stop:noop});
+ const param={setValueAtTime:noop,linearRampToValueAtTime:noop,exponentialRampToValueAtTime:noop};
+ globalThis.AudioContext=class{
+  state='running';sampleRate=48000;currentTime=0;
+  createBuffer(channels,n){return {getChannelData:()=>new Float32Array(n)}}
+  createGain(){return {...node(),gain:param}}
+  createBufferSource(){return node()}
+  createOscillator(){return {...node(),frequency:param}}
+  createBiquadFilter(){
+   const f={...node(),Q:{},frequency:{...param,setValueAtTime(v){if(f.type==='bandpass')tones.push(v)}}};
+   return f;
+  }
+ };
+ location.hash='#bazaar';listener.hashchange[0]();stepGame(1);
+ press('J');stepGame(75);starts.length=0;
+ for(const [i,n] of [30,30,14].entries()){
+  press('J');stepGame(n);
+  assert.equal(starts.length,i<2?3:0);starts.length=0;
+ }
+ assert.deepEqual(tones,[2300,5900]);assert.equal(readScene().stage,'echo');
+ console.log('Two audio accents, no third impact scheduled.');
 }

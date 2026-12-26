@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {marketInk} from './marketInk.js';
 import {makeButcher} from './butcher.js';
 import {makeMarketLane} from './marketLane.js';
 import {makeMarketStalls} from './marketStalls.js';
@@ -59,9 +60,10 @@ function parcel(root,palm){
   };
 }
 
-export function makeStreet(scene,pavilion,monk,shadow,soil){
+export function makeStreet(scene,pavilion,monk,shadow,soil,reduced){
   const root=new T.Group();root.position.y=9;root.visible=false;scene.add(root);
   const lane=makeMarketLane(root,pavilion,soil),crowd=makeMarketStalls(root);
+  const ink=marketInk(root,reduced);
   const butcher=makeButcher(),food=parcel(root,monk.palm);
   const contact=new T.Mesh(new T.PlaneGeometry(1.44,1.1),shadow.material);
   contact.rotation.x=-PI/2;
@@ -75,7 +77,6 @@ export function makeStreet(scene,pavilion,monk,shadow,soil){
   function begin(wind){
     horn.volume=.78;voices.volume=wind?0:.42;
     for(const a of [horn,voices])a.currentTime=0;
-    start();
   }
   let fear=0;
   function tick(b,time,dt){
@@ -86,7 +87,7 @@ export function makeStreet(scene,pavilion,monk,shadow,soil){
     butcher.update(b.age,b.foe);
     contact.position.set(b.bx+.21*b.down,.012,b.bz-.70*b.down);
     contact.scale.y=1+1.58*b.down;
-    food(b);
+    food(b);ink(b);
     const quiet=b.finished?0:1;
     horn.volume=.78*quiet;
     voices.volume=(.42-fear*.25)*ease(b.wind,.77,1.72)*quiet;
@@ -106,6 +107,13 @@ export function makeStreet(scene,pavilion,monk,shadow,soil){
     side.set(3.42+.19*narrow+.33*fall-.24*call,10.55+.57*fall-.35*call,
       zmid+1.78+1.22*narrow+1.29*fall-1.63*call);
     focus.set(x+.14*fall,10.04-.26*fall+.26*call,zmid-.52*fall+.17*call);
+    // Rise from the full-body view toward the faces before the first
+    // input. Hold the new line through the stopped punch.
+    if(!reduced){
+      const close=ease(b.duel,.24,1);
+      focus.y+=close*.36;
+      side.lerp(focus,close*(.14+.06*call));
+    }
     cam.position.lerp(side,turn);look.lerp(focus,turn);
     cam.position.y+=bump;look.y-=bump;
     const wide=turn*(42+narrow*29+fall*(6+12*narrow));

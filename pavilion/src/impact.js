@@ -13,7 +13,7 @@ export function enableSound(){
   }
   if(ctx.state==='suspended')ctx.resume().catch(()=>{});
 }
-function sound(type){
+function sound(type,accent){
   if(ctx?.state!=='running')return;
   const air=type==='miss'||type==='dodge';
   const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='land'||type==='clay'||type==='down'||type==='stamp'||type==='burst';
@@ -31,6 +31,14 @@ function sound(type){
   if(type==='dodge'){f.type='bandpass';f.frequency.setValueAtTime(2400,t);f.frequency.exponentialRampToValueAtTime(510,t+.18)}
   n.connect(f);play(n,f,drum?.48:air?.16:.63,wood?.35:.21);
   if(air)return;
+  if(accent){
+    // A short wet slap, followed on the second blow by a longer cloth snap.
+    const silk=accent==='silk',grain=ctx.createBufferSource(),filter=ctx.createBiquadFilter();
+    grain.buffer=noise;filter.type='bandpass';filter.Q.value=silk ? .74 : 2.1;
+    filter.frequency.setValueAtTime(silk?5900:2300,t);
+    filter.frequency.exponentialRampToValueAtTime(silk?1250:470,t+(silk ? .21 : .074));
+    grain.connect(filter);play(grain,filter,silk ? .44 : .57,silk ? .29 : .106);
+  }
   if(type==='clay'){
     // A short brittle attack over the low thump.
     const chip=ctx.createBufferSource(),band=ctx.createBiquadFilter();
@@ -38,7 +46,7 @@ function sound(type){
     chip.connect(band);play(chip,band,.44,.094);
   }
   const o=ctx.createOscillator();
-  o.frequency.setValueAtTime(type==='land'?86:drum?102:wood?216:155,t);
+  o.frequency.setValueAtTime(accent==='silk'?122:type==='land'?86:drum?102:wood?216:155,t);
   o.frequency.exponentialRampToValueAtTime(drum?57:wood?96:51,t+len*.36);
   play(o,o,drum?.52:heavy?.31:.21,len);
 }
@@ -86,7 +94,7 @@ export function makeImpact(scene){
   return function(dt,events){
     age+=dt;ripple+=dt;clayAge+=dt;
     for(const hit of events){
-      sound(hit.type);
+      sound(hit.type,hit.accent);
       if(['land','stamp','burst','dodge'].includes(hit.type)){
         ripple=0;radius=hit.type==='burst'?2.8:hit.type==='land'?1.18:hit.type==='dodge'?.84:1.69;
         halo.material.color.setHex(hit.type==='dodge'?0x93ffdc:hit.type==='burst'?0xffda86:0xd4b98c);
@@ -97,7 +105,7 @@ export function makeImpact(scene){
       }
       if(['staff','punch','down','block','clay'].includes(hit.type)){
         const struck=hit.type==='staff';
-        power=hit.type==='clay'?1.83:hit.type==='down'?1.56:hit.type==='block'?.54:1;
+        power=hit.accent==='silk'?1.24:hit.type==='clay'?1.83:hit.type==='down'?1.56:hit.type==='block'?.54:1;
         burst.material.color.set(struck?0xd8532c:hit.type==='block'?0xd0e7e7:0xfff8ed);
         burst.position.set(hit.x,hit.y??10.24,hit.z);
         burst.material.rotation+=1.85;age=0;
