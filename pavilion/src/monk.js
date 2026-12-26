@@ -488,13 +488,13 @@ export function makeMonk(){
   belt.position.set(.235,.089,.217);
   let stride=0,last=null;
   // footY(localX,localZ) optionally samples ground relative to root.position.y.
-  function update(time,walk=0,sit=0,footY=null){
+  function update(time,walk=0,sit=0,footY=null,shove=0){
     const dt=last===null?0:clamp(time-last,0,.1);
     last=time; stride+=dt*8.45*clamp(walk*1.65,0,1);
     const step=cos(stride),breath=sin(2.1*time),drink=.5+.5*sin(1.8*time);
     pelvis.position.set(.027*walk*sin(stride),mix(.92-.042*walk-.038*walk*cos(2*stride),.673,sit),0);
-    upper.rotation.set(.025+.11*walk-.232*sit+.008*breath,
-      -.114*step*walk-.075*sit,.026*walk*sin(stride)+.016*sit);
+    upper.rotation.set(.025+.33*shove+.11*walk-.232*sit+.008*breath,
+      -.114*step*walk-.075*sit-.24*shove,.026*walk*sin(stride)+.016*sit);
     upper.scale.y=1+.007*breath;
     head.position.set(0,.641,.015);
     head.rotation.order='YXZ';
@@ -551,6 +551,7 @@ export function makeMonk(){
         wrist.lerp(V(.38,.031,.369),sit);
         pole.lerp(V(1,.18,-.65),sit);
       }
+      if(shove)wrist.lerp(V(.26*s,.32,.48),shove);
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
       hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),.28*(1-sit));

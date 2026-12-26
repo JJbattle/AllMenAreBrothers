@@ -83,6 +83,7 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       vec3 colors=texture2D(soil,top).rgb;
       vec3 grain=texture2D(soil,q.xz*.085+q.y*vec2(.103,.173)).rgb;
       vec2 pool=1.-texture2D(contact,(vec2(q.x,-q.z)+vec2(9.,9.))/vec2(30.,60.)).rg;
+      pool*=smoothstep(-9.,-7.6,q.x)*(1.-smoothstep(49.6,51.,-q.z));
       float dust=grain.r;
       float rim=min(min(joint.x,joint.y),1.-max(joint.x,joint.y));
       float pen=1.-smoothstep(0.,.018+fwidth(rim),rim);

@@ -5,6 +5,7 @@ import {carvedFlight} from './oldStairs.js';
 import {soilHeight,terraceSoil,stoneFlakes} from './soil.js';
 import {cragDetails} from './cragDetails.js';
 import {buildPass} from './pass.js';
+import {templeGround} from './templeGround.js';
 import {uphillBed,uphillGrade} from './uphill.js';
 import {lowerSpurs} from './lowerSpurs.js';
 import {underRoof,origin} from './terrace.js';
@@ -54,7 +55,9 @@ export async function terrain(scene,clock){
   }
   let r=randomStream(2863297060),bed=randomStream(54189);
   const range=(a,b)=>a+r()*(b-a);
-  const upper=new T.Group();
+  const upper=new T.Group(),temple=new T.Group();
+  temple.name='TempleTerrain';
+  scene.add(temple);
   upper.name='盘山石台';
   scene.add(upper);
   let root=scene;
@@ -212,7 +215,7 @@ export async function terrain(scene,clock){
   plant(-6.85,-12.6,-1.78,.72,2.48,1);
   function grass(x,n,z,size){
     ground.stain(x,n,.32,.24,.61);
-    if(size>.3)brush.add(x,n,z+.022,size*1.22,herb()>.38?2:0);
+    if(size>.3&&root!==temple)brush.add(x,n,z+.022,size*1.22,herb()>.38?2:0);
     const count=6+Math.floor(r()*9);
     let pale=r()>.55;
     for(let i=0;i<count;i++){
@@ -321,5 +324,13 @@ export async function terrain(scene,clock){
   }
   bake();
   scene.add(brush.mesh());
+  // Render the stone stair, platform and courtyard in their own region.
+  // Reuse the existing ink, granite and herb materials for a continuous seam.
+  root=temple;
+  crags=new Batch();paving=new Batch();earth=new Batch();
+  leaves=new Batch();tufts=new Batch();
+  r=randomStream(36282);bed=randomStream(4042);
+  templeGround({block,plant,grass,range,ground,crags,earth,paving,leaves,mul});
+  bake();
   return colliders;
 }

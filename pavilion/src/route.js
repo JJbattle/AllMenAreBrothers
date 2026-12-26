@@ -4,15 +4,23 @@ export {seat} from './terrace.js';
 import {trail,lane,flightWidth,trailBody,trailContact} from './pathSurface.js';
 export {trail,lane,flightWidth} from './pathSurface.js';
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
-// The upper landing is 3 m wide. Stop before its north edge and leave
-// the west flight closed until the gate section is present.
+// Northern edge of the elbow, before the route turns west.
 export const end=45.18;
 // Each ten-step flight has 40 cm treads and 15 cm risers. Follow the
 // slope with the body, but put the two feet on the actual stone steps.
 function rise(n,start){
   return Math.min(1.5,(n-start)*.375+.064);
 }
+// Face west at the elbow. The second coordinate is now lateral and
+// overlaps the northern edge of the pass, so never classify by n alone.
+const west=(x,n)=>(x<12.5&&n>=41)||(x<=8.5&&n>=39.5)||(x<=-2.5&&n>34);
+export const incense={x:-23.5,n:41.8,r:.9};
 export function height(x,n) {
+  if(west(x,n)){
+    if(x<=-2.5)return 9;
+    if(x<5.5)return Math.min(9,6+(5.5-x)*.375+.064);
+    return 4.5+rise(-x,-12.5);
+  }
   if(n>37)return 3+rise(n,37);
   if(onTrail(n))return trailBody(x,n);
   if(n>23)return 1.5+rise(n,23);
@@ -22,11 +30,17 @@ export function height(x,n) {
   x-=origin.x;n-=origin.n;
   return soil+.08*clamp(7*Math.min(x,4-x,n-2,6-n),0,1);
 }
-export function onSteps(n){
+export function onSteps(n,x=14){
+  if(west(x,n))return x>8.5||(x<5.5&&x> -2.5);
   return n< -5||(n>=6&&n<10)||(n>=23&&n<27)||(n>=37&&n<41);
 }
 const onTrail=n=>(n>=10&&n<23)||(n>=27&&n<37);
 export function footHeight(x,n){
+  if(west(x,n)){
+    if(!onSteps(n,x))return height(x,n);
+    const high=x<5.5;
+    return (high?6:4.5)+Math.ceil(((high?5.5:12.5)-x)*2.5-1e-9)*.15;
+  }
   if(onTrail(n))return trailContact(x,n);
   if(!onSteps(n))return height(x,n);
   const base=n>=37?37:n>=23?23:n>=6?6:-5;
@@ -50,6 +64,16 @@ function hitsBox(x,n,boxes){
   return false;
 }
 export function clear(x,n) {
+  if(west(x,n)||x<12.82&&n>=41){
+    const across=Math.abs(n-44);
+    if(x< -32.08)return false;
+    if(x<=-12.85)return across<=8.59&&Math.hypot(x-incense.x,n-incense.n)>=incense.r+.34;
+    if(x<=-8.12)return across<=1.49;
+    if(x<=-2.86)return across<=6.32;
+    if(x<=5.5)return across<=3.65;
+    if(x<8.5)return across<=1.18+(8.5-x)*(3.65-1.18)/3;
+    return across<=1.18+1e-8;
+  }
   if(n>end||n< -8.25)return false;
   if(n>=41)return Math.abs(x-14)<=1.18+1e-8;
   if(n>36.68)return Math.abs(x-14)<=flightWidth/2-.32+1e-8;
@@ -102,7 +126,17 @@ function reachable(a,b){
     const x=a.x+dx*((n-a.n)/dn);
     if((n>lo&&!clear(x,n-1e-9))||(n<hi&&!clear(x,n+1e-9)))return false;
   }
-  // Between the joins, the empty trail and stair edges are linear.
+  // Check both sides of the arch, rail ends, the splayed approach
+  // and both corners of the elbow, even for a shallow diagonal.
+  if(hi>36.68&&dx){
+    for(const x of [-12.85,-8.12,-2.86,5.5,8.5,12.82]){
+      const t=(x-a.x)/dx;
+      if(t<0||t>1)continue;
+      const n=a.n+dn*t,eps=Math.sign(dx)*1e-9;
+      if((t>0&&!clear(x-eps,n))||(t<1&&!clear(x+eps,n)))return false;
+    }
+  }
+  if(Math.min(a.x,b.x)<-22&&grazes(a,dx,dn,[[incense.x,incense.n,incense.r+.03]]))return false;
   if((lo>5.65&&hi<27.32)||lo>36.68)return true;
   // Test the closest approach to round posts and corners exactly. A segment
   // crossing the solid part of a box is inside the margin for at least 62 cm.

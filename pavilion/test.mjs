@@ -47,7 +47,7 @@ console.log('Terrace OK: 8 × 6 m practice area, clear approach to upper steps.'
 assert(!clear(2,7));
 assert(clear(4.55,-4.65)&&clear(6,-3.2));
 assert(!clear(6,-3.8)&&!clear(7,-2.1));
-assert(!clear(4.36,end+.1));
+assert(clear(4.36,end+.1)&&!clear(4.36,47.8));
 assert.equal(height(6,6),0);
 assert.equal(height(6,10),1.5);
 assert(Math.abs(height(6,16)-1.5)<.16);
@@ -257,7 +257,7 @@ for(const [x,n] of Object.values(viewpoints)){
 }
 console.log('Lower bend OK: continuous scenic flights, walking and click targets stop above the first turn.');
 
-// Exercise the same tour as the three guide button presses. Also check
+// Exercise the same tour as the five guide button presses. Also check
 // restarting from a viewpoint partway up the climb or on the top landing.
 function guided(p){
   const route=itinerary(p);
@@ -269,10 +269,10 @@ function guided(p){
   return p;
 }
 let pos=start;
-for(const target of ['elbow','home','ascent']){
+for(const target of ['elbow','gate','enter','home','ascent']){
   pos=guided(pos);
-  assert.equal(leg(pos.n),target);
+  assert.equal(leg(pos.n,pos.x),target);
 }
 assert.deepEqual(pos,returnPoint);
 for(const [x,n] of Object.values(viewpoints))guided({x,n});
-console.log('Guided walk OK: pavilion to court, upper turn, return and all viewpoint starts.');
+console.log('Guided walk OK: pavilion to court, upper turn, temple, inner court, return and all viewpoint starts.');

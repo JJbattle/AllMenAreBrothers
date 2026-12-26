@@ -1,3 +1,5 @@
+import {mountTemple} from './temple.js';
+import {GateEvent} from './gateEvent.js';
 import {leg,labels,arrival,itinerary,guideCamera,locationName} from './guide.js';
 import {standPoint,jarSpot,overlook,viewpoints} from './terrace.js';
 import * as T from 'three';
@@ -14,6 +16,8 @@ const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
 const smooth=x=>x*x*(3-2*x);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.048,150);
 const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
+const gate=new GateEvent();
+let temple;
 const player={...seat,dir:-.52};
 let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
@@ -64,7 +68,7 @@ function shadowDisc(){
   mesh.rotation.x=-PI/2;scene.add(mesh);return mesh;
 }
 function placeShadow(p,h){
-  shadow.visible=!onSteps(p.n);
+  shadow.visible=!onSteps(p.n,p.x);
   const prev=shadow.position;
   if(!shadow.visible||(prev.x===p.x&&prev.z===-p.n&&prev.y===h+.018))return;
   // After rotation, local X/Y run east/north and local Z is elevation.
@@ -73,7 +77,7 @@ function placeShadow(p,h){
   const [lo,hi]=p.n<6?[-5,6]:p.n<23?[10,23]:p.n<37?[27,37]:[41,46];
   const v=shadow.geometry.attributes.position;
   for(let i=0;i<v.count;i++){
-    const x=p.x+v.getX(i),n=clamp(p.n+v.getY(i),lo,hi);
+    const x=p.x+v.getX(i),n=p.n>34&&p.x<12.5?p.n+v.getY(i):clamp(p.n+v.getY(i),lo,hi);
     v.setZ(i,footHeight(x,n)-h);
   }
   v.needsUpdate=true;
@@ -84,8 +88,12 @@ function say(msg,duration=3300){
   if(msg)sleeper=setTimeout(()=>$('hint').hidden=true,duration);
 }
 function showControls(){
-  $('guide').textContent=auto?'停步':labels[leg(player.n)];
-  $('title').querySelector('h1').textContent=locationName(player.n);
+  const section=leg(player.n,player.x);
+  $('guide').textContent=auto?'停步':section==='enter'&&gate.opened?'进入首院':labels[section];
+  const place=locationName(player.n,player.x);
+  $('title').querySelector('h1').textContent=place;
+  $('title').classList.toggle('temple',place.startsWith('文殊寺'));
+  $('guide').classList.toggle('temple',!auto&&(section==='gate'||section==='enter'));
   $('guide').hidden=mode!=='walk';$('act').hidden=mode!=='sit';
   $('title').classList.toggle('sm',mode!=='sit');
   $('joy').classList.toggle('show',mode==='walk'&&touch);
@@ -99,6 +107,7 @@ function manual(){
   if(auto||queue.length){auto=false;queue=[];showControls()}
 }
 function reset(showTown=false){
+  gate.reset();shadeDirty=true;previousReach=-1;
   market=showTown;
   mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=market?.192:overlook.pitch;zoom=1;arm=5.8;
   Object.assign(player,seat,{dir:-.52});turning=0;targetMode='';clearInput();say('');showControls()
@@ -106,7 +115,7 @@ function reset(showTown=false){
 function setView([x,n,angle,elevation,scale,dir]){
   reset();stand=1;mode='walk';
   yaw=angle;pitch=elevation;zoom=scale;arm=scale*5.7;
-  Object.assign(player,{x,n,dir});
+  Object.assign(player,{x,n,dir});gate.reset(player);
   showControls();
 }
 function openView(){
@@ -118,7 +127,7 @@ function guide(){
   if(auto){manual();say('');return}
   if(mode==='sit')standUp();
   say('');
-  auto=true;targetMode=leg(player.n);tour=itinerary(player);
+  auto=true;targetMode=leg(player.n,player.x);tour=itinerary(player);
   queue=[];showControls();
 }
 function update(dt){
@@ -139,6 +148,7 @@ function update(dt){
     let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+joy.x;
     let y=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-joy.y;
     const f=hypot(x,y);
+    let advance=false;
     if(f>.05){
       manual();const s=dt*(keys.has('ShiftLeft')?4.1:2.72)/Math.max(1,f);
       translate(p,(x*cos(yaw)-y*sin(yaw))*s,(y*cos(yaw)+x*sin(yaw))*s);
@@ -153,11 +163,17 @@ function update(dt){
       }
       if(queue.length){
         let q=queue[0], u=q.x-p.x,v=q.n-p.n,d=hypot(u,v);
-        const ds=Math.min(d,dt*(auto?2.08:2.68));
+        const ds=Math.min(d,dt*(auto?(targetMode==='home'?3.45:targetMode==='enter'?3.16:2.24):2.68));
         if(d>.001)translate(p,u*ds/d,v*ds/d);
-        if(d<ds+.018||hypot(x0-p.x,n0-p.n)<.0001)queue.shift();
+        advance=d<ds+.018||hypot(x0-p.x,n0-p.n)<.0001;
       }
     }
+    const wasOpen=gate.opened,before=gate.swing;
+    const held=gate.step(p,dt);
+    if(advance&&!held)queue.shift();
+    if(gate.swing!==before){shadeDirty=true;previousReach=-1}
+    if(wasOpen!==gate.opened)showControls();
+    if(held)p.dir=-PI*.5;
     moved=hypot(x0-p.x,n0-p.n);
     if(moved>.0001){
       const heading=Math.atan2(p.x-x0,p.n-n0);
@@ -168,7 +184,7 @@ function update(dt){
         pitch+=(tilt-pitch)*(1-Math.exp(-2.6*dt));
       }
     }
-    if(leg(n0)!==leg(p.n)||locationName(n0)!==locationName(p.n))showControls();
+    if(leg(n0,x0)!==leg(p.n,p.x)||locationName(n0,x0)!==locationName(p.n,p.x))showControls();
   }
   walking=moved>.0001;
   speed+=(clamp(moved/Math.max(.001,dt*2.48),0,1)-speed)*(1-Math.exp(-dt*13));
@@ -176,17 +192,20 @@ function update(dt){
   const sit=1-smooth(posture(stand*1.86)), h=height(p.x,p.n);
   monk.root.position.set(p.x,h,-p.n);monk.root.rotation.y=mode==='walk'?PI-p.dir:p.dir;
   if(mode==='rise')monk.root.rotation.y=mix(p.dir,-PI+.39,smooth(posture((stand-.56)*2.3)));
+  const shove=gate.force;
+  if(shove>0){monk.root.position.x-=.31*shove;monk.root.rotation.y-=.31*shove}
   const a=monk.root.rotation.y;
   monk.update(animation,speed,sit,(x,z)=>{
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
     return footHeight(east,north)-h;
-  });
+  },shove);
+  temple.update(p);
   placeShadow(p,h);
   mountainLight(p,h);
 }
 // Move the shadow volume with the climb. Colour is based on position so
 // backtracking and direct views have exactly the same exposure.
-const lightDir=new T.Vector3(-10.1,17,9.5);
+const lightDir=new T.Vector3(-10.1,17,9.5),courtLight=new T.Vector3(11,16,8.3);
 const porcelain=new T.Color(0xf0f3ff),inkBlue=new T.Color(0xc1d8ed);
 const straw=new T.Color(0xdfd6cc),greenStone=new T.Color(0xa5b2b4);
 function mountainLight(p,h){
@@ -197,7 +216,12 @@ function mountainLight(p,h){
   skyLight.intensity=1.92-.42*shade;
   sun.intensity=2.10-.72*shade;
   sun.target.position.set(p.x*follow,h*follow,-4-(p.n-4)*follow);
-  sun.position.copy(sun.target.position).add(lightDir);
+  const west=smooth(posture((p.n-36)/6))*smooth(posture((15-p.x)/9));
+  const inside=smooth(posture((-p.x-10)/5))*west;
+  sun.position.copy(lightDir).lerp(courtLight,west).add(sun.target.position);
+  sun.intensity+=.24*west+.18*inside;
+  skyLight.intensity+=.11*west+.04*inside;
+  scene.fog.density=.017-.0047*west;
 }
 const look=new T.Vector3(),offset=new T.Vector3();
 // Reuse the last collision distance while idle. Only static scenery obstructs the camera.
@@ -219,11 +243,22 @@ function camera(dt) {
   const closeup=market&&mode!=='walk';
   let lens=mix(closeup?(18.4+narrow*12)*zoom:38+narrow*14,52+narrow*10,a);
   if(ratio>2&&!closeup)lens-=Math.min(8,(ratio-2)*10);
-  cam.fov=lens;
+  const face=player.n>34?posture((12.5-player.x)/4)*posture((player.x+9)/3):0;
+  cam.fov=lens+face*6;
   const openYaw=(closeup?1.013+.044*narrow:overlook.yaw-.025*narrow)+twist;
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
   const desired=(vertical?6.18:5.7)*zoom;
   target.set(player.x,monk.root.position.y+1.20,-player.n);
+  // Give the retreating monks space above the player's shoulder.
+  const forward=Math.max(0,sin(theta));
+  const reveal=face*forward*forward*posture(1.-Math.abs(elev)*1.7);
+  target.y+=reveal*.70;
+  target.z-=reveal*.85*posture(1.-Math.abs(player.n-44)/2.8)*(1.-narrow*.68);
+  // Frame the first hall between the incense and the player's shoulder.
+  // Ease over after the pillars, and leave room for free orbit near the walls.
+  const throughDoor=player.n>34?smooth(posture((-player.x-12.8)/4.2))*smooth(posture((player.x+25)/4.9))*forward**4:0;
+  target.z+=throughDoor*.84*(1-.58*narrow)*posture(1.4-abs(player.n-44)/6);
+  target.y+=throughDoor*.19;
   offset.set(sin(theta)*cos(elev),sin(elev),cos(theta)*cos(elev));
   const base=new T.Vector3(...overlook.eye);
   if(!closeup)base.addScaledVector(new T.Vector3(sin(overlook.yaw)*cos(overlook.pitch),sin(overlook.pitch),cos(overlook.yaw)*cos(overlook.pitch)),(zoom-1)*14);
@@ -234,13 +269,18 @@ function camera(dt) {
     base.lerp(offset.clone().multiplyScalar(arm).add(target),a);
     look.lerp(target,a);
   }
+  if(!reduced&&gate.force>0)base.y-=gate.force*.059;
   cam.position.copy(base);cam.lookAt(look);cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }
 function clickMove(x,y){
   const v=new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2);
   ray.setFromCamera(v,cam);ray.far=60;ray.near=.08;
   const hit=ray.intersectObjects(pickables,false)[0];
-  if(!hit||hit.object.name==='cliff')return;
+  if(!hit)return;
+  if(temple.leaves.includes(hit.object)&&!gate.opened){
+    manual();queue=pathTo(player,{x:-14,n:44});return;
+  }
+  if(!['step','earth'].includes(hit.object.name))return;
   manual();queue=pathTo(player,{x:hit.point.x,n:-hit.point.z});
 }
 function resize(){
@@ -324,6 +364,9 @@ function setupInput(){
   addEventListener('hashchange',openView);
   $('act').onclick=standUp;$('reset').onclick=()=>reset();$('guide').onclick=guide;
   $('book').onclick=()=>{pause(true);$('guidebook').showModal()};
+  for(const button of document.querySelectorAll('[data-view]')){
+    button.onclick=()=>{$('guidebook').close();setView(viewpoints[button.dataset.view])};
+  }
   $('close').onclick=()=>$('guidebook').close();$('guidebook').onclose=()=>pause(false);
   function toggleUI(){
     document.body.classList.toggle('clear');
@@ -349,14 +392,15 @@ async function init(){
   pavilion=makePavilion();scene.add(pavilion);
   monk=makeMonk();scene.add(monk.root);shadow=shadowDisc();scene.add(jar());
   const [cliffs]=await loading;
+  temple=mountTemple(scene,pavilion,clock,gate);
   scene.updateMatrixWorld(true);
-  rocks=cliffs.concat(pavilion.children);
-  pickables=[];
+  rocks=cliffs.concat(pavilion.children,temple.stops);
+  pickables=temple.stops.slice();
   scene.traverse(o=>{
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={

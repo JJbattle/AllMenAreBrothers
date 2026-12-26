@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<title>从半山酒亭到盘山石台 · 醉打山门</title>
+<title>从半山酒亭到文殊寺 · 醉打山门</title>
 <style>
 @font-face{font-family:brush;src:url(data:font/woff;base64,BRUSH_DATA) format('woff');font-display:swap}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}body{margin:0;overflow:hidden;background:#f6f4ed;color:#263938;font-family: "Songti SC","Noto Serif CJK SC",serif}
@@ -13,6 +13,7 @@ button:active{transform:scale(.96)}button:focus-visible{outline:2px solid #ad502
 :root{--pad:clamp(18px,3vw,48px);--top:max(var(--pad),env(safe-area-inset-top));--right:max(var(--pad),env(safe-area-inset-right));--left:max(var(--pad),env(safe-area-inset-left));--bottom:max(var(--pad),env(safe-area-inset-bottom))}
 #title{position:absolute;left:var(--left);top:var(--top);display:flex;align-items:flex-start;gap:10px;text-shadow:0 1px 16px #fffdf3,0 0 12px #fff;transform-origin:top left;transition:transform 1s;pointer-events:none}
 #title.sm{transform:scale(.65);opacity:.87}
+#title.temple h1,#guide.temple{font-family:"STKaiti","KaiTi","Kaiti SC","Noto Serif CJK SC",serif;font-weight:600}
 h1{font:clamp(38px,min(4.4vw,6.5vh),70px)/1 brush,serif;writing-mode:vertical-rl;letter-spacing:.08em;margin:0;color:#243738}
 #seal{width:2.38em;line-height:.96;text-align:center;padding:3px 1px;white-space:nowrap;background:#ac3d24;color:#fff4d9;font:clamp(14px,1.38vw,22px)/.94 brush,serif;box-shadow:0 0 0 1px #9f331c,inset 0 0 0 1px #eed4b2;transform:rotate(-3deg);text-shadow:none;margin-top:6px;border-radius:3px}
 #actions{position:absolute;right:var(--right);top:var(--top);display:flex;gap:10px}
@@ -33,10 +34,12 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
 .clear #hide{opacity:.18}.clear #hide:hover{opacity:1}
 @media(max-width:800px),(pointer:coarse){#hint{bottom:calc(var(--bottom) + 123px);font-size:14px}#title{gap:5px}.icon{width:40px;height:40px}#actions{gap:7px}}
 @media(max-height:520px){h1{font-size:32px}#title.sm{transform:scale(.55)}.verb{min-height:44px;font-size:19px}#hint{bottom:calc(var(--bottom) + 75px)}}
+#stops{display:flex;gap:8px;margin:1em 0}#stops button{flex:1;background:#e5ddcb;color:#313d33;padding:9px 4px;border-radius:3px;font-size:16px;min-height:42px}#stops button:hover{background:#dacbae}
+#hint{max-width:min(80vw,460px);text-align:center}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="半山酒亭与盘山石台三维场景" tabindex="0"></canvas>
+<canvas id="game" aria-label="半山酒亭、盘山石台与文殊寺三维场景" tabindex="0"></canvas>
 <div id="loading">半山酒亭</div>
 <main id="hud" hidden>
   <header id="title"><span id="seal">醉打<br>山门</span><h1>半山酒亭</h1></header>
@@ -50,10 +53,10 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
   <div id="joy" aria-label="行走摇杆"><div id="knob"></div></div>
 </main>
 <dialog id="guidebook">
-  <h2>松间山路</h2>
-  <p>拖动画面环顾四周。饮罢起身，穿过亭前空地，沿右侧石阶走到盘山石台。</p>
-  <p>点地面前往，也可以用屏幕左下的摇杆或键盘 WASD 行走。电脑上可用滚轮拉近或拉远。</p>
-  <p>选「沿阶上山」走到石台，再选「再上石阶」去山腰转角。到达后可选「下山回亭」原路返回。随时手动接管，或点回转图标回到开场。</p>
+  <h2>从酒亭到文殊寺</h2>
+  <p>饮罢起身，沿阶上山。到石台后再上石阶，左转便见文殊寺。走近山门可以撞开门扇，进院后可原路回亭。</p>
+  <p>拖动画面环顾，滚轮调远近。点地前往，或用摇杆、WASD 行走。右下角按钮分段带路，途中随时可以接手。</p>
+  <nav id="stops" aria-label="选择起点"><button data-view="turn">山腰转角</button><button data-view="guardians">门前月台</button><button data-view="entry">寺内首院</button></nav>
   <button class="verb" id="close" autofocus>继续</button>
 </dialog>
 <script>APP_CODE</script>

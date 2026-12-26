@@ -23,6 +23,11 @@ export const overlook={eye:[8.72,5.98,13.86],yaw:.69,pitch:.216};
 // Reproduce the walkable views on the comparison sheet.
 // [east, north, yaw, pitch, zoom, facing]
 export const viewpoints={
+  turn:[13.96,43.95,1.54,-.05,1,-1.55],
+  gate:[7.52,43.76,1.553,-.095,.94,-1.53],
+  guardians:[-3.8,43.04,1.66,-.089,.89,-1.5],
+  entry:[-17.92,45.25,1.54,.052,.91,-1.59],
+  incense:[-20.95,44.34,1.74,.134,.76,-1.73],
   rim:[-1.92,-2.63,-2.58,.82,1.52,2.62],
   rise:[4.16,3.45,.024,.082,1.02,-1.55],
   split:[3.42,4.83,1.54,.114,.67,-.96],
