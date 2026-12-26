@@ -224,6 +224,7 @@ export function watchmen(cast=sentries){
       if(!fight)return;
       const sink=(ready?.039:0)+.056*raise+.046*thrust+.04*hurt;
       body.position.y-=sink;
+      if(fight.held){body.position.y+=.074;body.rotation.x+=.31;body.rotation.y+=.43}
       body.rotation.x+=-.22*raise+.26*thrust+.235*follow-.44*hurt-.107*cheer;
       body.rotation.y+=turn*(-.52*raise-.14*thrust+.4*follow+.29*hurt);
       body.rotation.z+=turn*(.138*raise-.12*thrust+.13*cheer-.153*hurt);

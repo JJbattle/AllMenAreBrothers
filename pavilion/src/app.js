@@ -30,7 +30,7 @@ const streetFog=new T.Fog(0xffefda,9,42);
 let street;
 const fieldFog=new T.Fog(0xc9925d,8,40),dayFog=new T.FogExp2(0xfffcf8,.017);
 const village=new T.Group();
-let temple,sky,field,impact,veil,jolt=0,attackBuffer=0,stepBuffer=0,punchPointer=null;
+let temple,sky,field,impact,veil,jolt=0,specialBuffer=0,attackBuffer=0,stepBuffer=0,punchPointer=null;
 const player={...seat,dir:-.52};
 let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
@@ -153,14 +153,14 @@ function battleUI(){
   const info={
    drill:'点按 J · 连出三招',post:a.lock?'U 重拳 · 震塌亭柱':'Q 锁定亭柱',
    giants:alive.some(e=>e.open)?'失衡 · 追击': '举拳时用 U 破招',
-   duel:a.clash?'夺棒':a.bare?'徒手':'持棒',
+   duel:a.clash?'夺棒':alive[0]?.repeat>=2?'变招破架':a.bare?'徒手':'持棒',
    line:'踏步切侧 · 擒投破阵',flank:'左右夹攻'
   };
   if(touch){
     info.drill='连点出拳 · 演练长拳';info.post=a.lock?'重拳震亭':'锁定亭柱';
     info.giants=alive.some(e=>e.open)?'失衡 · 追击':'举拳时重击破招';
   }
-  $('tally').textContent=a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?'破':a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
+  $('tally').textContent=a.grapple?(touch?'出拳抓打 · 重拳摔 · 松手投':'J 抓打 · U 摔 · 松 I 投'):a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?'破':a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
   $('health').hidden=['drill','post'].includes(a.stage);
   $('blood').style.width=a.hp/12*100+'%';
   $('enemy').style.width=a.enemies.reduce((s,e)=>s+e.hp,0)/(a.enemies.length*rules[a.stage][1])*100+'%';
@@ -172,7 +172,7 @@ function battleTick(dt,moved){
  const {x,y}=movement();
  const held=keys.has('KeyJ')||punchPointer!==null;
  const input={attack:attackBuffer>0,held,guard:keys.has('KeyL')||taps.has('guard'),
-  grab:taps.has('grab'),heavy:taps.has('heavy'),step:stepBuffer>0,lock:taps.has('lock'),
+  grab:taps.has('grab'),holdGrab:keys.has('KeyI')||taps.has('grip'),heavy:taps.has('heavy'),step:stepBuffer>0,lock:taps.has('lock'),
   move:hypot(x,y)>.1?Math.atan2(x*cos(yaw)-y*sin(yaw),y*cos(yaw)+x*sin(yaw)):null};
  if(stage==='post'){
   input.attack=input.grab=false;
@@ -187,22 +187,40 @@ function battleTick(dt,moved){
   a.tick(dt,p,input);
   if(a.done)finish=.001;
  }
- if(!a.freeze&&(!a.punch||a.punch<.2))for(const k of ['heavy','grab'])taps.delete(k);
+ if(!a.freeze)specialBuffer=Math.max(0,specialBuffer-dt);
+ if(!specialBuffer||a.clash||stage==='post'&&!a.lock){
+   taps.delete('heavy');taps.delete('grab');
+ }
  if(!a.freeze)taps.delete('lock');
- if(a.consumed)attackBuffer=0;
+ if(a.consumed){attackBuffer=0;taps.delete('grab');taps.delete('heavy')}
  if(a.step)stepBuffer=0;
  if(a.lost||finish)Object.assign(p,a.still??={x:p.x,n:p.n});
- for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+1.24;
+ for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+(e.type==='stamp'?.055:1.24);
  fight.events.push(...a.events);a.events=[];
  if(finish){
   finish+=dt;
   for(const e of a.enemies){
-   e.down=min1(e.down+dt*1.9);
+   const hold=stage==='giants'&&finish>.22&&finish<.96;
+   if(!hold)e.down=min1(e.down+dt*1.9);
    e.fly=Math.max(0,e.fly-dt);
   }
-  a.punch=finish<.23?Math.min(1,a.punch+dt*2.4):0;
+  a.punch=stage==='giants'&&finish<.96?.48:finish<.23?Math.min(1,a.punch+dt*2.4):0;
   if(stage==='post'&&!broken)broken=1;
-  if(stage==='giants'&&!reduced)$('game').style.filter='grayscale(1) contrast(1.52)';
+  if(stage==='giants'&&!reduced){
+    const ink=smooth(posture(finish/.45))*(1-smooth(posture((finish-1.08)/.38)));
+    $('game').style.filter='grayscale('+ink+') contrast('+(1+ink*.81)+') brightness('+(1+ink*.13)+')';
+  }
+ }
+ if(stage==='court'){
+  for(const e of fight.cast)if(e.role==='extra'){
+   e.cheer=(.5+.5*sin(time*4+e.i))**4;
+   const dx=e.x+44-p.n,dn=e.n+12.5+p.x,d=hypot(dx,dn);
+   e.yaw=Math.atan2(-dx,dn);
+   if(d<1.54&&d>.001){
+    e.x=clamp(e.x+dx/d*dt*2.8,-8.22,8.22);
+    e.n=clamp(e.n+dn/d*dt*2.8,1,18.6);
+   }
+  }
  }
  team.draw(a,p,time);shadeDirty=true;
  if(!drag&&time>turning){
@@ -388,6 +406,7 @@ function update(dt){
     monk.root.position.set(player.x,9,-player.n);monk.root.rotation.y=1.58;
     monk.update(time,0,0,null,0,{listen:0});placeShadow(player,9);
     $('call').hidden=ending>2.7;shadeDirty=true;
+    mountainLight(player,9);sun.color.setHex(0xffedd9);sky.material.uniforms.storm.value=0;
     if(ending>4){$('guide').hidden=false;$('guide').textContent='重回半山'}
     return;
   }
@@ -408,7 +427,7 @@ function update(dt){
   }
   if(mode==='walk'&&fight.phase!=='smoke'){
     const x0=p.x,n0=p.n;
-    const {x,y}=boxing&&(boxing.clash||boxing.lost||finish||boxing.guard)?{x:0,y:0}:movement();
+    const {x,y}=boxing&&(boxing.clash||boxing.lost||finish||boxing.guard||boxing.grapple||boxing.charge)?{x:0,y:0}:movement();
     const f=hypot(x,y);
     let advance=false;
     if(f>.05){
@@ -634,6 +653,12 @@ function camera(dt) {
     look.lerp(target,a);
   }
   if(!reduced&&gate.force>0)base.y-=gate.force*.059;
+  if(boxing?.stage==='giants'&&finish&&!reduced){
+    const cut=smooth(posture(finish/.21))*(1-smooth(posture((finish-.91)/.55)));
+    const side=boxing.beat===1?-1:1;
+    base.lerp(new T.Vector3(player.x+1.55,10.08,-player.n+side*3.12),cut);
+    look.lerp(new T.Vector3(player.x-.72,10.43,-player.n),cut);
+  }
   if(!reduced&&jolt>0){base.y+=jolt;look.y-=jolt}
   cam.position.copy(base);cam.lookAt(look);cam.updateProjectionMatrix();cam.updateMatrixWorld();
   veil(cam,fight.smoke);
@@ -680,7 +705,7 @@ function frame(now){
 }
 function clearInput(){
   taps.clear();
-  attackBuffer=0;stepBuffer=0;punchPointer=null;
+  specialBuffer=attackBuffer=stepBuffer=0;punchPointer=null;
   for(const id of controls)$(id).classList.remove('pressed');
   keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
 function pause(v){
@@ -701,7 +726,12 @@ function setupInput(){
     if(beat.on){if(id==='punch'&&beat.available)guide();return}
     if(paused||!boxing||boxing.lost||finish)return;
     manual();$(id).classList.add('pressed');
-    if(id==='punch')attackBuffer=.32;
+    if(['punch','heavy','grab'].includes(id)){
+      taps.delete('heavy');taps.delete('grab');
+      attackBuffer=id==='punch'?.32:0;
+      specialBuffer=id==='punch'?0:.32;
+      if(specialBuffer)taps.add(id);
+    }
     else if(id==='step')stepBuffer=.18;else taps.add(id);
   }
   for(const id of controls){
@@ -710,10 +740,11 @@ function setupInput(){
       if(e.button!==0)return;
       b.setPointerCapture(e.pointerId);
       if(id==='punch')punchPointer=e.pointerId;
+      if(id==='grab')taps.add('grip');
       combatPress(id);
     };
     b.onlostpointercapture=e=>{
-      if(e.pointerId===punchPointer)punchPointer=null;if(id==='guard')taps.delete(id);
+      if(e.pointerId===punchPointer)punchPointer=null;if(id==='guard')taps.delete(id);if(id==='grab')taps.delete('grip');
       b.classList.remove('pressed');
     };
     b.onclick=e=>{if(!e.detail){combatPress(id);b.classList.remove('pressed')}};

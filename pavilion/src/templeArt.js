@@ -218,6 +218,7 @@ function guardian(mat,open){
       medal(0,-.034,.302,.128,gem);
     });
   }
+  const torso=cut();
   // Outside hand encircles the shaft of an upright vajra staff.
   const shaftY=open?2.77:2.565,slope=-.115;
   const poleX=y=>-1.158+slope*(y-shaftY);
@@ -249,7 +250,7 @@ function guardian(mat,open){
     });
     oval(ruby,0,.16,.095,.039,.061,.029);
   });
-  const body=cut();
+  const weapon=cut();
   // The inside arm comes out of the niche. On the right the palm is open
   // with splayed fingers; on the left the knuckles face the traveller.
   const y=open?2.83:2.565;
@@ -339,13 +340,13 @@ function guardian(mat,open){
     vessel(rim,0,0,-.045,[[.56,.087],[.637,.105],[.744,.009]],9);
   });
   const head=mesh(),statue=new T.Group();
-  statue.name=body.name;
+  statue.name=torso.name;
   function hinge(part,x,y,z){
     part.geometry.translate(-x,-y,-z);
     part.position.set(x,y,z);
     statue.add(part);
   }
-  statue.add(body);hinge(forearm,.91,2.39,.343);hinge(head,0,3.1,0);
+  statue.add(torso);statue.weapon=weapon;hinge(weapon,-.9,2.43,.15);hinge(forearm,.91,2.39,.343);hinge(head,0,3.1,0);
   statue.arm=forearm;statue.head=head;statue.base=pedestal;
   statue.position.set(open?4.5:-4.5,0,2.5);
   statue.rotation.y=open?-.1:.1;

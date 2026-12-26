@@ -15,7 +15,7 @@ export function enableSound(){
 }
 function sound(type){
   if(ctx?.state!=='running')return;
-  const drum=type==='drum',wood=type==='doors',heavy=type==='down';
+  const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='down'||type==='stamp'||type==='burst';
   const t=ctx.currentTime,len=drum?1.42:wood?.45:heavy?.31:.175;
   function play(node,out,vol,tau){
     const g=ctx.createGain();
@@ -52,23 +52,36 @@ export function makeImpact(scene){
   const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
   const burst=new T.Sprite(new T.SpriteMaterial({map,transparent:true,depthWrite:false,depthTest:false}));
   burst.visible=false;burst.renderOrder=200;scene.add(burst);
-  let age=1;
+  const halo=new T.Mesh(new T.RingGeometry(.83,1,52),new T.MeshBasicMaterial({
+    color:0xd4b98c,side:T.DoubleSide,transparent:true,depthWrite:false,opacity:0}));
+  halo.rotation.x=-Math.PI/2;scene.add(halo);
+  let age=1,ripple=1,radius=0,power=0;
   return function(dt,events){
-    age+=dt;
+    age+=dt;ripple+=dt;
     for(const hit of events){
       sound(hit.type);
-      if(['staff','punch','down'].includes(hit.type)){
+      if(hit.type==='stamp'||hit.type==='burst'){
+        ripple=0;radius=hit.type==='burst'?2.8:1.69;
+        halo.position.set(hit.x,hit.y-(hit.type==='burst'?1.18:0),hit.z);
+      }
+      if(['staff','punch','down','block'].includes(hit.type)){
         const struck=hit.type==='staff';
-        burst.material.color.set(struck?0xd8532c:0xfff8ed);
+        power=hit.type==='down'?1.56:hit.type==='block'?.54:1;
+        burst.material.color.set(struck?0xd8532c:hit.type==='block'?0xd0e7e7:0xfff8ed);
         burst.position.set(hit.x,hit.y??10.24,hit.z);
         burst.material.rotation+=1.85;age=0;
       }
     }
+    halo.visible=ripple<.31;
+    if(halo.visible){
+      halo.scale.setScalar(.12+radius*(1-(1-ripple/.31)**3));
+      halo.material.opacity=.43*(1-ripple/.31)**2;
+    }
     burst.visible=age<.19;
     if(!burst.visible)return 0;
     burst.material.opacity=(1-age/.19)**2;
-    burst.scale.setScalar(.79+age*6);
-    return .043*burst.material.opacity;
+    burst.scale.setScalar((.79+age*6)*power);
+    return .043*power*burst.material.opacity;
   };
 }
 

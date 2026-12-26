@@ -41,3 +41,38 @@ for(let end=1;end<=3;end++){
  if(end===3)assert(foe.n>2);
 }
 console.log('Charged swing, stamp and driving punch verified.');
+for(const key of ['attack','heavy','release']){
+ const b=new Boxing('road',[[0,1]],()=>{}),h={x:0,n:0,dir:0};
+ const foe=b.enemies[0];foe.hp=8;
+ for(let j=0;j<36;j++)b.tick(1/60,h,{grab:j===0,holdGrab:true});
+ assert(b.grapple===foe&&foe.held&&!foe.swing);
+ b.tick(1/60,h,{[key]:true,move:Math.PI/2});
+ assert(!b.grapple&&!foe.held);
+ assert.equal(foe.hp,key==='heavy'?4:key==='attack'?5:6);
+ if(key==='release')assert(foe.fly>0&&foe.x>0);
+ if(key==='heavy')assert(foe.grounded&&foe.down);
+}
+console.log('Clinch to close strike, slam and directional release verified.');
+{
+ const h={x:0,n:0,dir:0},b=new Boxing('road',[[0,1],[2,1]],()=>{});
+ b.enemies.forEach(a=>a.rest=10);
+ for(const expected of [0,1,undefined]){b.tick(1/60,h,{lock:true});assert.equal(b.lock?.i,expected)}
+ b.chain=.5;
+ for(let i=0;i<18;i++)b.tick(1/60,h,{attack:i===0,held:true});
+ assert(b.power);
+ b.tick(1/60,h,{step:true});
+ assert(!b.charge&&!b.punch&&b.step);
+ for(let i=0;i<20;i++)b.tick(1/60,h);
+ b.tick(1/60,h,{attack:true});assert.equal(b.beat,1);
+}
+console.log('Unlock and charge cancel to sidestep verified.');
+for(const action of ['heavy','attack']){
+ const h={x:0,n:0,dir:0},b=new Boxing('duel',[[0,1]],()=>{}),foe=b.enemies[0];
+ foe.rest=100;
+ for(const move of ['heavy','heavy',action]){
+  foe.rest=100;foe.swing=0;
+  for(let i=0;i<48;i++)b.tick(1/60,h,{[move]:i===0});
+ }
+ assert.equal(foe.hp,action==='heavy'?20:19);
+}
+console.log('Officer reads repeated heavy strikes, mixed attack breaks through.');

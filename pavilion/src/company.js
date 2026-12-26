@@ -33,7 +33,7 @@ function captain(){
   oval(u,brass,s*.38,.452,.237,.081,.085,.024);
  }
  ring(u,red,.493,.305,.08).scale.z=.86;
- const rod=new T.Group();m.root.add(rod);
+ const rod=new T.Group();m.upper.add(rod);
  ring(rod,0x572918,0,.037,2.2);
  for(const s of [-1,1]){
   ring(rod,brass,s*1.034,.044,.14);
@@ -81,7 +81,7 @@ export function company(scene,temple,pavilion){
   walk=0;woodsman.root.visible=false;clear();pavilion.scale.y=1;pavilion.rotation.z=0;
   temple.shell.userData.open=0;urn.rotation.z=0;urn.position.y=0;
   for(let i=0;i<2;i++){
-   const m=statues[i];m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);
+   const m=statues[i];m.weapon.rotation.set(0,0,0);m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);
    temple.artShadows[i].position.set(i?4.5:-4.5,.024,2.5);
   }
  }
@@ -97,24 +97,44 @@ export function company(scene,temple,pavilion){
    if(stage==='court'){
     const m=b.cast[a.i];
     Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.86,roll:fly*1.55,yaw:PI/2-a.dir,
-     hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
+     hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,held:a.held,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
    }else if(stage==='giants'){
     const m=statues[a.i],w=unit((b.time-.3)/1.35),s=a.i?1:-1;
     const rise=sin(PI*unit(a.swing/.62)),smash=sin(PI*unit((a.swing-.42)/.4));
+    const chop=unit((a.swing-.36)/.26),back=unit((a.swing-.68)/.32);
+    const arc=(chop*chop-back*back*(3-2*back));
+    const brace=a.open?unit(a.open*2)*(1-unit((a.swing-.15)*3)):0;
+    m.weapon.rotation.set(-.52*rise+1.62*arc+.48*brace,.23*rise,-.2*rise+(a.i?.07:.48)*arc);
     m.arm.rotation.set(-1.28*rise+.48*smash,-.36*smash,0);
     m.head.rotation.set(.24*w+.19*rise-.17*smash,.17*sin(PI*w),s*a.hurt*.17);
     m.position.set(s*4.5*(1-w)+(a.n-44)*w,.24*sin(w*PI)-.68*w-.12*smash-3.58*a.down,2.5*(1-w)+(a.x+12.5)*w);
-    m.rotation.set(-.135*rise+.37*smash-.09*a.hurt+.72*a.down,w*(PI/2-a.dir),s*(.06*rise+.36*a.down),'YXZ');
+    m.rotation.set(-.135*rise+.37*smash-.09*a.hurt+.72*a.down+.24*brace,w*(PI/2-a.dir),s*(.06*rise+((a.finishBeat===1)?.87:.31)*a.down),'YXZ');
     temple.artShadows[a.i].position.set(m.position.x,.028,m.position.z);
    }else if(stage==='duel'){
     const {root,rod}=boss,v=b.clash||0;
     root.visible=true;root.position.set(a.x,y+.18*a.down+fly*.8,-a.n);
     root.rotation.set(-1.48*a.down+fly,PI-a.dir,0,'YXZ');
-    boss.update(t,a.run,0,null,0,{ready:true,contest:v>0,punch:a.swing,combo:a.variant||0,hurt:a.hurt});
+    // Keep both hands on the same shaft through the change of grip.
+    const q=unit((v-1.56)/.76);
+    const f=a.swing,wind=sin(PI*unit(f/.62)),drive=sin(PI*unit((f-.43)/.38));
+    const variant=a.variant||0;
+    const grip=new T.Vector3(0,.34,.47),axis=new T.Vector3(1,.23,0);
+    if(a.parry){grip.set(0,.46,.55);axis.set(.4,.9,0)}
+    else if(v){grip.set(0,.31,.58);axis.set(1,.04*sin(16*v),0)}
+    else if(variant===0){
+      axis.lerp(new T.Vector3(.29,.1,.96),Math.min(1,wind+drive));
+      grip.z+=.11*drive-.16*wind;
+    }else if(variant===1){
+      axis.set(1,.16,.63*(wind-drive));grip.x+=.22*(wind-drive);
+    }else{
+      grip.y+=.45*wind-.22*drive;axis.set(.9,-.25,.4*drive);
+    }
+    axis.normalize();
+    boss.update(t,a.run,0,null,0,{staff:b.bare||q>0?null:{grip,axis},ready:true,guard:a.parry>0||a.repeat>=2&&!a.swing&&!a.hurt,contest:v>0&&!q,punch:a.swing,stamp:b.bare&&a.variant===2?a.swing:0,combo:b.bare?[0,1,0,2][a.variant||0]:a.variant||0,hurt:a.hurt});
     rod.visible=!b.bare;
-    const q=unit((v-1.56)/.76),arc=sin(PI*a.swing);
-    rod.position.set(.24*arc+q*4,1.23+.47*arc+sin(PI*q)*2.3,.58+.27*arc);
-    rod.rotation.set(arc*1.8,0,PI/2+(v?.05*sin(v*16):.68-arc*1.7)+q*10);
+    rod.position.copy(grip);rod.position.x+=q*4;rod.position.y+=sin(PI*q)*2.3;
+    rod.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);
+    rod.rotateZ(q*10);
    }else if(stage!=='drill'&&stage!=='post'){
     const m=corps[a.i+(['road','reinforce'].includes(stage)?4:0)];
     m.root.visible=true;m.root.position.set(a.x,y+fly*.94,-a.n);

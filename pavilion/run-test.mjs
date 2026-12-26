@@ -9,7 +9,7 @@ const code=(await build({stdin:{contents:readFileSync('src/app.js','utf8')
 .replace('init().catch(err=>','window.boot=init().catch(err=>'),resolveDir:process.cwd()+'/src'},bundle:true,write:false,format:'iife',define:{__INSPECT__:'true'},loader:{'.webp':'empty','.mp3':'empty'}})).outputFiles[0].text;
 const noop=()=>{},listener={},nodes={};
 const brush=new Proxy({},{get:(_,k)=>k==='data'?[]:()=>brush});
-function element(){return {classList:{toggle:noop,remove:noop,add:noop},style:{},addEventListener:noop,
+function element(){return {classList:{toggle:noop,remove:noop,add:noop},style:{},setPointerCapture:noop,addEventListener:noop,
  querySelector:()=>element(),getContext:()=>brush}}
 const get=id=>nodes[id]??=element();
 Object.assign(globalThis,{window:globalThis,innerWidth:980,innerHeight:550,devicePixelRatio:1,Path2D:class{constructor(){return brush}},
@@ -30,9 +30,17 @@ for(let i=0;i<40;i++){
  const r=readScene();
  if(r.stage!=='off')break;
  if(!r.boxing&&!r.auto&&r.phase==='waiting')get('guide').onclick();
- if(r.boxing){if(!r.hp)get('guide').onclick();for(let j=0;j<25&&readScene().boxing===r.boxing;j++){press(j%5===0?'U':'J');stepGame(11)}run(5)}
+ if(r.boxing){if(!r.hp)get('guide').onclick();for(let j=0;j<25&&readScene().boxing===r.boxing;j++){press(r.boxing==='duel' ? (Math.floor(j/4)%3!==2?'U':'J') : j%5===0?'U':'J');stepGame(11)}run(5)}
  else run(174)
 }
 if(readScene().stage==="wind")run(70);assert.equal(readScene().stage,"street");
 for(let i=0;i<4;i++){press('J');run(142)}
 assert(readScene().ending>0)
+location.hash='#duel';listener.hashchange[0]();run(900);
+assert.equal(readScene().hp,0);get('guide').onclick();run(1);
+assert.equal(readScene().hp,12);assert.equal(readScene().foes[0],24);
+for(let i=0;i<5;i++){
+ const e={pointerId:81,button:0};get('heavy').onpointerdown(e);get('heavy').onlostpointercapture(e);stepGame(45)
+}
+assert(readScene().foes[0]<24);
+console.log('Direct duel, defeat, full retry and touch input verified.');

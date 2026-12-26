@@ -625,7 +625,10 @@ export function makeMonk(){
       if(fight?.guard)wrist.set(s*.13,.59,.426);
       if(fight?.burst)wrist.set(s*(.27+.49*sin(PI*fight.burst/.42)),.41,.33);
       if(fight?.grab)wrist.lerp(V(s*.19,.39,.68),sin(PI*fight.grab));
-      if(fight?.contest)wrist.set(s*.237,.39,.605);
+      if(fight?.grip)wrist.set(.14*s,.39,.56);
+      if(fight?.slam)wrist.lerp(V(s*.21,-.12,.42),fight.slam);
+      if(fight?.contest)wrist.set(s*.237,.31,.58);
+      if(fight?.staff)wrist.copy(fight.staff.grip).addScaledVector(fight.staff.axis,.24*s);
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
       hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),stance?0:.28*(1-sit));
