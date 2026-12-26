@@ -49,6 +49,9 @@ header{position:absolute;bottom:0;left:0;right:0;margin:0;z-index:4;pointer-even
 nav{background:#1a3432d9;padding:0 16px;color:white;font-size:14px;gap:16px;border-radius:4px 4px 0 0;pointer-events:auto}
 button[aria-pressed=true]{color:#ffe4ab;box-shadow:inset 0 -2px #ecc18e}
 footer,h1,#play{display:none}
+.soil #play{display:block;pointer-events:auto;padding:10px 12px;font-size:14px;border-radius:4px 4px 0 0}
+.soil header{align-items:flex-end;gap:5px}
+.soil main{width:min(100vw,calc(100svh * 1536/735))}
 }
 </style>
 </head>
@@ -73,7 +76,17 @@ footer,h1,#play{display:none}
 </footer>
 </main>
 <script>
-const scenes=[
+const terrain=new URLSearchParams(location.search).has('ground');
+if(terrain){
+  document.body.classList.add('soil');
+  document.title='半山酒亭 · 亭前地面';
+  document.querySelector('h1 small').textContent='亭前地面';
+  document.querySelector('.view').style.aspectRatio='1536 / 735';
+}
+const scenes=terrain?[
+ ['low','贴地','看亭柱与石阶之间的浅凹，再看前景两处刚露出土面的碎石。','v061','0.6.0','0.6.1'],
+ ['trace','俯看','练拳区中间留得平缓，松根附近的土坡稍高。','v061','0.6.0','0.6.1']
+]:[
  ['upper','下山','沿石阶往下看。右手边的山路绕过松树，鲁智深仍在原来的位置停步。'],
  ['rear','亭后','从亭内望向两柱之间。松冠从下层岩台探上来，枝头还留着一片云海。'],
  ['incline','转角','从止步处俯看。石阶落在平地上，沿山腰横走一段，再拐向谷底。'],
@@ -107,7 +120,7 @@ async function scene(index){
   document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',index===i));
   $('#play').href=game+(id==='opening'?'':'#'+id);
   $('#play').textContent=id==='market'?'山镇近景':'进入场景';
-  defaultSplit=id==='upper'?19:id==='rear'?23:id==='incline'?28:34;
+  defaultSplit=terrain?44:id==='upper'?19:id==='rear'?23:id==='incline'?28:34;
   show(defaultSplit);
 }
 scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>{

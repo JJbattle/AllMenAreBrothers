@@ -58,8 +58,28 @@ function shadowDisc(){
   const ctx=c.getContext('2d'),g=ctx.createRadialGradient(64,64,2,64,64,64);
   g.addColorStop(0,'rgba(38,26,24,.61)');g.addColorStop(.4,'rgba(50,40,30,.32)');g.addColorStop(1,'rgba(85,65,50,0)');
   ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
-  const mesh=new T.Mesh(new T.PlaneGeometry(1.45,1.04),new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
+  const disc=new T.PlaneGeometry(1.45,1.04,10,8);
+  disc.attributes.position.setUsage(T.DynamicDrawUsage);
+  const mesh=new T.Mesh(disc,new T.MeshBasicMaterial({map:new T.CanvasTexture(c),transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}));
   mesh.rotation.x=-PI/2;scene.add(mesh);return mesh;
+}
+function placeShadow(p,h){
+  shadow.visible=!onSteps(p.n);
+  const prev=shadow.position;
+  if(!shadow.visible||(prev.x===p.x&&prev.z===-p.n&&prev.y===h+.018))return;
+  // After rotation, local X/Y run east/north and local Z is elevation.
+  // Clip the samples to the terrace so the rim never climbs a stair.
+  // Flatten the disc once when moving on to the level upper road.
+  const terrace=p.n<6;
+  if(terrace||prev.z>=-6){
+    const v=shadow.geometry.attributes.position;
+    for(let i=0;i<v.count;i++){
+      const x=clamp(p.x+v.getX(i),-7,7.5),n=clamp(p.n+v.getY(i),-5,6);
+      v.setZ(i,terrace?height(x,n)-h:0);
+    }
+    v.needsUpdate=true;
+  }
+  prev.set(p.x,h+.018,-p.n);
 }
 function say(msg,duration=3300){
   clearTimeout(sleeper);$('hint').textContent=msg;$('hint').hidden=!msg;
@@ -163,7 +183,7 @@ function update(dt){
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
     return footHeight(east,north)-h;
   });
-  shadow.position.set(p.x,h+.018,-p.n);shadow.visible=!onSteps(p.n);
+  placeShadow(p,h);
   mountainLight(p,h);
 }
 // Move the shadow volume with the climb. Colour is based on position so

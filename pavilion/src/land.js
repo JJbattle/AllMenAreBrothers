@@ -1,3 +1,4 @@
+import {soilHeight,terraceSoil,stoneFlakes} from './soil.js';
 import {buildPass} from './pass.js';
 import {uphillBed,uphillGrade} from './uphill.js';
 import {lowerSpurs} from './lowerSpurs.js';
@@ -191,7 +192,8 @@ export async function terrain(scene,clock){
     paving.connect(edge,top,tint.clone().multiplyScalar(1.12));paving.face(top,tint);
   }
   // A gently worn central space. The masonry gradually breaks up at the cliff.
-  earth.face([[-7,-5,0],[7.5,-5,0],[7.5,6,0],[-7,6,0]],mul(0xf2f3f7,1.02));
+  terraceSoil(earth);
+  stoneFlakes(paving,ground,randomStream(133),mul);
   uphillBed((points,tones)=>earth.face(points,tones.map(t=>mul(0xe3e8eb,t))));
   for(const [start,left,level] of [[-9,-6.5,-1.5],[6,4.5,0]]) {
     for(let i=0;i<10;i++) {
@@ -309,7 +311,8 @@ export async function terrain(scene,clock){
   for(let i=0;i<440;i++){
     const x=range(-6.85,7.4),n=range(-4.91,5.94),a=r()*6.28,b=range(.012,.084);
     if(underRoof(x,n)||r()<.6&&abs(x)<5)continue;
-    leaves.face([[x,n,.007],[x+sin(a)*b,n+cos(a)*b,.012],[x+(sin(a)+.25)*b,n+(cos(a)-.4)*b,.009]],mul(0xc89c56,range(.59,1.35)));
+    const tip=(u,v,h)=>[u,v,soilHeight(u,v)+h];
+    leaves.face([tip(x,n,.006),tip(x+sin(a)*b,n+cos(a)*b,.009),tip(x+(sin(a)+.25)*b,n+(cos(a)-.4)*b,.007)],mul(0xc89c56,range(.59,1.35)));
   }
   // Broken flat flags and ragged stone edges lose definition towards
   // the centre where years of foot traffic have worn away the joints.
@@ -363,7 +366,7 @@ export async function terrain(scene,clock){
   }
   const byPavilion=[[-.08,2.05,0,.16],[.14,1.94,.01,.23],[1.2,1.97,0,.11],[3.85,1.91,.01,.24],[4.02,2.2,.01,.32],[-.19,4.68,.01,.2],[-.59,1.24,.01,.13],[.4,6.03,.01,.26]].map(([x,n,z,h])=>[x+origin.x,n+origin.n,z,h]);
   for(let [x,n,z,size] of [...byPavilion,[4.2,5.45,.06,.36],[-6.42,-3.71,.01,.48],[5.36,-4.61,.022,.54],[-1.1,-4.92,.008,.68],[4.18,-4.81,.03,.76]]){
-    brush.add(x,n,z,size,Math.floor(herb()*4));
+    brush.add(x,n,z+soilHeight(x,n),size,Math.floor(herb()*4));
     ground.stain(x,n,size*.84,size*.76,.67);
   }
   for(let i=0;i<29;i++){

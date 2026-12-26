@@ -87,9 +87,22 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       float screenShade=mix(1.,smoothstep(.22,.95,cover),.94*d.y);
       vec3 paint;
       #ifdef EARTH
+        // Soil keeps the soft colour of the original wash. A small, fixed
+        // world-space normal sample breaks up the compressed dirt at ankle
+        // height, without sliding the shadow or shifting any stone edges.
+        vec4 grit=texture2D(relief,q.xz*vec2(.51,.73)+.024*grain.rb);
+        float apron=1.-smoothstep(5.4,6.,-q.z);
+        float raised=clamp(.52+q.y*6.0+pool.g*.4,.14,1.);
+        float loose=apron*(.29+.71*raised);
+        vec3 gritNormal=vec3(grit.r-.5,0.,grit.g-.5);
         vec3 paper=texture2D(soil,mat2(.872,.489,-.489,.872)*q.xz*.48).rgb;
         float weariness=pool.r*(.82+.4*(1.-colors.r));
         paint=colors*(.73+.32*paper)*(.80+.26*dust);
+        // Pale high spots, cool clay in hollows, and broken dry-brush tips.
+        float stroke=smoothstep(.06,.61,1.-grit.a)*loose;
+        float fold=clamp(dot(slope,vec3(-.81,0.,.59)),-.17,.17);
+        paint*=1.+apron*fold*2.04+loose*(.127-.43*(1.-grit.b))-.16*stroke;
+        paint*=mix(vec3(1.),vec3(.76,.833,.90),apron*(1.-raised));
         paint*=mix(vec3(1.),vec3(.29,.33,.34),weariness);
         paint*=mix(vec3(1.),vec3(.58,.60,.44),pool.g);
         paint*=mix(vec3(.65,.735,.84),vec3(1.12,1.09,1.06),screenShade);
@@ -152,7 +165,9 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       diffuseColor.rgb*=max(vec3(.015),paint);
     `).replace('#include <normal_fragment_maps>',`
       #include <normal_fragment_maps>
-      #ifndef EARTH
+      #ifdef EARTH
+        normal=normalize(normal+mat3(viewMatrix)*gritNormal*(.72*loose)*faceDirection);
+      #else
         normal=normalize(normal+mat3(viewMatrix)*lift*(1.04-.42*d.y)*faceDirection);
       #endif
     `).replace('#include <opaque_fragment>',`

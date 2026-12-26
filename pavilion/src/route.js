@@ -1,3 +1,4 @@
+import {soilHeight} from './soil.js';
 import {origin,benches,jarSpot,atPavilion} from './terrace.js';
 export {seat} from './terrace.js';
 export const trail=[[10,6,3],[12,5.3,3.6],[14,4.15,3.3],[16,4.35,3],[18,5.15,2.75],[20,5.85,2.5],[21,6,2.5],[23,6,3]];
@@ -22,8 +23,9 @@ export function height(x,n) {
   if(n>23)return 1.5+rise(n,23);
   if(n>6)return rise(n,6);
   if(n< -5)return Math.min(0,(n+5)*.375+.064);
+  const soil=soilHeight(x,n);
   x-=origin.x;n-=origin.n;
-  return .08*clamp(7*Math.min(x,4-x,n-2,6-n),0,1);
+  return soil+.08*clamp(7*Math.min(x,4-x,n-2,6-n),0,1);
 }
 export function onSteps(n){
   return n< -5||(n>=6&&n<10)||(n>=23&&n<27)||(n>=37&&n<41);

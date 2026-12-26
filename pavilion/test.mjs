@@ -1,7 +1,7 @@
 import './route-test.mjs';
 import {itinerary,leg} from './src/guide.js';
 import assert from "node:assert/strict";
-import {clear, height, pathTo, translate, end, seat, lane} from "./src/route.js";
+import {clear, height, footHeight, pathTo, translate, end, seat, lane} from "./src/route.js";
 
 import {standPoint as start,atPavilion,jarSpot,returnPoint,practice,viewpoints} from './src/terrace.js';
 const turn={x:4.36,n:16.14};
@@ -13,12 +13,35 @@ assert(!clear(westPost.x,westPost.n));
 assert(!clear(jarSpot.x,jarSpot.n));
 assert(clear(.2,2.2)&&clear(-.22,1.59)); // The old pillar and jar are gone.
 assert.equal(height(returnPoint.x,returnPoint.n),.08);
-assert.equal(height(2,4),0);
+import {terraceSoil,soilHeight as dirt} from './src/soil.js';
+const ground={p:[],c:[],idx:[],wear:[]};
+terraceSoil(ground);
+assert.equal(ground.p.length,ground.c.length);
+assert.equal(ground.p.length/3,ground.wear.length/2);
+for(let i=0;i<ground.idx.length;i+=3){
+  const [a,b,c]=ground.idx.slice(i,i+3).map(v=>v*3);
+  const at=k=>.22*ground.p[a+k]+.51*ground.p[b+k]+.27*ground.p[c+k];
+  assert(Math.abs(dirt(at(0),-at(2))-at(1))<1e-7,'Height disagrees with the terrain triangles');
+}
+for(const p of [start,jarSpot,seat,returnPoint])assert.equal(dirt(p.x,p.n),0);
+for(let i=0;i<=145;i++){
+  const x=-7+i/10;
+  assert.equal(dirt(x,-5),0);
+  assert.equal(dirt(x,6),0);
+}
+let low=0,high=0;
 for(let i=0;i<=practice.width*10;i++)for(let j=0;j<=practice.depth*10;j++){
   const x=practice.x+i/10,n=practice.n+j/10;
   assert(clear(x,n),'Blocked training area '+x+','+n);
-  assert.equal(height(x,n),0);
+  const y=height(x,n);
+  low=Math.min(low,y);high=Math.max(high,y);
+  assert.equal(footHeight(x,n),y);
+  assert.equal(dirt(x,n),y);
+  assert(Math.hypot(dirt(x+.01,n)-y,dirt(x,n+.01)-y)<.0016);
+
 }
+assert(low>-.05&&low<-.015&&high>.042&&high<.095);
+console.log('Terrace soil OK:',ground.idx.length/3,'triangles, range',low.toFixed(3),high.toFixed(3),'m');
 for(let i=0;i<=5;i++)for(const x of [4.85,6,7.1])assert(clear(x,5.5+i*.10));
 console.log('Terrace OK: 8 × 6 m practice area, clear approach to upper steps.');
 assert(!clear(2,7));
