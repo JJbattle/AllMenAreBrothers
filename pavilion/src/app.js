@@ -68,17 +68,15 @@ function placeShadow(p,h){
   const prev=shadow.position;
   if(!shadow.visible||(prev.x===p.x&&prev.z===-p.n&&prev.y===h+.018))return;
   // After rotation, local X/Y run east/north and local Z is elevation.
-  // Clip the samples to the terrace so the rim never climbs a stair.
-  // Flatten the disc once when moving on to the level upper road.
-  const terrace=p.n<6;
-  if(terrace||prev.z>=-6){
-    const v=shadow.geometry.attributes.position;
-    for(let i=0;i<v.count;i++){
-      const x=clamp(p.x+v.getX(i),-7,7.5),n=clamp(p.n+v.getY(i),-5,6);
-      v.setZ(i,terrace?height(x,n)-h:0);
-    }
-    v.needsUpdate=true;
+  // Keep the soft shadow against the actual surface without climbing the
+  // risers at either end of the section.
+  const [lo,hi]=p.n<6?[-5,6]:p.n<23?[10,23]:p.n<37?[27,37]:[41,46];
+  const v=shadow.geometry.attributes.position;
+  for(let i=0;i<v.count;i++){
+    const x=p.x+v.getX(i),n=clamp(p.n+v.getY(i),lo,hi);
+    v.setZ(i,footHeight(x,n)-h);
   }
+  v.needsUpdate=true;
   prev.set(p.x,h+.018,-p.n);
 }
 function say(msg,duration=3300){

@@ -21,6 +21,8 @@ export function uphillBed(quad){
       [r+.15,n,bed,value],[r+.52,n,h,.75],[r+2,n,bank,.48]
     ];
     if(previous)for(let i=1;i<row.length;i++){
+      // The central span above the first flight uses pineBed’s shared mesh.
+      if(i===3&&n>10)continue;
       const corners=[previous[i-1],previous[i],row[i],row[i-1]];
       quad(corners.map(([x,n,z])=>[x,n,z]),corners.map(p=>p[3]));
     }

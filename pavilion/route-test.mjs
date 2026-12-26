@@ -30,11 +30,23 @@ for(let j=0;j<=190;j++){
 for(const [t,x,n] of [[0,6,27],[.5,10,32],[1,14,37]]){
   close(courtLine(t).x,x);close(courtLine(t).n,n);
 }
+function checkSupport(x,n,level){
+  const h=height(x,n),sole=footHeight(x,n);
+  assert(sole>level-.07&&sole<level+.16);
+  assert(Math.abs(sole-h)<.09);
+  for(const [u,v] of [[x+.05,n],[x,n+.05]]){
+    if(!onSteps(v))assert(Math.abs(height(u,v)-h)<.018,'Abrupt change in body support');
+  }
+}
+for(let j=0;j<260;j++){
+  const n=10+.05*j,[l,r]=lane(n);
+  for(let x=l+.33;x<=r-.33;x+=.1)checkSupport(x,n,1.5);
+}
 for(let j=0;j<=300;j++){
   const {x,n,acrossX,acrossN}=courtLine(j/300);
   for(const offset of [-1.37,0,1.37]){
     const u=x+offset*acrossX,v=n+offset*acrossN;
-    assert(clear(u,v));close(footHeight(u,v),3);
+    assert(clear(u,v));checkSupport(u,v,3);
   }
 }
 assert(onSteps(-7.2));
@@ -46,7 +58,7 @@ close(height(14,44),4.5);
 for(let i=0;i<=80;i++)for(let j=0;j<=60;j++){
   const x=5+i/10,n=28.5+j/10;
   assert(clear(x,n),'Blocked court at '+x+','+n);
-  close(footHeight(x,n),3);
+  checkSupport(x,n,3);
 }
 for(const [x,n] of [[4.5,35.3],[11.8,36.4],[16.35,35.6],[6,35.5],[6.42,36.6],
   [3.2,34.7],[9,35.8],[15.8,31.8],[3,28.6]])assert(!clear(x,n));

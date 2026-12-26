@@ -48,7 +48,7 @@ assert(!clear(2,7));
 assert(!clear(4.36,end+.1));
 assert.equal(height(6,6),0);
 assert.equal(height(6,10),1.5);
-assert.equal(height(6,16),1.5);
+assert(Math.abs(height(6,16)-1.5)<.16);
 for(let i=1;i<=10;i++){
   const n=6+.4*i;
   assert(height(6,n)>height(6,n-.4));
@@ -82,6 +82,7 @@ import * as T from 'three';
 import {terraceSkirt} from './src/escarpment.js';
 import {stoneRelief} from './src/relief.js';
 import {uphillBed} from './src/uphill.js';
+import {pineBed,courtBed,flags,trailContact} from './src/pathSurface.js';
 
 // Check the bed in isolation. Neither a stray stone nor a grass card should
 // mask a hole, even at bends where the route changes width and direction.
@@ -92,6 +93,21 @@ uphillBed(points=>{
     bedVertices.push(x,z,-n);
   }
 });
+function readBed(bed){
+  const batch={p:[],idx:[],c:[],wear:[]};
+  bed.draw(batch);
+  assert.equal(batch.p.length,batch.c.length);
+  assert.equal(batch.p.length/3,batch.wear.length/2);
+  for(let i=0;i<batch.idx.length;i+=3){
+    const [a,b,c]=batch.idx.slice(i,i+3).map(j=>3*j);
+    const at=k=>batch.p[a+k]*.23+batch.p[b+k]*.35+batch.p[c+k]*.42;
+    assert(Math.abs(bed.sample(at(0),-at(2))-at(1))<1e-7,'Dirt surface interpolation');
+  }
+  return batch;
+}
+const pineMesh=readBed(pineBed);
+readBed(courtBed);
+for(const i of pineMesh.idx)bedVertices.push(...pineMesh.p.slice(3*i,3*i+3));
 const bedGeo=new T.BufferGeometry();
 bedGeo.setAttribute('position',new T.Float32BufferAttribute(bedVertices,3));
 const bedMesh=new T.Mesh(bedGeo,new T.MeshBasicMaterial());
@@ -110,9 +126,31 @@ for(let i=0;i<170;i++){
   }
 }
 for(const [x,n] of [[3.433,11.269],[3.756,10.806],[6.525,13.256]]){
-  assert(Math.abs(soilHeight(x,n)-1.5)<.001);
+  assert(Math.abs(soilHeight(x,n)-pineBed.sample(x,n))<.001);
 }
 console.log('Uphill bed OK: both shoulders, 2040 downward rays and three formerly exposed spots.');
+
+// Each tilted top and its matching bevel must cover the same footprint
+// in both the rendered triangle fan and the contact sampler.
+const winding=([x,n],[a,b],[c,d])=>(a-x)*(d-n)-(b-n)*(c-x);
+for(const {top,rim,cn} of flags){
+  const bed=cn<25?pineBed:courtBed;
+  function contact(a,b,c){
+    assert(winding(a,b,c)>0,'Folded flagstone');
+    const at=k=>a[k]*.15+b[k]*.46+c[k]*.39;
+    const x=at(0),n=at(1),z=Math.max(bed.sample(x,n),at(2));
+    assert(Math.abs(trailContact(x,n)-z)<1e-7,'Foot not on paving');
+  }
+  for(let i=0;i<8;i++){
+    const j=(i+1)%8;
+    if(i>=2)contact(top[0],top[i-1],top[i]);
+    contact(rim[i],rim[j],top[j]);
+    contact(rim[i],top[j],top[i]);
+    const [x,n,z]=rim[i];
+    assert(z-bed.sample(x,n)<.08,'Exposed stone edge too high');
+  }
+}
+console.log('Surface OK: two continuous beds and',flags.length,'individually set flagstones.');
 
 const positions=[];
 let seed=941;

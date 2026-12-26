@@ -1,7 +1,7 @@
 // B shares the last two metres of its approach with the pavilion section.
 // East, north, height in metres. Treat a flight and its support as one unit.
 import {stoneCourt} from './stoneCourt.js';
-import {lane,flightWidth} from './route.js';
+import {lane,flightWidth,footHeight} from './route.js';
 
 export const upperRuns=[[6-flightWidth/2,23,1.5],[14-flightWidth/2,37,3]];
 export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leaves,mul}){
@@ -138,7 +138,8 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
       const a=pick(0,6.283),d=pick(.55,2.05),u=x+Math.sin(a)*d,v=n+Math.cos(a)*d*.78;
       if(u<2||u>15.74||v>36.98||v<27.01)continue;
       const l=pick(.054,.16),b=pick(-.08,.05);
-      leaves.face([[u,v,z+.012],[u+b,v+l,z+.012],[u+b+.014,v+l*.61,z+.014]],mul(i%3?0x93814d:0xb58b46,pick(.72,1.36)));
+      const tip=(x,y)=>[x,y,footHeight(x,Math.min(y,37))+.006];
+      leaves.face([tip(u,v),tip(u+b,v+l),tip(u+b+.014,v+l*.61)],mul(i%3?0x93814d:0xb58b46,pick(.72,1.36)));
     }
   }
   // Rock pockets beneath the exposed pines on the two climbs.

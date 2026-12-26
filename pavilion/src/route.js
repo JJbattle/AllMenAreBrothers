@@ -1,23 +1,12 @@
 import {soilHeight} from './soil.js';
 import {origin,benches,jarSpot,atPavilion} from './terrace.js';
 export {seat} from './terrace.js';
-// The stone stair from the inn stays where it was. The earth shoulders
-// fan out after the last riser, then taper into two wider upper flights.
-export const flightWidth=3.4;
-export const trail=[[10,6,3],[12,5.3,5.1],[14,4.15,4.9],[16,4.35,4.7],
-  [18,5.15,4.55],[20,5.85,4.4],[21.5,6,4.4],[23,6,flightWidth]];
+import {trail,lane,flightWidth,trailBody,trailContact} from './pathSurface.js';
+export {trail,lane,flightWidth} from './pathSurface.js';
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // The upper landing is 3 m wide. Stop before its north edge and leave
 // the west flight closed until the gate section is present.
 export const end=45.18;
-export function lane(n) {
-  const i=trail.findIndex(t=>t[0]>=n);
-  if(n>23)return [6-flightWidth/2,6+flightWidth/2];
-  if(i<=0)return [4.5,7.5];
-  const [a,x,w]=trail[i-1], [b,y,v]=trail[i];
-  const t=(n-a)/(b-a), c=x*(1-t)+t*y, s=(w*(1-t)+v*t)/2;
-  return [c-s,c+s];
-}
 // Each ten-step flight has 40 cm treads and 15 cm risers. Follow the
 // slope with the body, but put the two feet on the actual stone steps.
 function rise(n,start){
@@ -25,6 +14,7 @@ function rise(n,start){
 }
 export function height(x,n) {
   if(n>37)return 3+rise(n,37);
+  if(onTrail(n))return trailBody(x,n);
   if(n>23)return 1.5+rise(n,23);
   if(n>6)return rise(n,6);
   if(n< -5)return Math.min(0,(n+5)*.375+.064);
@@ -35,7 +25,9 @@ export function height(x,n) {
 export function onSteps(n){
   return n< -5||(n>=6&&n<10)||(n>=23&&n<27)||(n>=37&&n<41);
 }
+const onTrail=n=>(n>=10&&n<23)||(n>=27&&n<37);
 export function footHeight(x,n){
+  if(onTrail(n))return trailContact(x,n);
   if(!onSteps(n))return height(x,n);
   const base=n>=37?37:n>=23?23:n>=6?6:-5;
   const h=base===37?3:base===23?1.5:0;
