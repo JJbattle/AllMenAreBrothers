@@ -245,7 +245,11 @@ export class Boxing{
     slide(a,a.forceDir,a.force*(1-decay)/9);
     a.force=a.force*decay<.001?0:a.force*decay;
    }
-   if(!a.hp){a.down=min(1,a.down+dt*1.8);this.limit(a);continue}
+   if(!a.hp){
+    a.run=0;
+    if(!dual)a.down=min(1,a.down+dt*1.8);
+    this.limit(a);continue;
+   }
    const d=dist(a,h),rank=live.indexOf(a),reach=big?3.6:dual&&!this.bare?2.42:this.bare?1.6:2;
    if(a.pending>0&&(a.pending-=dt)<=0&&!a.hurt){a.pending=0;a.swing=.001;a.dir=angle(a,h)}
    if(!a.swing&&!a.hurt){

@@ -367,7 +367,7 @@ function guardian(mat,open){
 }
 
 function burner(mat){
-  const {vessel,oval,cord,within,medal,mesh}=sculpture(mat,'首院 · 铜香炉');
+  const {vessel,oval,cord,within,medal,mesh,cut}=sculpture(mat,'首院 · 铜香炉');
   // Weathered granite base, slightly battered at the top edge.
   vessel(0xc9c0ad,0,0,0,[[-.066,.882,.882,.46],[.064,.9,.9,.72],
     [.157,.877,.877,.85],[.182,.839,.839,1.32]],24);
@@ -376,6 +376,7 @@ function burner(mat){
     cord(0x89877f,[[.887*sin(a),.007,.887*cos(a),.005],
       [.904*sin(a),.065,.904*cos(a),.007],[.88*sin(a),.146,.88*cos(a),.002]],4);
   }
+  const plinth=cut();plinth.name='香炉石座';
   // Three beast feet, chased knee plates and gilded claws.
   for(let i=0;i<3;i++)within(0,0,0,0,tau*i/3,()=>{
     vessel(deep,0,0,.338,[[.173,.102,.089,.58],[.221,.107,.085],
@@ -423,14 +424,40 @@ function burner(mat){
   vessel(deep,0,0,0,[[1.195,.481],[1.212,.478]],30);
   vessel(brass,0,0,0,[[1.189,.566],[1.233,.551],[1.233,.48],[1.194,.474]],32);
   oval(0xb7ada0,0,1.21,0,.436,.034,.436,26);
+  const bronze=cut();
+  bronze.geometry.computeBoundingBox();
   for(const s of [-1,0,1]){
     const x=.08*s,y=s?1.76:1.81,z=-.01*Math.abs(s);
     cord(0x8d452c,[[x*.57,1.211,0,.008],[x,y,z,.007]],6);
     cord(0xff8b43,[[x,y-.014,z,.009],[x,y,z,.008]],6);
     oval(0xbcb4a5,x,y+.004,z,.008,.009,.008,5);
   }
-  const item=mesh();
+  const incense=cut();incense.name='线香';
+  // Ash collects just beyond the fallen rim. Keep the granite plinth
+  // upright and the ears sideways so the lip rests clear of the stone.
+  for(let i=0;i<36;i++){
+    const s=.026+(i%7)*.014;
+    oval(i%3?0xaa9c89:0x675c55,2.49+.38*sin(i*1.58)+.18*cos(i*3),
+      .014,.04+.48*cos(i*2.37),s,.013,s*.58,7);
+  }
+  for(let i=0;i<3;i++){
+    cord(0x653e2b,[[2.19+.17*i,.04,-.23+i*.18,.012],[2.66+i*.14,.036,.25-i*.23,.01]],6);
+  }
+  const ash=mesh();ash.name='散香';
+  const item=new T.Group();item.name='首院 · 炉台';
+  item.add(plinth,bronze,incense,ash);
   item.position.set(-2.2,0,-11);
+  item.topple=down=>{
+    incense.visible=!down;ash.visible=down;
+    if(down){
+      bronze.rotation.set(PI/2,PI/2,0,'YXZ');
+      bronze.position.set(.91,bronze.geometry.boundingBox.max.z+.013,.04);
+    }else{
+      bronze.rotation.set(0,0,0);
+      bronze.position.set(0,0,0);
+    }
+  };
+  item.topple(false);
   return item;
 }
 

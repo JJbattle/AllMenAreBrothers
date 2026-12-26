@@ -1,0 +1,58 @@
+import * as T from 'three';
+import {company} from './src/company.js';
+import {buildTempleArt} from './src/templeArt.js';
+const scene=new T.Scene(),temple={art:buildTempleArt(),temple:new T.Group(),shell:new T.Group(),artShadows:Array.from({length:3},()=>new T.Group())};
+const team=company(scene,temple,new T.Group());
+const a={i:0,x:0,n:0,dir:0,hurt:1,run:0,hp:0,swing:0,fly:0,variant:0};
+const b={stage:'duel',bare:true,enemies:[a]};
+const boss=scene.getObjectByName('哨棒').parent.parent.parent;
+import assert from 'node:assert/strict';
+import {frameWake,abbotAt,doorsAt,wakePose,callEnd,clearSmoke,echoSmoke} from './src/wake.js';
+import {stoppedPose} from './src/marketBeat.js';
+
+// Sweep the rendered armour and face, including all four bare-hand stances.
+let lowest=Infinity,clearance=Infinity;
+for(let v=0;v<4;v++){
+ a.variant=v;
+ for(let i=0;i<=100;i++){
+  a.down=i/100;
+  team.draw(b,{x:0,n:1},1+a.down*.67);
+  scene.updateMatrixWorld(true);
+  let low=Infinity;
+  boss.traverseVisible(m=>{
+   if(m.isMesh)low=Math.min(low,new T.Box3().setFromObject(m,true).min.y-9);
+  });
+  lowest=Math.min(lowest,low);
+  const head=new T.Box3().setFromObject(boss.getObjectByName('面部'),true);
+  clearance=Math.min(clearance,head.min.y-9);
+  assert(low>-.01&&low<.04&&head.min.y>9.04);
+  if(i===100)assert(low<.01);
+ }
+}
+console.log('Captain fall, 404 poses. Min ground offsets (m)',lowest.toFixed(4),'face',clearance.toFixed(4));
+const urn=temple.art.children[2],stone=urn.getObjectByName('香炉石座'),bowl=urn.getObjectByName('首院 · 铜香炉');
+const bounds=m=>new T.Box3().setFromObject(m,true);
+const standing=bounds(bowl),base=bounds(stone);
+urn.topple(true);
+assert(bounds(stone).equals(base));
+const lying=bounds(bowl);
+assert(lying.min.y>.005&&lying.min.y<.02&&lying.min.x>base.max.x);
+team.reset();
+assert(bounds(bowl).equals(standing)&&!urn.getObjectByName('散香').visible);
+assert.equal(clearSmoke(0),echoSmoke(callEnd));
+assert(clearSmoke(0)>=1.3&&clearSmoke(0)<1.61);
+assert.equal(clearSmoke(1.06),0);
+const cam=new T.PerspectiveCamera(50,.41,.1,120);
+frameWake(cam,0,true);
+const fixed=cam.matrixWorld.clone();
+for(let i=0;i<=500;i++){
+ const t=i/100;
+ frameWake(cam,t,true);assert(cam.matrixWorld.equals(fixed));
+ const {x,run,gather}=abbotAt(t);
+ if(x>-34.4)assert(doorsAt(t)>.59);
+ if(t>=4.72)assert(run===0&&gather===1);
+ const pose=wakePose(t,stoppedPose());
+ assert(pose.punch<.46);
+ if(t<.52)assert(!pose.relax&&!pose.pivot);
+ if(t>=1.94)assert(pose.relax===1&&pose.pivot===1);
+}

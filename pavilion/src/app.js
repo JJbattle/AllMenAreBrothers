@@ -4,7 +4,8 @@ import {frameGate,finishGuardians,finisherCamera,duration as finishTime} from '.
 import {ramp,release,resetTime} from './contest.js';
 import {Boxing,rules} from './boxing.js';
 import {company} from './company.js';
-import {MarketBeat} from './marketBeat.js';
+import {MarketBeat,stoppedPose} from './marketBeat.js';
+import {wakePose,callEnd,clearSmoke,echoSmoke,fallen,frameWake,frameFall} from './wake.js';
 import {makeStreet} from './market.js';
 import {CourtFight,fighterCount} from './courtFight.js';
 import {enableSound,makeImpact,makeVeil} from './impact.js';
@@ -222,10 +223,19 @@ function battleTick(dt,moved){
   finish+=dt;
   a.slam=Math.max(0,(a.slam||0)-dt*2.2);
   for(const e of a.enemies){
-   if(e!==a.finale?.foe)e.down=min1(e.down+dt*1.9);
+   if(stage==='duel'){
+    const last=e.down;
+    e.down=Math.max(last,ramp(finish,.04,.67));
+    if(last<1&&e.down===1){
+     fight.events.push({type:'land',x:e.x-sin(e.dir),z:-e.n+cos(e.dir),y:9.055});
+    }
+    a.burst=Math.max(0,a.burst-dt);
+   }else if(e!==a.finale?.foe)e.down=min1(e.down+dt*1.9);
   }
   if(a.finale)finishGuardians(a,p,finish);
-  else a.punch=a.punch&&finish<.23?Math.min(1,a.punch+dt*2.4):0;
+  else if(stage==='duel'){
+   if(a.punch&&(a.punch+=dt*1.92)>=1)a.punch=0;
+  }else a.punch=a.punch&&finish<.23?Math.min(1,a.punch+dt*2.4):0;
   if(stage==='post'&&!broken)broken=1;
   if(stage==='giants'&&!reduced){
     const ink=smooth(posture(finish/.45))*(1-smooth(posture((finish-1.08)/.38)));
@@ -246,7 +256,7 @@ function battleTick(dt,moved){
  const clay=team.draw(a,p,time);
  if(clay)fight.events.push(clay);
  shadeDirty=true;
- if(!drag&&time>turning){
+ if(!drag&&time>turning&&!(stage==='duel'&&finish)){
   const foe=a.lock||a.enemies.filter(e=>e.hp).sort((u,v)=>hypot(p.x-u.x,p.n-u.n)-hypot(p.x-v.x,p.n-v.n))[0];
   let desired=stage==='giants'?PI/2:stage==='road'||stage==='reinforce'?-.83:stage==='duel'?1.04:yaw;
   if(foe&&(a.lock||stage==='duel'))desired=-Math.atan2(foe.x-p.x,foe.n-p.n)+(stage==='duel'?.65:0);
@@ -255,7 +265,10 @@ function battleTick(dt,moved){
  }
  battleUI();
  if(finish>(stage==='giants'?finishTime:stage==='duel'?1.46:.64)){
-  flags.add(stage);boxing=null;finish=0;team.clear();clearInput();
+  flags.add(stage);boxing=null;finish=0;clearInput();
+  // Keep the defeated captain in the last battlefield frame until sand
+  // actually covers it. Clear both actors together at the street cut.
+  if(stage!=='duel')team.clear();
   $('game').style.filter='';$('health').hidden=true;
   const next={drill:'post',road:'reinforce',line:'flank',flank:'duel'}[stage];
   if(next){begin(next);return}
@@ -270,17 +283,33 @@ function battleTick(dt,moved){
  }
 }
 const min1=x=>Math.min(1,x);
+let stopped;
 function awaken(){
+ stopped=beat.finished?beat.pose:stoppedPose();
  reset();mode='walk';stand=1;ending=.001;
- Object.assign(player,{x:-22.21,n:42.3,dir:-1.98});
+ Object.assign(player,{x:-22.02,n:42.65,dir:-1.98});
  gate.reset(player);fight.cue.court=12;fight.doors=1;
  for(const [i,a] of fight.cast.entries()){
-  Object.assign(a,{x:(i%4-1.5)*3.15,n:6+Math.floor(i/4)*4.1,down:1,yaw:i*2.17,run:0,distance:0,face:1});
+  const [x,n,yaw]=fallen[i];
+  Object.assign(a,{x,n,yaw,down:1,run:0,distance:0,face:1});
  }
- $('call').textContent='智深！';$('call').hidden=false;
+ $('call').hidden=false;
  $('guide').hidden=$('act').hidden=$('fight').hidden=$('health').hidden=$('tally').hidden=true;
  $('joy').classList.remove('show');$('title').querySelector('h1').textContent='文殊寺';
  $('title').classList.add('sm');$('reset').hidden=false;
+ updateWake(0);
+}
+function updateWake(dt){
+ ending+=dt;
+ const pose=wakePose(ending,stopped);
+ player.dir=PI-pose.yaw;
+ team.wake(ending);temple.update(player,dt);temple.smoke.visible=false;
+ monk.root.position.set(player.x,9,-player.n);monk.root.rotation.y=pose.yaw;
+ animation+=dt;
+ monk.update(animation,0,0,null,0,pose);placeShadow(player,9);
+ $('call').hidden=ending>2.7;shadeDirty=ending<4.9;
+ mountainLight(player,9);sun.color.setHex(0xffedd9);sky.material.uniforms.storm.value=0;
+ if(ending>4.8&&$('guide').hidden){$('guide').textContent='重回半山';$('guide').hidden=false}
 }
 
 function say(msg,duration=3300){
@@ -354,7 +383,7 @@ function openView(id=location.hash.slice(1)){
   else reset(id==='market');
 }
 function guide(){
-  if(ending){reset();return}
+  if(ending){if(!$('guide').hidden)reset();return}
   if(boxing){if(boxing.lost){Object.assign(player,{x:saved.x,n:saved.n,dir:saved.dir});begin(saved.stage)}return}
   if(beat.on){
     if(beat.finished)return;
@@ -402,6 +431,7 @@ function updateMarket(dt){
   }
   if(!beat.inside){field.update(dt,clock.value);return}
   if(!street.root.visible){
+    team.clear();
     village.visible=field.root.visible=false;street.root.visible=true;
     scene.fog=streetFog;sky.material.uniforms.storm.value=0;
     skyLight.color.setHex(0xfff6ec);skyLight.groundColor.setHex(0xd4cabb);skyLight.intensity=1.72;
@@ -422,18 +452,10 @@ function updateMarket(dt){
   const tone=silent&&!reduced?'grayscale(.9) contrast(1.52)':'';
   if($('game').style.filter!==tone)$('game').style.filter=tone;
   $('call').hidden=!beat.finished;
-  if(beat.finished){$('call').textContent='智深！';$('guide').hidden=true;if(beat.elapsed>.81)awaken()}
+  if(beat.finished&&beat.elapsed>=callEnd)awaken()
 }
 function update(dt){
-  if(ending){
-    ending+=dt;temple.update(player,dt);team.wake(ending);
-    monk.root.position.set(player.x,9,-player.n);monk.root.rotation.y=1.58;
-    monk.update(time,0,0,null,0,{listen:0});placeShadow(player,9);
-    $('call').hidden=ending>2.7;shadeDirty=true;
-    mountainLight(player,9);sun.color.setHex(0xffedd9);sky.material.uniforms.storm.value=0;
-    if(ending>4){$('guide').hidden=false;$('guide').textContent='重回半山'}
-    return;
-  }
+  if(ending){updateWake(dt);return}
   team.road(player,dt);
   if(broken){broken+=dt;const t=smooth(posture((broken-1)/.83));pavilion.scale.y=1-.88*t;pavilion.rotation.z=.081*t}
   if(beat.on){updateMarket(dt);return}
@@ -620,14 +642,13 @@ function cameraClearance(desired){
 }
 function camera(dt) {
   if(ending){
-    const k=smooth(posture(ending/4));
-    cam.position.set(-18.5+1.8*k,10.65+1.78*k,-43.93);
-    cam.fov=cam.aspect<1?73:52;cam.lookAt(-25,10.1,-43.66);cam.updateProjectionMatrix();cam.updateMatrixWorld();
-    veil(cam,Math.max(0,1.65-ending*1.53));return
+    frameWake(cam,ending,reduced);
+    veil(cam,clearSmoke(ending));return
   }
   if(beat.on){
     if(beat.inside)street.frame(cam,beat,yaw,pitch,zoom,reduced?0:jolt);
-    veil(cam,beat.wind*1.75,true);
+    if(beat.finished)veil(cam,echoSmoke(beat.elapsed),false,true);
+    else veil(cam,beat.wind*1.75,true);
     return;
   }
   const ratio=cam.aspect;
@@ -700,6 +721,7 @@ function camera(dt) {
     const center=new T.Vector3((player.x+foe.x)/2,10.2,-(player.n+foe.n)/2);
     const shift=center.clone().sub(target).multiplyScalar(follow);
     base.add(shift);look.add(shift);
+    if(finish&&!reduced&&follow)frameFall(cam,base,look,theta,player,foe,finish);
     if(cut){
       // Orbit in polar coordinates so an opposite manual view cannot
       // interpolate straight through the combatants.
@@ -824,7 +846,7 @@ function setupInput(){
     if(buttons[e.code]&&!fingers.has(buttons[e.code]))$(buttons[e.code]).classList.remove('pressed');
   });
   board.addEventListener('pointerdown',e=>{
-    if(paused||finish||boxing?.clash||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
+    if(paused||ending||finish||boxing?.clash||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
     board.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,twist,pitch,travel:0}
   });

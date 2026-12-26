@@ -49,7 +49,7 @@ export function advanceThrow(b,a,dt,live){
   a.path.stopped=true;
   b.emit('block',a);
  }
- if(b.stage!=='duel')a.down=.87*(1-a.fly/flight);
+ if(b.stage!=='duel'||!a.hp)a.down=(b.stage==='duel'?1:.87)*(1-a.fly/flight);
  if(a.fly)return;
  if(b.stage!=='duel'&&a.hp)a.grounded=.86;
  b.emit('land',a);

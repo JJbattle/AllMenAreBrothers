@@ -101,3 +101,18 @@ const strike=hands();
 assert(hold[0]-draw[0]>.2&&Math.abs(draw[1]-hold[1])<.001);
 assert(strike[0]-draw[0]>.26&&!b.enemies[0].hp);
 console.log('Right-hand clinch, draw and contact depth (m)',[hold,draw,strike].map(p=>p[0].toFixed(3)));
+// A fighting counter can also be the last hit. The officer lands just
+// once and must never straighten between touch-down and the next shot.
+for(const rate of [16,24,30,60,90,120]){
+ const h=hero(),b=new Boxing('duel',[[0,1.26]],free),a=b.enemies[0];
+ b.bare=true;a.hp=4;a.swing=.09;a.dir=Math.PI;
+ let last=0,lands=0,airborne=false;
+ for(let j=0;j<rate*2&&!b.done;j++){
+  b.tick(1/rate,h,{grab:j===0});
+  airborne||=a.fly>0;
+  assert(a.down>=last);last=a.down;
+  lands+=b.events.filter(e=>e.type==='land').length;
+ }
+ assert(airborne&&b.done&&a.down===1&&lands===1,JSON.stringify({rate,airborne,last,lands,hp:a.hp}));
+}
+console.log('Lethal officer counter throws: six frame rates, one landing each.');

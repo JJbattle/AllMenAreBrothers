@@ -1,11 +1,11 @@
 {
   "name": "wutai-pavilion",
-  "version": "0.11.6",
+  "version": "0.11.7",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs && node boxing-test.mjs && node defense-test.mjs && node throw-test.mjs && node guardian-test.mjs && node formation-test.mjs && node run-test.mjs"
+    "test": "node test.mjs && node boxing-test.mjs && node defense-test.mjs && node throw-test.mjs && node guardian-test.mjs && node formation-test.mjs && node wake-test.mjs && node run-test.mjs"
   },
   "dependencies": {
     "three": "0.180.0"

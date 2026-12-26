@@ -167,13 +167,14 @@ export function makeVeil(scene){
   });
   const veil=new T.Mesh(new T.PlaneGeometry(2,2),mat);
   veil.frustumCulled=false;veil.visible=false;veil.renderOrder=1000;scene.add(veil);
-  return (cam,age,street=false)=>{
+  return (cam,age,street=false,echo=false)=>{
     veil.visible=age>0&&age<3.32;
     if(!veil.visible)return;
     origin.set(-23.5,10.81,-41.8).project(cam);
     centre.set(T.MathUtils.clamp(.5+origin.x*.5,0,1),T.MathUtils.clamp(.5+origin.y*.5,0,1));
     mat.uniforms.street.value=street;
     if(street)centre.set(.12,.44);
+    if(echo)centre.set(.5,.5);
     mat.uniforms.age.value=age;mat.uniforms.aspect.value=cam.aspect;
   };
 }

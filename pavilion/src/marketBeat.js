@@ -12,6 +12,8 @@ const aims=[
   {x:.507,y:.763,z:.379,height:1.56,depth:.33},
   {x:.359,y:.779,z:.322,height:1.53,depth:.37}
 ];
+const stopAt=.41;
+export const stoppedPose=()=>({aim:aims[2],combo:2,punch:stopAt,listen:1});
 export class MarketBeat{
   constructor(){this.reset()}
   reset(){
@@ -106,11 +108,11 @@ export class MarketBeat{
       const t=unit(this.elapsed/times[this.combo]);
       // Clamp travel as well as the arm on the interrupted third input.
       // Even a long frame may not advance through Zheng Tu's face.
-      const drive=this.combo===2?.067*ease(t/.41):.12*ease(t/.46)+.10*ease((t-.65)/.35);
+      const drive=this.combo===2?.067*ease(t/stopAt):.12*ease(t/.46)+.10*ease((t-.65)/.35);
       this.x=this.launchX+sin(this.facing)*drive;
       this.z=this.launchZ+cos(this.facing)*drive;
-      if(this.combo===2&&t>=.41){
-        this.punch=.41;this.change('echo');return;
+      if(this.combo===2&&t>=stopAt){
+        this.punch=stopAt;this.change('echo');return;
       }
       if(this.punch<.46&&t>=.46){
         this.count++;this.afterHit=0;

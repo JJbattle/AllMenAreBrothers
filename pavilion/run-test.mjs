@@ -320,3 +320,106 @@ for(const sign of [-1,1]){
  console.log('Joystick sidestep (m)',d.toFixed(4));
  assert(Math.abs(d-1.192)<.0001);
 }
+
+// Replay the two cuts through the actual input and render loop. A hidden
+// shadow or invisible camera hull must not count as an obstruction.
+import * as T from 'three';
+const point=(m,x=0,y=0,z=0)=>m.localToWorld(new T.Vector3(x,y,z));
+function inFrame(cam,p){
+ const q=p.clone().project(cam);
+ assert(q.z>-1&&q.z<1);
+ return Math.max(Math.abs(q.x),Math.abs(q.y));
+}
+globalThis.innerWidth=360;globalThis.innerHeight=840;listener.resize[0]();
+location.hash='#duel';listener.hashchange[0]();stepGame(1);
+let fallSamples=0,fallEdge=0,retained=0,changed=0,heldHand;
+inspectFrame=(scene,cam)=>{
+ const r=readScene(),hero=scene.getObjectByName('Lu Zhishen');
+ const officer=scene.getObjectByName('哨棒').parent.parent.parent;
+ if(r.finish){
+  assert(r.bare&&officer.visible);
+  for(const model of [hero,officer]){
+   const face=point(model.getObjectByName('面部'),0,.14,0);
+   fallEdge=Math.max(fallEdge,inFrame(cam,face));
+  }
+  fallSamples++;
+ }
+ if(r.stage==='wind'){
+  if(officer.visible){assert(!changed);retained++}
+  else changed++;
+ }
+ if(r.stage==='echo')heldHand=hero.worldToLocal(point(hero.getObjectByName('右手')));
+ if(r.ending&&r.ending<.5){
+  const hand=hero.worldToLocal(point(hero.getObjectByName('右手')));
+  // Allow the small breathing cycle after the initial match.
+  assert(heldHand.distanceTo(hand)<(r.ending<.04 ? .001 : .009));
+ }
+};
+for(let j=0;j<90&&readScene().boxing==='duel'&&!readScene().finish;j++){
+ press(Math.floor(j/4)%3!==2?'U':'J');stepGame(9);
+}
+for(let j=0;j<90&&readScene().stage!=='street';j++)stepGame(2);
+assert(readScene().stage==='street'&&retained>5&&changed>6&&fallSamples>8&&fallEdge<.95);
+for(const [j,label] of ['泼肉末','第一拳','第二拳','第三拳'].entries()){
+ assert(!get('guide').hidden&&get('guide').textContent===label);
+ get('guide').onclick();assert(get('guide').hidden);
+ if(j<3)assert.equal(stepGame(85).hits,j);
+}
+stepGame(16);assert(heldHand&&readScene().hits===2);
+for(let j=0;j<25&&!readScene().ending;j++)stepGame(1);
+assert(readScene().ending>0&&!get('call').hidden);
+listener.keydown.at(-1)({code:'Space',target:{tagName:'BODY'},preventDefault:noop});
+assert(stepGame(5).ending>0);inspectFrame=null;
+console.log('Duel fall',fallSamples,'frames, max |NDC|',fallEdge.toFixed(3),'sand frames',retained,changed,'stopped wrist matched.');
+
+for(const [w,h] of [[320,900],[360,840],[390,844],[844,390],[1280,720]]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();
+ location.hash='#wake';listener.hashchange[0]();
+ let edge=0,visible=0,door=0,oldHand,finalGap,cleared=false;
+ inspectFrame=(scene,cam)=>{
+  const t=readScene().ending,hero=scene.getObjectByName('Lu Zhishen');
+  const elder=scene.getObjectByName('智真长老'),bronze=scene.getObjectByName('首院 · 铜香炉');
+  const gate=scene.getObjectByName('前殿');
+  if(!t){
+   assert(!elder.visible&&!scene.getObjectByName('散香').visible);
+   assert(scene.getObjectByName('线香').visible&&bronze.rotation.x===0);
+   cleared=true;return;
+  }
+  assert(elder.visible&&scene.getObjectByName('散香').visible&&!scene.getObjectByName('线香').visible);
+  const swing=Math.abs(gate.children[0].rotation.y);
+  assert(swing>=door);door=swing;
+  const face=point(elder.getObjectByName('长老衣领'),0,.635,.146);
+  const hand=point(hero.getObjectByName('右手'));
+  if(oldHand)assert(oldHand.distanceTo(hand)<.42);
+  oldHand=hand;
+  for(const v of [hand,point(hero.getObjectByName('面部'),0,.14,0),point(bronze,0,.85,0),face]){
+   edge=Math.max(edge,inFrame(cam,v));
+  }
+  if(t>=1.46){
+   const ray=new T.Raycaster(cam.position,face.clone().sub(cam.position).normalize(),0,face.distanceTo(cam.position)-.025);
+   const candidates=[];let monks=0;
+   scene.traverseVisible(m=>{
+    if(m.isSkinnedMesh)monks++;
+    if(!m.isMesh||!m.material?.visible||!m.material.depthWrite||m.material.transparent)return;
+    for(let a=m;a;a=a.parent)if(a===elder)return;
+    candidates.push(m);
+   });
+   assert.equal(monks,12);
+   const hit=ray.intersectObjects(candidates,false)[0];
+   assert(!hit,JSON.stringify({w,t,obstruction:hit?.object.name,parent:hit?.object.parent.name}));
+   visible++;
+  }
+  if(t>4.8){
+   const toward=elder.position.clone().sub(hero.position).setY(0).normalize();
+   assert(hero.getWorldDirection(new T.Vector3()).dot(toward)>.99);
+   const palms=['右袖','左袖'].map((n,i)=>point(elder.getObjectByName(n),i ? .056 : -.056,-.303,.229));
+   finalGap=palms[0].distanceTo(palms[1]);
+  }
+ };
+ for(let i=0;i<36;i++)stepGame(4);
+ console.log(w+'x'+h,'wake max |NDC|',edge.toFixed(3),'unobstructed samples',visible,'palm spacing',finalGap?.toFixed(3));
+ assert(edge<.94&&visible>=25&&door>1.5&&finalGap>.06&&finalGap<.1);
+ assert(!get('guide').hidden&&get('guide').textContent==='重回半山');
+ get('guide').onclick();stepGame(1);inspectFrame=null;
+ assert(cleared);
+}

@@ -1,3 +1,4 @@
+import {abbotAt,doorsAt} from './wake.js';
 import {flight} from './throws.js';
 import {spearMarks} from './spearMarks.js';
 import {drawGuardian,resetGuardian} from './guardians.js';
@@ -59,11 +60,8 @@ export function company(scene,temple,pavilion){
   transparent:true,depthWrite:false,opacity:.94}));
  aim.name='投向';scene.add(aim);
  const corps=watchmen(Array.from({length:7},(_,i)=>({height:1.045+i*.009,role:'fighter',soldier:i<4,robe:i<4?0x742e22:0x5c635d})));
- const boss=captain(),sage=watchmen([{height:1.08,robe:undefined}])[0];
- const old=sage.root.children[0];
- oval(old,0xf1e8d3,0,.452,.171,.097,.19,.055);
- ring(old,0xaa5721,.18,.265,.49,.332).scale.z=.78;
- for(let j=0;j<14;j++)oval(old,0x563622,.164*sin(j*.449),.34+.13*cos(j*.449),.23,.026,.027,.024);
+ const boss=captain(),sage=watchmen([{height:1.08,elder:true}])[0];
+ sage.root.name='智真长老';
  const focus=mesh(scene,new T.TorusGeometry(.49,.024,6,40),0xffd280,0,0,0);
  focus.rotation.x=PI/2;focus.material.emissive.setHex(0xe57627);
  for(const m of [...corps,boss,sage])scene.add(m.root);
@@ -89,13 +87,16 @@ export function company(scene,temple,pavilion){
   woodsman.root.rotation.y=Math.atan2(lane(n-.1)[0]-lane(n)[0],.1);
  }
  const statues=temple.art.children,urn=statues[2];
+ const fallenShadow=temple.artShadows[2].clone();
+ fallenShadow.position.set(-.48,.023,-10.96);
+ fallenShadow.scale.set(2.45,2.35,1);temple.temple.add(fallenShadow);
  function clear(){
   for(const m of [...corps,boss,sage])m.root.visible=false;
   focus.visible=aim.visible=false;marks.clear();
  }
  function reset(){
   walk=0;woodsman.root.visible=false;clear();pavilion.scale.y=1;pavilion.rotation.z=0;
-  temple.shell.userData.open=0;urn.rotation.z=0;urn.position.y=0;
+  temple.shell.userData.open=0;urn.topple(false);fallenShadow.visible=false;
   for(let i=0;i<2;i++){
    const m=statues[i];resetGuardian(m);temple.artShadows[i].visible=true;m.weapon.rotation.set(0,0,0);m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);
    temple.artShadows[i].position.set(i?4.5:-4.5,.024,2.5);
@@ -141,8 +142,12 @@ export function company(scene,temple,pavilion){
     if(impact)clay=impact;
    }else if(stage==='duel'){
     const {root,rod}=boss,v=b.clash||0;
-    root.visible=true;root.position.set(a.x,y+.18*a.down+fly*.8,-a.n);
-    root.rotation.set(-1.48*a.down+fly,PI-a.dir,0,'YXZ');
+    const drop=a.down,tilt=PI*.5*drop;
+    root.visible=true;
+    // Roll onto the rear heel, then settle on the raised armour rim.
+    const support=.36*sin(tilt)-.137*sin(PI*drop)+.019*ramp(drop,.96,1);
+    root.position.set(a.x,y+support+fly*.8,-a.n);
+    root.rotation.set(-tilt+(a.hp?fly:0),PI-a.dir,0,'YXZ');
     // Keep both hands on the same shaft through the change of grip.
     const shared=v?shaft(b,p,a):null;
     b.shared=shared;
@@ -166,7 +171,7 @@ export function company(scene,temple,pavilion){
      staff:b.bare||v>release?null:{grip,axis},ready:true,shared,inner:true,
      guard:a.parry>0||a.repeat>=2&&!a.swing&&!a.hurt,contest:v,
      punch:b.bare?strike:f,stamp:b.bare&&variant===2?strike:0,
-     combo:b.bare?[0,1,0,2][variant]:variant,hurt:a.hurt});
+     combo:b.bare?[0,1,0,2][variant]:variant,hurt:a.hurt*(1-drop),fall:drop});
     rod.visible=!b.bare;
     if(shared){
      const weight=ramp(v,0,catchTime);
@@ -186,13 +191,14 @@ export function company(scene,temple,pavilion){
   return clay;
  }
  function wake(t){
-  clear();temple.smoke.visible=false;
-  temple.shell.userData.open=unit(t/1.6);urn.rotation.z=-PI*.5;urn.position.y=.57;
+  clear();
+  temple.shell.userData.open=doorsAt(t);
+  if(!fallenShadow.visible){urn.topple(true);fallenShadow.visible=true}
+  const {x,distance,run,gather}=abbotAt(t);
   sage.root.visible=true;
-  const w=unit((t-.62)/2.9);
-  sage.root.position.set(-34.4+4.62*w,9.04,-44);
-  sage.root.rotation.y=PI/2;
-  sage.brace(w*4.62,w>0&&w<1?.62:0,t);
+  sage.root.position.set(x,9.018+.036*(1-ramp(x,-32.64,-32.24)),-44);
+  sage.root.rotation.y=PI/2-.155*gather;
+  sage.brace(distance,run,t,{gather});
  }
  reset();return {clear,reset,draw,wake,road};
 }
