@@ -1,3 +1,4 @@
+import {drum,muster,prepare,charge,inLane,commit,contact,period} from './formation.js';
 import {contest} from './contest.js';
 // World coordinates in metres: x east, n north. Angles measured from north.
 const {sin,cos,hypot,atan2,min,max,PI}=Math;
@@ -35,7 +36,7 @@ export class Boxing{
     this.finale={kind,foe:a,dir:angle(h,a),time:0};
    }
   }
-  a.held=false;a.hurt=1;a.pending=0;a.rest=a.repeat>=2?.94:.43;a.swing=0;a.dir=angle(a,h);
+  a.held=false;a.stun=0;a.hurt=1;a.pending=0;a.rest=a.repeat>=2?.94:.43;a.swing=0;a.dir=angle(a,h);
   a.force=force;a.forceDir=angle(h,a);
   if(!this.finale)this.emit(a.hp&&!force?'punch':'down',a);
   this.freeze=force?.065:.036;
@@ -138,7 +139,7 @@ export class Boxing{
       if(!wide&&cos(angle(h,a)-h.dir)<(this.power&&this.beat===1?-.31:heavy?.28:.58))continue;
       if(grab&&(big||dual&&!counter||stage==='post'||stage==='drill'))continue;
       if(grab&&input.holdGrab&&!dual){
-       a.swing=a.pending=a.force=a.fly=0;a.held=true;a.run=0;
+       a.swing=a.pending=a.force=a.fly=a.stun=0;a.held=true;a.run=0;
        this.grapple=a;this.heldAge=0;this.punch=0;this.chain=0;
        this.emit('doors',a);landed=true;break;
       }
@@ -151,8 +152,13 @@ export class Boxing{
       if(dual&&a.swing&&!heavy)continue;
       if(big&&!a.open&&(!a.swing||!heavy)){this.emit('block',a);landed=true;continue}
       if(big&&counter){a.open=1.7;a.rest=2}
-      this.hit(a,h,grab&&counter?4:this.power?3:heavy?2:1,big||stamp?0:heavy?3.5:0);
-      if(wide)a.rest=1.3;
+      // The charged stamp leaves a fresh three-HP opponent standing for
+      // a follow-up. A burst still launches the group away from the hero.
+      const pin=wide&&['line','flank','court','road','reinforce'].includes(stage);
+      const damage=pin?1:grab&&counter?4:this.power?3:heavy?2:1;
+      this.hit(a,h,damage,big||stamp?0:heavy?3.5:0);
+      if(pin&&a.hp)a.stun=a.rest=1.3;
+      else if(wide)a.rest=1.3;
       if(counter&&this.action==='heavy')this.resume=3;
       if(grab||this.power&&this.beat===3&&!big&&!dual){
        this.launch(a,h,grab?this.throwDir:h.dir,live);
@@ -167,18 +173,16 @@ export class Boxing{
   }
   this.limit(h);
   if(army&&(this.volley-=dt)<=0){
-   this.volleyCount++;this.volley=3.45;
-   for(const a of live)if(a.hp&&!a.fly&&!a.held&&!a.grounded&&!a.hurt){
-    a.pending=stage==='line'?.001:[.001,.39,.83,.83][a.i];
-    a.variant=stage==='line'||a.i<2?0:2;
-   }
+   drum(this);
    this.emit('drum',h);
   }
+  let rankHit=false;
   for(const a of enemies){
    const x=a.x,n=a.n;
    a.parry=max(0,(a.parry||0)-dt);
    a.hurt=max(0,a.hurt-dt*3.8);a.rest=max(0,a.rest-dt);a.open=max(0,(a.open||0)-dt);
    if(a.held)continue;
+   if(a.stun>0){a.stun=max(0,a.stun-dt);a.run=0;continue}
    if(a.grounded&&a.hp){
     a.grounded=max(0,a.grounded-dt);a.down=min(1,a.grounded*2);continue;
    }
@@ -192,16 +196,14 @@ export class Boxing{
    if(a.force){slide(a,a.forceDir,a.force*dt);a.force*=Math.exp(-9*dt)}
    if(!a.hp){a.down=min(1,a.down+dt*1.8);this.limit(a);continue}
    const d=dist(a,h),rank=live.indexOf(a),reach=big?3.6:dual&&!this.bare?2.42:this.bare?1.6:2;
-   if(a.pending>0&&(a.pending-=dt)<=0&&!a.hurt){a.swing=.001;a.dir=angle(a,h)}
+   if(a.pending>0&&(a.pending-=dt)<=0&&!a.hurt){a.pending=0;a.swing=.001;a.dir=angle(a,h)}
    if(!a.swing&&!a.hurt){
     a.dir=angle(a,h);
     const close=rank<2||big;
     if(big&&!a.open&&d>3.35)approach(a,h,dt*.77,3.35);
     if(!big&&rules[stage][2]){
-     if(army&&this.volleyCount===0){
-      // The front rank takes one measured step before the first drum.
-      if(stage==='line'&&d>2.9)a.x+=dt*.97;
-    }else if(close)approach(a,h,dt*(dual?3.9:2.8),reach*.65);
+     if(army)muster(a,h,this,dt);
+     else if(close)approach(a,h,dt*(dual?3.9:2.8),reach*.65);
      else slide(a,a.dir+(d<2.6?1.92:.61),dt*1.65);
     }
     if(!army&&rules[stage][2]&&close&&!a.rest&&this.time>=this.age&&(d<reach||big)){
@@ -211,20 +213,30 @@ export class Boxing{
    }
    if(a.swing){
     const old=a.swing;
-    a.swing+=dt/(big?1.75:army?1.3:dual?(this.bare?.59:.92):.93);
-    if(a.swing<.32)a.dir=angle(a,h);
+    a.swing+=dt/(big?1.75:army?period:dual?(this.bare?.59:.92):.93);
+    if(army){
+     if(old<commit)prepare(a,h,this);
+     charge(a,old);
+    }else if(a.swing<commit)a.dir=angle(a,h);
     // Once committed, a sidestep can take the monk out of the attack line.
-    if(a.swing>.32&&a.swing<.63){
+    if(!army&&a.swing>commit&&a.swing<.63){
      if(big)slide(a,a.dir,min(dt*4,max(0,dist(a,h)-1.55)));
-     else approach(a,h,dt*(army?10:2),1);
+     else approach(a,h,dt*2,1);
     }
-    if(old<.62&&a.swing>=.62){
+    if(old<contact&&a.swing>=contact){
      if(this.bare&&a.variant===2)this.emit('stamp',a);
      if(big)a.open=1.25;
      const facing=cos(a.dir-angle(a,h));
      if(this.step&&dist(a,h)<reach+.65)this.resume=2;
-     if(dist(a,h)<reach&&facing>(a.variant===1?-.1:a.variant===0?.76:.46)&&!this.step&&!this.burst){
-      this.emit(this.guard?'block':'staff',h);
+     const connects=army?inLane(a,h):dist(a,h)<reach&&facing>(a.variant===1?-.1:a.variant===0?.76:.46);
+     if(connects&&!this.step&&!this.burst){
+      // A rank of overlapping spear points gives a single impulse and
+      // hit sound, even when more than one point reaches the target.
+      if(!rankHit&&(this.guard||!this.grace)){
+       if(army)rankHit=true;
+       this.emit(this.guard?'block':'staff',h);
+       slide(h,a.dir,this.guard?.09:.33);
+      }
       if(this.guard){this.pressure=.58;this.resume=1}
       if(!this.guard&&!this.grace){
        if(this.grapple){
@@ -233,12 +245,11 @@ export class Boxing{
        this.hp=max(0,this.hp-rules[stage][2]);this.hurt=1;this.grace=.43;
        if(!this.hp)this.lost=true;
       }
-      slide(h,a.dir,this.guard?.09:.33);
      }else this.emit('miss',a);
     }
     if(a.swing>=1){a.swing=0;a.rest=big?1.2:dual?.23:.66}
    }
-   if(rules[stage][2]){
+   if(rules[stage][2]&&!(army&&a.swing>=commit&&a.swing<=contact+.06)){
     for(const b of live)if(a!==b&&b.hp&&dist(a,b)<.91)slide(a,angle(b,a),.91-dist(a,b));
     const gap=big?1.42:.91;
     if(dist(h,a)<gap)slide(a,angle(h,a),gap-dist(h,a));

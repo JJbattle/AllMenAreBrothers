@@ -14,24 +14,41 @@ const vertical=new T.Vector3(0,1,0);
 function twoHands(staff,arms,angle){
   const side=-Math.sign(angle),axis=new T.Vector3(),elbow=new T.Vector3();
   const fore=new T.Vector3(),pole=new T.Vector3(),hand=new T.Vector3();
+  const inverse=new T.Quaternion(),point=new T.Vector3(),aim=new T.Vector3();
   function link(part,from,to){
     fore.subVectors(to,from);
     part.position.copy(from);
     part.scale.y=fore.length();
     part.quaternion.setFromUnitVectors(vertical,fore.normalize());
   }
-  return (raise,thrust,follow,cheer,hurt,fall,attack)=>{
-    axis.set(-sin(angle)+side*(.16*raise-.41*thrust-.27*follow-.51*cheer),
-      cos(angle)-.32*raise-.44*thrust-.61*follow+.1*cheer,
-      -.41*raise+.94*thrust+.36*follow+.24*hurt).normalize();
-    if(attack===0)axis.lerp(hand.set(.08,.12,side),Math.max(raise,thrust)).normalize();
-    if(attack===1)axis.lerp(hand.set(side,.07,.12),Math.max(raise,thrust)).normalize();
+  return (cheer,hurt,fall,attack,t=0)=>{
+    axis.set(-sin(angle)-side*.51*cheer,cos(angle)+.1*cheer,.24*hurt).normalize();
+    staff.position.set(0,.15+.356*cheer-.087*hurt,.382-.04*cheer);
+    if(t&&attack!=null){
+      // Pose the tip in the actor frame. Mirroring changes which hand
+      // leads, never which end has the spearhead.
+      const draw=ease(t,0,.28)*(1-ease(t,.78,1));
+      const drive=ease(t,.37,.61)*(1-ease(t,.68,.93));
+      const back=ease(t,.67,.8)*(1-ease(t,.8,1));
+      if(attack===0){
+        point.set(side*(-.315+.155*drive),1.02+.075*drive,.175+.316*drive);
+        aim.set(side*(.24-.127*drive),.082-.055*drive,1);
+      }else if(attack===1){
+        const turn=1.22-2.29*ease(t,.37,.845);
+        point.set(side*.21*sin(turn),1.13,.38+.072*drive);
+        aim.set(side*sin(turn),.06,cos(turn));
+      }else{
+        point.set(side*(-.13+.025*drive),1.55-.30*drive-.43*back,.29+.16*drive);
+        const tilt=mix(1.21-1.42*drive,-.43,back);
+        aim.set(side*.08,sin(tilt),cos(tilt));
+      }
+      inverse.copy(staff.parent.quaternion).invert();
+      point.sub(staff.parent.position).applyQuaternion(inverse);
+      aim.normalize().applyQuaternion(inverse);
+      axis.lerp(aim,draw).normalize();
+      staff.position.lerp(point,draw);
+    }
     axis.lerp(hand.set(side,.12,.07),fall).normalize();
-    // Draw the butt past the outside hip as the tip comes forward.
-    staff.position.set(side*(.154*raise-.252*thrust-.17*follow),
-      .15+.433*raise+.174*thrust+.356*cheer-.087*hurt,.382-.09*raise+.038*thrust-.04*cheer);
-    if(attack===0){staff.position.z+=.27*thrust;staff.position.y-=.35*raise}
-    if(attack===1){staff.position.x+=side*.38*(raise-thrust);staff.position.y-=.29*raise}
     staff.position.lerp(hand.set(.042*side,.14,.312),fall);
     staff.quaternion.setFromUnitVectors(vertical,axis);
     for(const {sign,shoulder,upper,lower} of arms){
@@ -118,7 +135,17 @@ export function watchmen(cast=sentries){
       oval(0xa0351c,0,.883,0,.055,.109,.048);
       tube(0xb2874d,0,.694,0,.173,.17,.021,1);
       for(let j=0;j<5;j++)tube(0x394047,0,.139+j*.056,0,.228,.235,.05,.82);
-      for(const s of [-1,1])oval(0x94663a,s*.22,.412,0,.111,.074,.166);
+      // Cheek plates and riveted shoulder guards distinguish the front
+      // rank from the blue-robed monks without another skin or draw call.
+      for(const s of [-1,1]){
+        oval(0x94663a,s*.22,.412,0,.111,.074,.166);
+        oval(0x303942,s*.139,.593,.021,.035,.095,.075,-s*.15);
+        oval(0xc39358,s*.141,.617,.092,.018,.021,.011);
+        for(let j=0;j<3;j++)oval(0xd0a165,s*(.166+.052*j),.405,.146-.009*j,.013,.013,.012);
+        tube(0x7f2b22,s*.095,.011,-.16,.072,.058,.25,.34,s*.19);
+      }
+      tube(0xb2874d,0,.11,0,.24,.23,.027,.83);
+      oval(0xab3924,0,.459,.109,.129,.035,.095);
     }
     if(actor.robe&&!court){
       // A two-handed grip keeps the staff inside the width of a side door.
@@ -144,7 +171,7 @@ export function watchmen(cast=sentries){
         beam(0xdcb479,.032,.013,sign*.87);
       }
     }
-    if(actor.robe)for(let j=0;j<10;j++)oval(0x52372a,Math.sin(j*.67)*.19,.45-.109*Math.cos(j*.67),.046+.129*Math.cos(j*.67),.027,.025,.024);
+    if(actor.robe&&!actor.soldier)for(let j=0;j<10;j++)oval(0x52372a,Math.sin(j*.67)*.19,.45-.109*Math.cos(j*.67),.046+.129*Math.cos(j*.67),.027,.025,.024);
     piece(body);
     const angle=actor.stick??(i%2?-1:1)*(.64+.045*(i%3));
     if(court){
@@ -160,6 +187,7 @@ export function watchmen(cast=sentries){
         oval(skin,0,sign*.214,0,.074,.071,.068);
       }
       const staff=piece(body),arms=[];
+      staff.name=actor.soldier?'长枪':'木棍';
       for(const sign of [-1,1]){
         const shoulder=new T.Vector3(-Math.sign(angle)*sign*.185,.42,0);
         tube(robe,0,.5,0,.12,.095,1,1);
@@ -198,7 +226,7 @@ export function watchmen(cast=sentries){
       // first frame that Three sees is a narrow passage pose.
       mesh.boundingSphere=new T.Sphere(new T.Vector3(0,.86,0),2.08);
       root.add(mesh);
-      grip(0,0,0,0,0,0);
+      grip(0,0,0);
     }
     function brace(distance,run,phase,fight){
       const stride=i*1.86+distance*3.04;
@@ -220,12 +248,12 @@ export function watchmen(cast=sentries){
       const thrust=ease(t,.44,.62)*(1-ease(t,.63,.82));
       const follow=ease(t,.63,.79)*(1-ease(t,.79,1));
       const fall=ease(down,.05,.87),turn=-Math.sign(angle);
-      grip(raise,thrust,follow,cheer,hurt,fall,fight?.variant);
-      if(!fight)return;
-      const sink=(ready?.039:0)+.056*raise+.046*thrust+.04*hurt;
+      if(!fight){grip(0,0,0);return}
+      const stagger=ease(fight.stun||0,0,.32)*(1-hurt);
+      const sink=(ready?.039:0)+.056*raise+.046*thrust+.04*hurt+.109*stagger;
       body.position.y-=sink;
       if(fight.held){body.position.y+=.074;body.rotation.x+=.31;body.rotation.y+=.43}
-      body.rotation.x+=-.22*raise+.26*thrust+.235*follow-.44*hurt-.107*cheer;
+      body.rotation.x+=-.22*raise+.26*thrust+.235*follow-.44*hurt-.107*cheer+.38*stagger;
       body.rotation.y+=turn*(-.52*raise-.14*thrust+.4*follow+.29*hurt);
       body.rotation.z+=turn*(.138*raise-.12*thrust+.13*cheer-.153*hurt);
       // Hips descend in an arc so the knees clear the paving. A small
@@ -234,6 +262,7 @@ export function watchmen(cast=sentries){
       body.position.y=mix(.197,body.position.y,cos(bow))+bounce;
       body.rotation.x=mix(body.rotation.x,-1.645,fall);
       body.rotation.y*=1-fall;body.rotation.z*=1-fall;
+      grip(cheer,hurt,fall,fight.variant,t);
       for(const {s,thigh,shin} of sides){
         thigh.position.y=mix(thigh.position.y+.035-.49*sink,.222,1-cos(bow))+bounce;
         thigh.rotation.x=mix(thigh.rotation.x-2.58*sink+.16*s*turn*thrust,-1.684+.048*s*turn,fall);

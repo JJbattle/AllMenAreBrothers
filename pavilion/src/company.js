@@ -1,3 +1,4 @@
+import {spearMarks} from './spearMarks.js';
 import {drawGuardian,resetGuardian} from './guardians.js';
 import {catchTime,release,resetTime,ramp} from './contest.js';
 import * as T from 'three';
@@ -44,6 +45,7 @@ function captain(){
  return {...m,rod};
 }
 export function company(scene,temple,pavilion){
+ const marks=spearMarks(scene);
  const corps=watchmen(Array.from({length:7},(_,i)=>({height:1.045+i*.009,role:'fighter',soldier:i<4,robe:i<4?0x742e22:0x5c635d})));
  const boss=captain(),sage=watchmen([{height:1.08,robe:undefined}])[0];
  const old=sage.root.children[0];
@@ -77,7 +79,7 @@ export function company(scene,temple,pavilion){
  const statues=temple.art.children,urn=statues[2];
  function clear(){
   for(const m of [...corps,boss,sage])m.root.visible=false;
-  focus.visible=false;
+  focus.visible=false;marks.clear();
  }
  function reset(){
   walk=0;woodsman.root.visible=false;clear();pavilion.scale.y=1;pavilion.rotation.z=0;
@@ -114,7 +116,7 @@ export function company(scene,temple,pavilion){
    if(stage==='court'){
     const m=b.cast[a.i];
     Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.86,roll:fly*1.55,yaw:PI/2-a.dir,
-     hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,held:a.held,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
+     hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,held:a.held,stun:a.stun,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
    }else if(stage==='giants'){
     const impact=drawGuardian(statues[a.i],temple.artShadows[a.i],a,b,p);
     if(impact)clay=impact;
@@ -159,6 +161,7 @@ export function company(scene,temple,pavilion){
     m.root.visible=true;m.root.position.set(a.x,y+fly*.94,-a.n);
     m.root.rotation.set(fly*1.43,PI-a.dir,fly*.47,'YXZ');
     m.brace(a.distance,a.run,t,a);
+    if(!b.lost&&(stage==='line'||stage==='flank'))marks.show(a);
    }
   }
   return clay;

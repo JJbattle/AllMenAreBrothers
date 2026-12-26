@@ -159,3 +159,37 @@ for(let j=0;j<100&&readScene().boxing;j++){
 inspectFrame=null;
 assert(clayFrames&&inkFrames&&!readScene().boxing&&!get('game').style.filter);
 console.log('Gate finish, clay, ink and return to walking verified.');
+
+// Touch-sized entry from the book: monitor projected red spearheads during
+// the actual line and flank encounters, then verify reset clears all paint.
+for(const [w,h] of [[360,840],[844,390]]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();
+ location.hash='#battlefield';listener.hashchange[0]();
+ const sample={line:0,flank:0},max={line:0,flank:0};
+ inspectFrame=(scene,cam)=>{
+  const stage=readScene().boxing;
+  const marks=scene.children.filter(m=>m.name==='枪路'&&m.visible);
+  if(!['line','flank'].includes(stage)){assert.equal(marks.length,0);return}
+  for(const m of marks){
+   if(m.material.opacity<.9)continue;
+   const tip=m.localToWorld(m.position.clone().set(0,0,1)).project(cam);
+   sample[stage]++;
+   max[stage]=Math.max(max[stage],Math.abs(tip.x),Math.abs(tip.y));
+   assert(tip.z<1);
+  }
+ };
+ stepGame(1);
+ for(const stage of ['line','flank']){
+  assert.equal(readScene().boxing,stage);
+  for(let i=0;i<(stage==='line'?23:33);i++)stepGame(3);
+  if(stage==='line'){
+   for(let j=0;j<70&&readScene().boxing===stage;j++){
+    if(!readScene().hp)get('guide').onclick();
+    press(j%5?'J':'U');stepGame(11);
+   }
+  }
+ }
+ get('reset').onclick();stepGame(1);inspectFrame=null;
+ console.log(w+'x'+h,'red samples',sample,'max |NDC|',max);
+ assert(sample.line&&sample.flank&&max.line<.95&&max.flank<.95);
+}

@@ -1,3 +1,4 @@
+import {ranks,frameRanks,flankEntry} from './formation.js';
 import {frameGate,finishGuardians,finisherCamera,duration as finishTime} from './guardians.js';
 import {ramp,release,resetTime} from './contest.js';
 import {Boxing,rules} from './boxing.js';
@@ -105,12 +106,12 @@ function begin(stage){
   manual();clearInput();say('');finish=0;
   const p=player,o=field.root.position;
   const x=o.x,n=-o.z;
+  const flank=stage==='flank'?flankEntry(p,x,n):null;
   const spots={
     drill:[[-5.05,.8]],post:[[-5.05,.8]],road:[[10.55,34.29],[12.34,31.84]],
     reinforce:[[12,35],[13,34],[14,33]],giants:[[-6.94,41.59],[-6.94,46.41]],
     court:fight.cast.filter(a=>a.role==='fighter').map(a=>[-a.n-12.5,a.x+44]),
-    line:[-2.4,-.8,.8,2.4].map(z=>[x-5.6,n+z]),
-    flank:[[-3,-5],[2,-5],[-3,5],[2,5]].map(([u,v])=>[x+u,n+v]),
+    line:ranks('line',x,n),flank:flank?.spots,
     duel:[[x-2.85,n]]
   };
   const boxes={drill:[-5.6,-3.8,-1.35,-.18],post:[-5.6,-3.8,-1.35,-.18],
@@ -137,7 +138,7 @@ function begin(stage){
   }
   if(stage==='post')boxing.lock=null;
   if(stage==='drill'||stage==='post'){yaw=-.14;pitch=.29}
-  if(stage==='giants'||fight.field)yaw=PI/2;
+  if(stage==='giants'||fight.field)yaw=flank?.yaw??PI/2;
   if(stage==='road')yaw=-.83;
   showControls();
 }
@@ -156,7 +157,7 @@ function battleUI(){
    drill:'点按 J · 连出三招',post:a.lock?'U 重拳 · 震塌亭柱':'Q 锁定亭柱',
    giants:alive.some(e=>e.open)?'失衡 · 追击': '举拳时用 U 破招',
    duel:a.clash?(a.clash>release?'脱手':'夺棒'):alive[0]?.repeat>=2?'变招破架':a.bare?'徒手':'持棒',
-   line:'踏步切侧 · 擒投破阵',flank:'左右夹攻'
+   line:'避开红线 · 贴身破阵',flank:'左戳 · 右戳 · 中路劈'
   };
   if(touch){
     info.drill='连点出拳 · 演练长拳';info.post=a.lock?'重拳震亭':'锁定亭柱';
@@ -654,6 +655,9 @@ function camera(dt) {
     target.x+=clamp(-22.5-target.x,-.66,.66)*focus;
     target.z=mix(target.z,-player.n,focus);
     target.z+=clamp(-44-target.z,-.7,.7)*focus;
+  }
+  if(boxing?.stage==='line'||boxing?.stage==='flank'){
+    desired=frameRanks(boxing,player,theta,cam,target,dt,drag||time<turning||boxing.lock,desired);
   }
   offset.set(sin(theta)*cos(elev),sin(elev),cos(theta)*cos(elev));
   const base=new T.Vector3(...overlook.eye);
