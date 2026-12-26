@@ -228,6 +228,14 @@ export function buildTempleWood(pavilion){
     boundary(6.88*s,0,9.18*s,0);
     boundary(9.147*s,0,9.147*s,-2);
   }
+  // Heavy threshold with a worn dip in the middle and metal end caps.
+  for(const s of sides){
+    strut(wood,[0,.014,4.034],[s*2,.036,4.034],.24,.081,0xb5805e);
+    box(stone,s*1.856,.055,4.043,.294,.068,.267,0x92744e);
+    for(const t of [.41,.88,1.22,1.41]){
+      box(wood,s*t,.056+t*.011,4.086,.184,.003,.015,0xd7a57c);
+    }
+  }
   box(wood,0,4.7,2,13.93,.98,3.36,0x68483f);
   for(let i=-8;i<=8;i++)box(wood,i*.79,4.267,2,.095,.13,3.469,heart);
   for(const j of sides){
@@ -265,14 +273,19 @@ export function buildTempleWood(pavilion){
     band(h+.246,.124,.11,0xb8b5b0);
   }
   begin();
-  boundary(-9.14,-2,-15.04,-2);
-  boundary(-15,-2,-15,-6.2);
-  boundary(9.14,-7,9.14,-8);
-  boundary(9.14,-17,9.14,-20.16);
-  boundary(9.14,-17,15.04,-17);
-  boundary(15,-17,15,-12.9);
-  boundary(13.89,-12.957,15,-12.957);
-  for(const s of sides)boundary(s*8.91,-20.27,s*21.35,-20.27,3.16,-2);
+  // The side courts return behind the temple. At the rear corners, a
+  // mitred wall directs the eye through each portal instead of dead-ending.
+  const angle=Math.atan2(3.15,2);
+  for(const s of sides){
+    boundary(s*9.14,-7,s*9.14,-7.7);
+    boundary(s*9.14,-13.4,s*9.14,-13.73);
+    boundary(s*9.14,-13.73,s*11.48,-16.07);
+    boundary(s*9.82,-18.63,s*9.11,-20.27);
+    boundary(s*9.11,-20.27,s*9.11,-26.5);
+    boundary(s*9.11,-26.5,s*20,-26.5,3.16,-2);
+    boundary(s*20,-26.5,s*20,-10,3.96,-2);
+    boundary(s*15.5,-11,s*20,-10,3.96,-2);
+  }
   finish(shell,'粉墙');
 
   function lattice(a,b,z,lo,hi,detail){
@@ -293,6 +306,8 @@ export function buildTempleWood(pavilion){
   }
   function frontDoors(width,z,h,detail){
     const sill=h*.433;
+    // A narrow rebate blocks the direct sightline through the two leaves.
+    box(wood,0,h*.5,z-.11,.048,h,.049,0x433331);
     for(const s of sides){
       const a=s*width*.5;
       box(wood,a,h*.5,z-.055,width-.006,h,.115,0x5d382d);
@@ -310,7 +325,7 @@ export function buildTempleWood(pavilion){
   }
   // Axes are specified by the level plan, not stretched to fill the roof.
   // The facade is recessed by a metre behind the projecting post line.
-  function hall(w,depth,eave,rise,axes,main=false){
+  function hall(w,depth,eave,rise,axes,main=false,open=false){
     const beam=eave-1.18;
     const n=axes.length-1;
     const [a,b]=[axes[(n-1)/2],axes[(n+1)/2]];
@@ -324,7 +339,7 @@ export function buildTempleWood(pavilion){
       box(stone,s*(w*.5-.097),beam*.5,-.637,.192,beam,1.15,wall);
       box(wood,s*(w*.5-.102),eave-.63,-.63,.202,.92,1.11,heart);
     }
-    const base=main?.041:.095;
+    const base=open?-.009:main?.041:.095;
     box(stone,0,base-.175,-.655,w,.35,1.322,0xbdb7ae);
     for(let j=0;j<2*n;j++)box(stone,(j+.5-n)*w/(2*n),base,-.629,
       w/(2*n)-.008,.044,1.213,j%3?0xe9e5db:0xd9d1c0);
@@ -334,10 +349,38 @@ export function buildTempleWood(pavilion){
       box(stone,s*(jamb+span/2),beam/2,-(1+depth)/2,span,beam,depth-1,wall);
       box(stone,s*(jamb+span/2),.109,-(1+depth)/2+.046,span,.245,depth-.908,0xd2c7b3);
       box(wood,s*(jamb+.088),beam*.5,-.922,.176,beam,.195,heart);
-      box(wood,s*(jamb+.007),beam*.5,-3.08,.053,beam,4.12,0x483637);
+      box(wood,s*(jamb+.007),beam*.5,-(depth+1.02)/2,.053,beam,depth-1,0x483637);
     }
     box(wood,0,beam*.5,-depth+.365,jamb*2+.056,beam,.728,0x453433);
-    frontDoors(jamb,-1,beam-.065,main);
+    if(open){
+      // Open lattice leaves folded against the jambs. The silhouetted
+      // interior is a roofed, paved chamber, with light falling off inside.
+      const h=beam-.12;
+      box(wood,0,h+.035,-1.13,jamb*2,.167,.29,umber);
+      box(wood,0,h+.095,-.96,jamb*2,.042,.043,bright);
+      box(stone,0,.021,-.964,jamb*2,.051,.296,0xe2d5be);
+      const rows=7;
+      for(let i=0;i<rows;i++){
+        const t=(depth-1.12)/rows;
+        box(stone,0,-.054,-1.12-t*(i+.5),2*jamb,.117,t-.003,
+          [0x9a8e7e,0x776b63,0x635854,0x564c4a,0x4a4141,0x403839,0x373134][i]);
+      }
+      for(const k of sides){
+        const x=k*(jamb-.045),z=-1-jamb*.5;
+        box(wood,x,h/2,z,.076,h-.03,jamb,0x644136);
+        for(const y of [.123,h*.402,h-.092])
+          box(wood,x-k*.044,y,z,.074,.102,jamb-.04,red);
+        for(const Z of [-1.04,-1-jamb+.061])
+          box(wood,x-k*.046,h*.5,Z,.079,h-.03,.116,heart);
+        for(let j=1;j<6;j++)
+          box(wood,x-k*.044,h*.696,-1-j*jamb/6,.048,h*.52,.039,0x986853);
+        box(wood,x-k*.086,h*.385,-1.19,.034,.098,.114,patina);
+        for(const Z of [-2.46,-4.24])box(wood,x,beam*.5,Z,.12,beam,.178,0x503837);
+      }
+      for(const z of [-1.29,-2.46,-4.24])box(wood,0,h-.04,z,jamb*2,.093,.198,0x563932);
+      for(const x of [-.79,-.56,-.33,-.1,.13,.36,.59,.82])
+        box(wood,x,1.368,-depth+.77,.07,1.713,.096,0x503738);
+    }else frontDoors(jamb,-1,beam-.065,main);
     for(let i=0;i<=n;i++){
       const x=axes[i];
       post(x,-.346,beam+.258,main?.209:.172);
@@ -362,9 +405,44 @@ export function buildTempleWood(pavilion){
   }
   begin();
   frame(0,-20);hall(18,7,4.10,1.68,[-8.7,-5.4,-2,2,5.4,8.7],true);
-  frame(-9,-13,PI/2);hall(14,9,4.63,2.24,[-6.69,-4.034,-1.4,1.4,4.034,6.69]);
-  for(const z of [-4.5,-10.5]){
-    frame(9,z,-PI/2);hall(5,5,3.679,1.55,[-2.19,-.985,.985,2.19]);
+  for(const s of sides){
+    frame(s*9,-4.5,-s*PI/2);
+    hall(5.12,5.8,3.655,1.47,[-2.36,-1.03,1.03,2.36]);
+    frame(s*9,-10.5,-s*PI/2);
+    hall(6.06,6.68,s<0?4.229:3.92,s<0?1.96:1.735,
+      [-2.86,-1.43,1.43,2.86],false,true);
+  }
+  for(const s of sides){
+    // Two small, oblique gates under tiled hoods face the threshold.
+    // In this frame, -Z runs from the courtyard to the hidden cloister.
+    frame(10.65*s,-17.35,-s*angle);
+    for(const k of sides){
+      post(k*1.47,.07,2.66,.163);
+      bracket(k*1.47,.08,2.494,.73);
+      box(wood,k*1.334,1.22,-.16,.161,2.51,.278,heart);
+      // An ochre reveal, a cold stone plinth and an open timber leaf.
+      box(stone,k*1.577,1.371,-.86,.392,2.847,1.673,0xe4c297);
+      box(stone,k*1.58,.183,-.875,.448,.416,1.711,0xac9d8a);
+      box(wood,k*1.305,1.244,-.929,.096,2.431,1.266,0x854f3e);
+      for(const y of [.19,1.153,2.329])
+        box(wood,k*1.23,y,-.93,.069,.117,1.232,0xa26047);
+      box(wood,k*1.574,1.38,-3.916,.32,2.83,4.536,0x563934);
+      for(const z of [-1.71,-3.94,-6.06])
+        box(wood,k*1.42,1.335,z,.189,2.732,.192,0x704637);
+    }
+    box(wood,0,2.578,-.16,3.344,.274,.34,0x944e3e);
+    box(wood,0,2.458,.025,2.667,.048,.096,bright);
+    box(wood,0,2.804,-.484,3.267,.242,1.262,0x704638);
+    box(wood,0,2.97,.427,3.788,.136,.19,red);
+    box(wood,0,2.721,-3.825,3.375,.166,5.661,0x65413a);
+    box(wood,0,1.388,-6.12,3.278,2.884,.174,0x423634);
+    for(const z of [-1.71,-3.94,-6.06])box(wood,0,2.52,z,2.96,.17,.216,0x503a39);
+    for(let i=0;i<7;i++){
+      box(stone,0,-.112,.035-.942*(i+.5),3.15,.194,.936,
+        [0xc9c3b7,0x9e9587,0x796d65,0x70615c,0x5e524c,0x514442,0x433939][i]);
+    }
+    box(stone,0,.008,.115,2.57,.064,.364,0xe1d3bc);
+    roof(2.011,1.105,-.53,3.12,.594,1.455,.176,1);
   }
   finish(shell,'首院');
 

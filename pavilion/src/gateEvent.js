@@ -20,7 +20,7 @@ export class GateEvent {
   reset(p){
     this.elapsed=-1;
     this.strike=-1;
-    if(!p||p.n<34)return;
+    if(!p||p.n<34||p.n<39.5&&p.x> -2.5)return;
     if(p.x<contact){this.elapsed=3;this.strike=1}
     else if(p.x<5.5)this.elapsed=3;
   }

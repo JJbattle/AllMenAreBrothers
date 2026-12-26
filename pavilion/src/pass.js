@@ -1,8 +1,8 @@
 // B shares the last two metres of its approach with the pavilion section.
 // East, north, height in metres. Treat a flight and its support as one unit.
-import {stoneCourt} from './stoneCourt.js';
+import {stoneCourt,lampSite,pineSite} from './stoneCourt.js';
 import {carvedFlight} from './oldStairs.js';
-import {lane,flightWidth,footHeight} from './route.js';
+import {lane,flightWidth,trailContact} from './pathSurface.js';
 
 export const upperRuns=[[6-flightWidth/2,23,1.5],[14-flightWidth/2,37,3]];
 export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leaves,mul}){
@@ -31,12 +31,12 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
     }
   }
   // The tread ends exactly on the court. Dirt fills all gaps under its rim.
-  soil(-1,27,19,37,2.92);
+  soil(-6,27,19,37,2.92);
   // A narrow shelf outside the court supports the pine moved off the bend.
   soil(16,27,17.6,37,2.982);
-  soil(-1,24,2.04,27,1.7,2.94);
+  soil(-6,24,2.04,27,1.7,2.94);
   soil(10.06,24,19,27,1.7,2.94);
-  soil(-1,37,9.93,41,2.94,4.26);
+  soil(-6,37,9.93,41,2.94,4.26);
   soil(18.07,37,21,41,2.94,4.26);
   soil(6,41,22,48,4.453);
   stoneCourt(paving,mul,earth,ground,leaves);
@@ -56,11 +56,11 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
     block(x,n,base,rx,rn,top-base,dx,dn,tone);
   }
   for(const spec of [
-    [.12,23.7,3.05,4.6,9.58,.18,.06],[-.71,25.8,2.84,5.1,10.73,.28,.1],
-    [2.13,24.28,1.68,2.48,7.2,-.38,.06],[10.54,23.86,2.42,2.61,8.16,.39,-.15],
-    [13.45,23.68,4.7,3.46,10.35,.19,-.22],[16.7,24.7,4.86,3.05,8.2,.34,-.6],
-    [-.24,28.8,3.14,3.41,15.37,.12,.04],[-.71,33.2,3.36,3.56,17.82,.14,.04],
-    [-1.12,36.5,3.32,2.27,17.51,.21,.01],[3.07,37.88,4.44,1.53,14.1,-.33,-.16],
+    [.12,23.45,3.05,3.35,8.32,.18,-.16],[-3.71,24.12,3.56,3.15,9.17,.28,-.11],
+    [2.13,24.28,1.68,2.48,6.93,-.38,-.04],[10.54,23.86,2.42,2.61,8.16,.39,-.15],
+    [13.45,23.68,4.7,3.46,10.35,.19,-.22],[16.7,24.7,4.86,2.68,8.2,.34,-.6],
+    [-6.39,28.8,3.14,3.41,9.87,.12,.04],[-7.12,33.2,3.36,3.56,12.12,.14,.04],
+    [-6.84,36.5,3.32,2.27,12.05,.21,.01],[1.93,38.23,5.44,1.53,13.71,-.33,-.16],
     [7.48,38.14,3.09,1.26,10.28,-.32,.13],[10.56,39.33,2.05,2.74,13.38,-.35,.04],
     [11.80,39.35,.50,2.95,8.8,-.35,-.06],
     [19.5,28.54,3.61,3.65,11.87,.57,.12],[20.04,33.5,3.47,4.38,13.74,.52,-.28],
@@ -71,15 +71,15 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   // Secondary ridgeline, glimpsed between closer rock faces.
   for(let i=0;i<6;i++){
     const rear=i>=3;
-    crag(-.87,rear?21+i*3:26+i*4,2.42,rear?3:5.7,Math.min(9.4+i*1.32,pick(13,17)),.21,.11,.84,-6);
+    crag(-7.4,rear?21+i*3:26+i*4,2.42,rear?3:5.7,Math.min(9.4+i*1.32,pick(13,17)),.21,.11,.84,-6);
     crag(i>2?23.78:21,24+i*4.5,5.3,5.4,pick(13,17),.67,.27,.88,-6);
   }
 
   // Split the sunlit slanting slab into a few broad, leaning flanks.
-  // Its foot stays behind the edge of the 8 x 6 m encounter area.
+  // Its foot stays behind the edge of the 11 x 7 m encounter area.
   for(const spec of [
-    [2.8,29.16,1.07,2.64,6.33,-.91,.4],[2.48,30.98,1.19,.92,5.08,-.44,.37],
-    [2.88,35.73,1.38,1.56,5.98,-.41,.46],[5.32,37.22,2.1,1.04,4.05,-.07,.61],
+    [-4.1,28.81,1.12,2.31,6.87,-.84,.4],[-4.5,31.6,1.08,2.13,5.86,-.44,.37],
+    [-4.23,35.4,1.38,2.05,6.31,-.41,.46],[3.03,37.33,2.74,.95,5.52,-.01,.46],
     [11.36,38.24,.77,1.23,6.3,-.42,-.44],
     [17.67,32.76,1.23,2.52,6.82,.58,-.43],[17.56,35.52,.81,1.55,5.14,.31,-.14]
   ])crag(...spec,1,2.52);
@@ -101,8 +101,8 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
 
   // Roots on actual ledges. Local -X is the long, horizontal bough.
   plant(9.23,21.54,2.19,1.06,.33,1);
-  plant(3.04,25.35,3.03,.84,3.13,0);
-  plant(4.5,35.3,2.96,1.38,3.31,1);
+  plant(3.04,25.35,3.03,.88,2.05,0);
+  plant(pineSite.x,pineSite.n,2.98,1.51,3.51,1);
   plant(11.8,36.4,2.94,1.05,1.17,0);
   plant(16.35,35.6,2.94,1.11,.28,1);
   plant(18.13,41.51,4.43,.87,1.16,0);
@@ -119,12 +119,12 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   }
   for(let i=0;i<110;i++){
     const f=pick(-.08,.09),w=pick(.11,.3);
-    if(i%4===0)fringe(2+f,pick(27,36.83),3,w);
+    if(i%4===0)fringe(-3.07+f,pick(27,36.83),3,w);
     if(i%4===1)fringe(16.26-f,pick(27,36.8),3,w);
-    if(i%4===2)fringe(i%3?pick(2.18,11.95):16.16,37-f,3,w);
-    if(i%4===3)fringe(i%3?pick(7.94,15.8):pick(2.1,4.05),26.91+f,3,w*.74);
+    if(i%4===2)fringe(i%3?pick(-3.2,11.95):16.16,37-f,3,w);
+    if(i%4===3)fringe(i%3?pick(7.94,15.8):pick(-3.2,4.05),26.91+f,3,w*.74);
   }
-  for(const [x,n,z] of [[4.5,35.3,3],[6,35.5,3],[11.8,36.4,3],[16.35,35.6,3],[8.6,35.52,3],[10.71,35.6,3],[3.66,30.1,3],[16.08,32,3]]){
+  for(const [x,n,z] of [[pineSite.x,pineSite.n,3],[lampSite.x,lampSite.n,3],[11.8,36.4,3],[16.35,35.6,3],[8.6,35.52,3],[10.71,35.6,3],[-2.87,30.1,3],[16.08,32,3]]){
     ground.stain(x,n,1.19,.98,.71);ground.stain(x,n,.5,.45,.94);
     for(let i=0;i<12;i++){
       const u=x+pick(-.9,.9),v=n+pick(-.55,.41);
@@ -132,9 +132,9 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
     }
     for(let i=0;i<86;i++){
       const a=pick(0,6.283),d=pick(.55,2.05),u=x+Math.sin(a)*d,v=n+Math.cos(a)*d*.78;
-      if(u<2||u>15.74||v>36.98||v<27.01)continue;
+      if(u<-2.8||u>15.74||v>36.98||v<27.01)continue;
       const l=pick(.054,.16),b=pick(-.08,.05);
-      const tip=(x,y)=>[x,y,footHeight(x,Math.min(y,37))+.006];
+      const tip=(x,y)=>[x,y,trailContact(x,Math.min(y,37))+.006];
       leaves.face([tip(u,v),tip(u+b,v+l),tip(u+b+.014,v+l*.61)],mul(i%3?0x93814d:0xb58b46,pick(.72,1.36)));
     }
   }
@@ -164,7 +164,7 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
       block(u,v,z-.1,.12,.13,pick(.11,.22),0,.02,.83);
     }
   };
-  for(const [x,n,s] of [[4.34,34.94,.93],[3.43,33.92,1.06],[3.57,29.31,.87],
+  for(const [x,n,s] of [[-1.39,35.53,.93],[-3.23,33.92,1.06],[-2.86,29.31,.87],
     [6.78,35.6,1.03],[8.36,35.77,1.04],[10.7,35.7,1.02],[11.65,35.84,.87],
     [16.32,33.34,.78],[16.26,31.87,.78],[16.47,34.7,.76],[16.28,36.13,.6]])fan(x,n,3,s);
   for(const [x,n] of [[12.32,41.5],[15.63,42.2],[15.42,45.45],[13.21,45.46]])fan(x,n,4.5,.64);
@@ -174,6 +174,22 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   }
   for(let i=0;i<12;i++){
     crag(16.59,pick(31.4,34.8),pick(.24,.46),.46,pick(3.3,3.85),.37,.04,.88,2.6);
-    crag(pick(2.47,3.22),pick(28.19,31.7),.47,.34,pick(3.34,3.91),-.14,.05,.88,2.58);
+    crag(pick(-3.61,-3.19),pick(27.61,29.65),.47,.34,pick(3.34,3.91),-.14,.05,.88,2.58);
   }
+  // Close the lower corners with short, leaning footholds. The west bank
+  // stands behind a course of rough seating stones, under the long bough.
+  for(const args of [
+    [-4.28,37.84,2.92,1.28,11.5,.12,.12],
+    [-4.27,30.79,.66,2.65,5.46,-.57,.65],
+    [-5.23,33.63,2.03,1.34,6.2,-.02,.21],
+    [-2.87,26.58,1.95,.89,4.92,-.34,-.3],
+    [-.54,26.39,1.52,1.14,4.1,.22,-.55],
+    [1.16,26.73,2.29,.8,4.43,.16,-.5],
+    [2.84,26.85,1.21,.51,3.61,-.26,.13],
+    [-2.74,35.87,.79,.61,3.94,-.11,.05],
+    [5.98,36.91,1.64,1.15,4.36,-.11,-.08]
+  ])crag(...args,.93,1.72);
+  for(const f of [[-2.73,27.49,.64],[-2.72,32.44,.51],[-2.97,34.74,.69],
+    [1.02,35.64,.47],[4.28,35.59,.61],[4.93,35.74,.57],[2.52,27.44,.66],
+    [-.81,27.51,.79],[1.15,27.47,.61]])fan(f[0],f[1],3,f[2]);
 }

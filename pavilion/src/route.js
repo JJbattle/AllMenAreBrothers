@@ -1,7 +1,7 @@
 import {soilHeight} from './soil.js';
 import {origin,benches,jarSpot,atPavilion} from './terrace.js';
 export {seat} from './terrace.js';
-import {trail,lane,flightWidth,trailBody,trailContact} from './pathSurface.js';
+import {trail,lane,flightWidth,trailBody,trailContact,lampSite,pineSite} from './pathSurface.js';
 export {trail,lane,flightWidth} from './pathSurface.js';
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // Northern edge of the elbow, before the route turns west.
@@ -52,11 +52,12 @@ for(const x of [.2,3.8])for(const n of [2.2,5.8]){
   const post=atPavilion(x,n);
   objects.push([post.x,post.n,.17]);
 }
-// B_Pines, B_Lamp and B_Rock. Move the old pine 20 cm north to clear the court.
-const fixtures=[[4.5,35.3,.62],[11.8,36.4,.45],[16.35,35.6,.43],[6,35.5,.44]];
+// The pine and lamp move with the west end of the enlarged shelf.
+const fixtures=[[pineSite.x,pineSite.n,pineSite.r],[11.8,36.4,.45],[16.35,35.6,.43],[lampSite.x,lampSite.n,lampSite.r]];
 // Join the two north rocks behind the pine and lantern. The sliver between
 // them is completely enclosed and must not be a click-to-walk target.
-const outcrops=[[2,4,34.3,37],[4,11.8,35.4,37],[15.94,16.8,30.6,35.5],[2,3.8,27,32]];
+const outcrops=[[-4,-2.76,27,37],[-4,4,27,27.53],[-4,11.8,35.43,37],
+  [15.94,16.8,30.6,35.5],[8.1,16,27,27.52]];
 function hitsBox(x,n,boxes){
   for(const [a,b,c,d] of boxes){
     if((x-clamp(x,a,b))**2+(n-clamp(n,c,d))**2<.31**2)return true;
@@ -78,7 +79,7 @@ export function clear(x,n) {
   if(n>=41)return Math.abs(x-14)<=1.18+1e-8;
   if(n>36.68)return Math.abs(x-14)<=flightWidth/2-.32+1e-8;
   if(n>=27.32){
-    if(x<2.32-1e-8||x>15.68+1e-8||hitsBox(x,n,outcrops))return false;
+    if(x< -2.45-1e-8||x>15.68+1e-8||hitsBox(x,n,outcrops))return false;
     for(const [u,v,r] of fixtures)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
     return true;
   }

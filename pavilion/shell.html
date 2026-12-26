@@ -34,7 +34,7 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
 .clear #hide{opacity:.18}.clear #hide:hover{opacity:1}
 @media(max-width:800px),(pointer:coarse){#hint{bottom:calc(var(--bottom) + 123px);font-size:14px}#title{gap:5px}.icon{width:40px;height:40px}#actions{gap:7px}}
 @media(max-height:520px){h1{font-size:32px}#title.sm{transform:scale(.55)}.verb{min-height:44px;font-size:19px}#hint{bottom:calc(var(--bottom) + 75px)}}
-#stops{display:flex;gap:8px;margin:1em 0}#stops button{flex:1;background:#e5ddcb;color:#313d33;padding:9px 4px;border-radius:3px;font-size:16px;min-height:42px}#stops button:hover{background:#dacbae}
+#stops{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin:1em 0}#stops button{flex:1;background:#e5ddcb;color:#313d33;padding:9px 4px;border-radius:3px;font-size:16px;min-height:42px}#stops button:hover{background:#dacbae}
 #hint{max-width:min(80vw,460px);text-align:center}
 </style>
 </head>
@@ -54,9 +54,9 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
 </main>
 <dialog id="guidebook">
   <h2>从酒亭到文殊寺</h2>
-  <p>饮罢起身，沿阶上山。到石台后再上石阶，左转便见文殊寺。走近山门可以撞开门扇，进院后可原路回亭。</p>
+  <p>饮罢起身，沿阶上山。到石台后再上石阶，左转便见文殊寺。撞门进院后，持棍僧人会从两翼赶来。选下方起点可重看。</p>
   <p>拖动画面环顾，滚轮调远近。点地前往，或用摇杆、WASD 行走。右下角按钮分段带路，途中随时可以接手。</p>
-  <nav id="stops" aria-label="选择起点"><button data-view="turn">山腰转角</button><button data-view="guardians">门前月台</button><button data-view="entry">寺内首院</button></nav>
+  <nav id="stops" aria-label="选择起点"><button data-view="patrol">巡山僧拦路</button><button data-view="turn">山腰转角</button><button data-view="guardians">门前月台</button><button data-view="entry">首院合围</button></nav>
   <button class="verb" id="close" autofocus>继续</button>
 </dialog>
 <script>APP_CODE</script>

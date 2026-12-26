@@ -1,4 +1,5 @@
 import './route-test.mjs';
+import './encounter-test.mjs';
 import {itinerary,leg} from './src/guide.js';
 import assert from "node:assert/strict";
 import {clear, height, footHeight, pathTo, translate, end, seat, lane} from "./src/route.js";

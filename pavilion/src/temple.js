@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {buildTempleWood} from './templeWood.js';
 import {buildTempleArt} from './templeArt.js';
+import {assembly} from './assembly.js';
 import {watchmen} from './gateMonks.js';
 
 // Smoke starts on the actual joss sticks. The centreline moves in world
@@ -83,11 +84,13 @@ export function mountTemple(scene,pavilion,clock,gate){
     return shadow;
   });
   temple.add(...artShadows);
-  function update(p){
+  const arrivals=assembly(scene,temple,alphaMap);
+  function update(p,dt){
+    const moving=arrivals.update(p,gate.opened,dt,clock.value);
     const show=p.n>35;
     terrain.visible=show;
     temple.visible=show;
-    if(!show)return;
+    if(!show)return moving;
     smoke.visible=p.x< -6;
     for(let i=0;i<2;i++){
       doors[i].rotation.y=(i?-1:1)*Math.PI*.5*gate.swing;
@@ -97,8 +100,9 @@ export function mountTemple(scene,pavilion,clock,gate){
       actor.root.visible=gate.elapsed<2.63;
       if(actor.root.visible)actor.update(gate.elapsed);
     }
+    return moving||gate.elapsed>=0&&gate.elapsed<2.63;
   }
-  return {update,stops,leaves};
+  return {update,stops,leaves,reset:arrivals.reset};
 }
 function shadowMap(){
   const c=document.createElement('canvas');c.width=c.height=96;

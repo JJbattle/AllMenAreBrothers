@@ -107,7 +107,7 @@ function manual(){
   if(auto||queue.length){auto=false;queue=[];showControls()}
 }
 function reset(showTown=false){
-  gate.reset();shadeDirty=true;previousReach=-1;
+  gate.reset();temple.reset();shadeDirty=true;previousReach=-1;
   market=showTown;
   mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=market?.192:overlook.pitch;zoom=1;arm=5.8;
   Object.assign(player,seat,{dir:-.52});turning=0;targetMode='';clearInput();say('');showControls()
@@ -115,7 +115,7 @@ function reset(showTown=false){
 function setView([x,n,angle,elevation,scale,dir]){
   reset();stand=1;mode='walk';
   yaw=angle;pitch=elevation;zoom=scale;arm=scale*5.7;
-  Object.assign(player,{x,n,dir});gate.reset(player);
+  Object.assign(player,{x,n,dir});gate.reset(player);temple.reset(player);
   showControls();
 }
 function openView(){
@@ -193,13 +193,17 @@ function update(dt){
   monk.root.position.set(p.x,h,-p.n);monk.root.rotation.y=mode==='walk'?PI-p.dir:p.dir;
   if(mode==='rise')monk.root.rotation.y=mix(p.dir,-PI+.39,smooth(posture((stand-.56)*2.3)));
   const shove=gate.force;
+  // His weight runs on for two unsteady steps as the doors give way.
+  const stumble=smooth(posture((gate.strike-.61)/.16))*smooth(posture((1-gate.strike)/.23));
+  if(stumble>0&&!reduced)monk.root.rotation.y+=.13*stumble;
   if(shove>0){monk.root.position.x-=.31*shove;monk.root.rotation.y-=.31*shove}
   const a=monk.root.rotation.y;
   monk.update(animation,speed,sit,(x,z)=>{
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
     return footHeight(east,north)-h;
-  },shove);
-  temple.update(p);
+  },shove+.46*stumble);
+  // Keep moving shadows with the runners while the player stands still.
+  if(temple.update(p,dt))shadeDirty=true;
   placeShadow(p,h);
   mountainLight(p,h);
 }
@@ -243,7 +247,7 @@ function camera(dt) {
   const closeup=market&&mode!=='walk';
   let lens=mix(closeup?(18.4+narrow*12)*zoom:38+narrow*14,52+narrow*10,a);
   if(ratio>2&&!closeup)lens-=Math.min(8,(ratio-2)*10);
-  const face=player.n>34?posture((12.5-player.x)/4)*posture((player.x+9)/3):0;
+  const face=player.n>37?posture((12.5-player.x)/4)*posture((player.x+9)/3):0;
   cam.fov=lens+face*6;
   const openYaw=(closeup?1.013+.044*narrow:overlook.yaw-.025*narrow)+twist;
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
@@ -256,7 +260,16 @@ function camera(dt) {
   target.z-=reveal*.85*posture(1.-Math.abs(player.n-44)/2.8)*(1.-narrow*.68);
   // Frame the first hall between the incense and the player's shoulder.
   // Ease over after the pillars, and leave room for free orbit near the walls.
+  const bay=smooth(posture((player.n-25.3)/3.2))*smooth(posture((36-player.n)/3.24))*
+    smooth(posture((12-player.x)/4))*smooth(posture((player.x+2.5)/3))*Math.max(0,cos(theta))**2;
+  const panorama=T.MathUtils.radToDeg(2*Math.atan(1.05/ratio));
+  cam.fov+=bay*Math.max(0,Math.min(73,panorama)-lens)*posture((zoom-.65)/.32);
   const throughDoor=player.n>34?smooth(posture((-player.x-12.8)/4.2))*smooth(posture((player.x+25)/4.9))*forward**4:0;
+  // Open the horizontal framing only once the lintel has passed the
+  // camera. Avoid a fisheye on narrow screens and let manual zoom win.
+  const wide=T.MathUtils.radToDeg(2*Math.atan(1.30/ratio));
+  const extent=throughDoor*smooth(posture((-player.x-15.36)/2.87))*posture((zoom-.6)/.32);
+  cam.fov+=Math.max(0,Math.min(78,wide)-lens)*extent;
   target.z+=throughDoor*.84*(1-.58*narrow)*posture(1.4-abs(player.n-44)/6);
   target.y+=throughDoor*.19;
   offset.set(sin(theta)*cos(elev),sin(elev),cos(theta)*cos(elev));

@@ -8,9 +8,10 @@ const throughCourt=[.11,.24,.36,.46,.61,.74,.86,.96].map(t=>{
   const {x,n}=courtLine(t);
   return {x,n};
 });
-const ascent=[...fromPavilion,...throughCourt.slice(0,4)];
-const upper=[...throughCourt.slice(4),{x:14,n:41},{x:14,n:43.86}];
-const descent=[...ascent,...upper.slice(0,-1)].reverse();
+// Walk into the bay on the left before picking up the path on the right.
+const ascent=[...fromPavilion,{x:5.92,n:28.8},{x:4.81,n:30.14}];
+const upper=[...throughCourt.slice(3),{x:14,n:41},{x:14,n:43.86}];
+const descent=[...fromPavilion,...throughCourt,...upper.slice(-2,-1)].reverse();
 const scenic=[{x:-5.74,n:-2.26},{x:-4.31,n:-2.34},{x:-.8,n:-1.27}];
 const wayToGate=[{x:14,n:44},{x:8.4,n:44},{x:6.25,n:44},{x:-3.05,n:44},{x:-5.68,n:44}];
 const throughGate=[{x:-7.55,n:44},{x:-13.36,n:44},{x:-19.9,n:44.92}];
@@ -21,7 +22,7 @@ export function leg(n,x){
   return n<27.32?'ascent':'elbow';
 }
 export const labels={ascent:'沿阶上山',elbow:'再上石阶',gate:'登临山门',enter:'撞门入寺',home:'下山回亭'};
-export const arrival={ascent:'已到盘山石台。右后方的石阶通向山腰。',elbow:'绕过左侧山岩，便是文殊寺。',gate:'',enter:'',home:'已回到酒亭。'};
+export const arrival={ascent:'已到盘山石台。右侧石路通往山腰。',elbow:'绕过左侧山岩，便是文殊寺。',gate:'',enter:'',home:'已回到酒亭。'};
 export function itinerary(p){
   const mode=leg(p.n,p.x);
   if(mode==='home')return [{x:-14,n:44},{x:-7,n:44},...wayToGate.slice().reverse(),
@@ -42,11 +43,11 @@ export function guideCamera(x,n,mode,goal){
   if(mode==='enter')return [x< -14?1.515:Math.PI/2,x> -8?-.067:x> -13?.049:.093];
   if(mode==='home'&&n>39.5&&(x<13.8||goal.n>42))return [-Math.PI/2,x< -4?.18:.38];
   if(mode==='home')return [n<4?1.67:n>36?Math.PI:n>27?2.53:n>21?Math.PI:n>15?2.805:n>10?3.38:Math.PI,n>21?.39:.34];
-  if(mode==='elbow')return [n<34?-.85:n<40?-.03:Math.min(1.58,(n-40)*.62),n<37?.23:n<41?.31:Math.max(-.055,.31-(n-41)*.19)];
+  if(mode==='elbow')return [x<9?-1.42:n<34?-.85:n<40?-.03:Math.min(1.58,(n-40)*.62),n<37?.23:n<41?.31:Math.max(-.055,.31-(n-41)*.19)];
   if(n<5.3)return [goal.x< -1?1.11:goal.n<1?-1.10:.015,.355];
   if(n<10)return [.015,.27];
   if(n<14.6)return [.24,.265];
   if(n<19.8)return [-.235,.21];
   if(n<25.4)return [-.045,.156];
-  return [n<29?-.35:-.14,.224];
+  return [Math.min(.236,Math.max(0,n-27.08)*.191),.19+Math.min(.11,Math.max(0,n-26)*.039)];
 }

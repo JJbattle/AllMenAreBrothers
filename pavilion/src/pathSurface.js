@@ -1,6 +1,8 @@
 // The stone stair from the inn stays where it was. The earth shoulders
 // fan out after the last riser, then taper into two wider upper flights.
 export const flightWidth=3.4;
+export const lampSite={x:.15,n:35.87,r:.4};
+export const pineSite={x:-1.72,n:36.03,r:.68};
 export const trail=[[10,6,3],[12,5.3,5.1],[14,4.15,4.9],[16,4.35,4.7],
   [18,5.15,4.55],[20,5.85,4.4],[21.5,6,4.4],[23,6,flightWidth]];
 export function lane(n) {
@@ -12,17 +14,21 @@ export function lane(n) {
   return [c-s,c+s];
 }
 
-// Symmetric bends with straight run-ins. The centre line and kerbs share
-// cross sections, so the paving fans out without overlapping at the turns.
-const radius=3.44, angle=1.41;
-const arc=radius*angle, straight=(8-2*radius*(1-Math.cos(angle)))/Math.sin(angle);
-const toBend=(10-2*radius*Math.sin(angle)-straight*Math.cos(angle))*.5;
-const length=2*(toBend+arc)+straight;
+// The first curve peels off to the right at the lip of the stairs. A
+// larger return radius keeps the far corner clear of the lamp and pine.
+// Work in arc length so the cut slabs stay close in depth round both bends.
+const entryRadius=2.75,exitRadius=4.68,angle=1.33,runIn=.51;
+const radii=entryRadius+exitRadius;
+const straight=(8-radii*(1-Math.cos(angle)))/Math.sin(angle);
+const runOut=10-runIn-radii*Math.sin(angle)-straight*Math.cos(angle);
+const length=runIn+radii*angle+straight+runOut;
 export function courtLine(t){
-  const d=length*Math.min(t,1-t),a=Math.max(0,Math.min(angle,(d-toBend)/radius));
-  const u=Math.sin(a),v=Math.cos(a),extra=Math.max(0,d-toBend-arc);
-  const dx=radius*(1-v)+u*extra,dn=Math.min(toBend,d)+radius*u+v*extra;
-  return {x:t<.5?6+dx:14-dx,n:t<.5?27+dn:37-dn,acrossX:v,acrossN:-u};
+  const enter=length*t<=runIn+entryRadius*angle+straight;
+  const radius=enter?entryRadius:exitRadius,run=enter?runIn:runOut;
+  const d=length*(enter?t:1-t),a=Math.max(0,Math.min(angle,(d-run)/radius));
+  const u=Math.sin(a),v=Math.cos(a),extra=Math.max(0,d-run-radius*angle);
+  const dx=radius*(1-v)+u*extra,dn=Math.min(run,d)+radius*u+v*extra;
+  return {x:enter?6+dx:14-dx,n:enter?27+dn:37-dn,acrossX:v,acrossN:-u};
 }
 
 // One shared, gently undulating dirt bed under the flags and shoulders.
@@ -32,9 +38,9 @@ const ease=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
 const fade=n=>ease(min(n-10,23-n)/1.12)+ease(min(n-27,37-n)/1.12);
 function relief(x,n){
   const pine=n<25;
-  const [l,r]=pine?lane(n):[2,16];
+  const [l,r]=pine?lane(n):[-4,16];
   const rim=ease(min(x-l,r-x)/.82);
-  const mask=pine?rim:rim*ease(hypot(x-6,n-35.5)-.4)*ease(hypot(x-4.5,n-35.3)-.47);
+  const mask=pine?rim:rim*ease(hypot(x-lampSite.x,n-lampSite.n)-lampSite.r)*ease(hypot(x-pineSite.x,n-pineSite.n)-pineSite.r);
   const wave=.049*sin(1.36*n-.75*x+.72*cos(x))+.036*cos(1.87*x+.34*n)
     +.019*sin(2.6*n+1.13*x)*cos(.8*n-.61*x);
   return fade(n)*mask*(.028+.74*wave);
@@ -43,7 +49,7 @@ function makeBed(start,end,level,cols){
   const road=start===10, rows=(end-start)*6, stride=cols+1;
   const bed=[],widths=[];
   for(let j=0;j<=rows;j++){
-    const n=start+j/6,[a,b]=road?lane(n):[2,16];
+    const n=start+j/6,[a,b]=road?lane(n):[-4,16];
     const left=road?a-.15:a,step=(b-a+(road?.30:0))/cols;
     widths.push([left,step]);
     for(let i=0;i<=cols;i++){
@@ -69,7 +75,9 @@ function makeBed(start,end,level,cols){
     bed.forEach(([x,n,z],k)=>{
       const i=k%stride,j=floor(k/stride),a=base+k;
       const edge=max(0,1-min(i,cols-i,j,rows-j)/10);
-      const shade=(road?.94:.84)+.72*(z-level)+.048*sin(x*2.12+n*.96)*sin(n*2.61-.33*x)-.18*edge;
+      // Foot traffic has rubbed a broad patch of pale earth on the left.
+      const open=road?0:ease((6.6-hypot(x-2.9,(n-31.6)*1.41))*.28);
+      const shade=(road?.94:.84)+.17*open+.72*(z-level)+.048*sin(x*2.12+n*.96)*sin(n*2.61-.33*x)-.18*edge;
       earth.p.push(x,z,-n);
       earth.c.push(.87*shade,.83*shade,.802*shade);
       earth.wear.push(.5,.5);
@@ -89,7 +97,7 @@ function makeBed(start,end,level,cols){
   }
   return {sample,draw,level,support};
 }
-export const pineBed=makeBed(10,23,1.5,32),courtBed=makeBed(27,37,3,84);
+export const pineBed=makeBed(10,23,1.5,32),courtBed=makeBed(27,37,3,120);
 
 // Each cross joint can lean along the trail. Two neighbouring courses
 // share that line, but the lengthwise joints start and finish independently.
@@ -104,7 +112,7 @@ function lay(bed,count,seed){
     const end=j===0||j===count,t=(j+(end?0:vary(.125)))/count;
     const n=10+13*t,[a,b]=lane(n);
     const {x,n:north,acrossX:u,acrossN:v}=court?courtLine(t):{x:(a+b)/2,n,acrossX:1,acrossN:0};
-    const w=court?flightWidth/2+.1*sin(t*Math.PI):j===0?1.5:j===count?flightWidth/2:1.37+.11*cos(t*6.28);
+    const w=court?flightWidth/2-.27*sin(t*Math.PI):j===0?1.5:j===count?flightWidth/2:1.37+.11*cos(t*6.28);
     const skew=end?0:vary(.12),l=-w+(end?0:vary(.17)),r=w+(end?0:vary(.17));
     return f=>{
       const d=l+(r-l)*f,offset=skew*(f*2-1);

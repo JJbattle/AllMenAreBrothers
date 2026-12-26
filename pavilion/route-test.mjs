@@ -28,9 +28,10 @@ for(let j=0;j<=190;j++){
   for(const x of [a+.33,b-.33])assert(clear(x,n));
   for(const x of [a+.26,b-.26])assert(!clear(x,n));
 }
-for(const [t,x,n] of [[0,6,27],[.5,10,32],[1,14,37]]){
+for(const [t,x,n] of [[0,6,27],[1,14,37]]){
   close(courtLine(t).x,x);close(courtLine(t).n,n);
 }
+assert(courtLine(.5).x>10.7&&courtLine(.5).n<31.5);
 function checkSupport(x,n,level){
   const h=height(x,n),sole=footHeight(x,n);
   assert(sole>level-.07&&sole<level+.16);
@@ -98,14 +99,14 @@ for(const sign of [-1,1]){
   assert(clear(incense.x,incense.n+sign*(incense.r+.35)));
 }
 
-// Sample the 8 × 6 m encounter area every 10 cm, including the edges.
-for(let i=0;i<=80;i++)for(let j=0;j<=60;j++){
-  const x=5+i/10,n=28.5+j/10;
+// The playable bay extends left of the approach and out to the path.
+for(let i=0;i<=110;i++)for(let j=0;j<=70;j++){
+  const x=-2+i/10,n=28+j/10;
   assert(clear(x,n),'Blocked court at '+x+','+n);
   checkSupport(x,n,3);
 }
-for(const [x,n] of [[4.5,35.3],[11.8,36.4],[16.35,35.6],[6,35.5],[6.42,36.6],
-  [3.2,34.7],[9,35.8],[15.8,31.8],[3,28.6]])assert(!clear(x,n));
+for(const [x,n] of [[-1.72,36.03],[11.8,36.4],[16.35,35.6],[.15,35.87],[6.42,36.6],
+  [-2.57,34.7],[9,35.8],[15.8,31.8],[3,27.7]])assert(!clear(x,n));
 
 let legs=0;
 function trip(from,to,side=0){
@@ -127,6 +128,8 @@ function trip(from,to,side=0){
 // corners and the narrow gap between the pine and the northeast exit.
 for(const [a,b] of [
   [returnPoint,{x:14,n:44}],
+  [{x:6,n:26.5},{x:-2,n:28}],
+  [{x:-2,n:35},{x:14,n:37.6}],
   [{x:5.58919,n:-2.40690},{x:-6.34616,n:.08868}],
   [{x:2.23,n:14},{x:7.69,n:20}],
   [{x:5.04,n:33.78},{x:14.34,n:29.43}],
@@ -155,7 +158,7 @@ for(const side of [-1,1]){
 // Trigger only after rounding the bend. The leaves hinge at local z=4
 // and sweep 2 m inward. Check the monks clear them before they close.
 const gate=new GateEvent();
-for(const p of [returnPoint,{x:6,n:32},{x:8.01,n:44}]){
+for(const p of [returnPoint,{x:6,n:32},{x:-2,n:35},{x:8.01,n:44}]){
   assert(!gate.step(p,.1));
   assert.equal(gate.elapsed,-1);
   close(gate.swing,1);
@@ -207,6 +210,6 @@ for(const start of [returnPoint,undefined]){
   gate.step(approach,.05);
   close(gate.elapsed,.05);
 }
-console.log('Pass OK: five flights (60 steps), 3 m flare, 4941 clear stone court samples, '+
+console.log('Pass OK: five flights (60 steps), 3 m flare, 7881 clear stone court samples, '+
   legs+' route legs through the pass, terrace, gate and first court, both incense detours. '+
   'Gate OK: approach, three retreats, closing, impact, passage and reset.');

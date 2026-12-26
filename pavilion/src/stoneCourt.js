@@ -1,7 +1,5 @@
-import {lane,courtLine,flags,pineBed,courtBed,trailContact} from './pathSurface.js';
-export {courtLine} from './pathSurface.js';
-
-export const lampSite={x:6,n:35.5,r:.4};
+import {lane,courtLine,flags,pineBed,courtBed,trailContact,lampSite} from './pathSurface.js';
+export {courtLine,lampSite,pineSite} from './pathSurface.js';
 
 export function stoneCourt(paving,mul,earth,ground,leaves){
   let seed=74061;
@@ -70,6 +68,61 @@ export function stoneCourt(paving,mul,earth,ground,leaves){
         const tip=(x,n)=>[x,n,trailContact(x,n)+.005];
         leaves.face([tip(u,v),tip(u+l,v+r),tip(u+l*.56,v+r*.53+.013)],mul(k%3?0x958356:0xc1a060,between(.68,1.24)));
       }
+    }
+  }
+  // Part of a dry retaining wall doubles as a rest under the pine.
+  // Face the two surviving runs into the open floor. Offset the stones
+  // vertically and horizontally so a cap bridges the joints beneath it.
+  function ledge(point,courses){
+    for(const [low,hi,depth,cuts] of courses){
+      for(let j=1;j<cuts.length;j++){
+        const l=cuts[j-1]+.007,r=cuts[j]-.009;
+        const face=depth+between(-.022,.018),back=face+.65;
+        const chip=between(.05,.132),tip=between(.042,.084);
+        const corners=[[l,face+.09],[l+tip,face],[r-chip,face+.018],[r,face+chip],
+          [r,back-.074],[r-.097,back],[l+.088,back],[l,back-.11]];
+        const wear=between(-.021,.017),slope=between(-.018,.018);
+        const plane=(x,y)=>3+hi+wear+slope*(x-l)-.015*(y-face);
+        const ring=(pad,offset)=>corners.map(([x,y])=>{
+          const a=x+Math.sign((l+r)*.5-x)*pad,b=y+Math.sign((back+face)*.5-y)*pad;
+          return point(a,b,offset===null?3+low:plane(a,b)+offset);
+        });
+        const bottom=ring(.01,null),rim=ring(0,-.029),top=ring(.032,0);
+        const c=palette[Math.floor(rand()*palette.length)],shade=between(.78,1);
+        const under=mul(0x7d7767,(low<0?.31:.7)*shade),mid=mul(c,.74*shade),high=mul(c,1.07*shade);
+        paving.connect(bottom,rim,[under,under,mid,mid]);
+        paving.connect(rim,top,[mid,mid,high,high]);
+        paving.face(top,high);
+        const [x,n]=point((r+l)/2,face,0);
+        ground.stain(x,n,.87,.47,.77);
+      }
+    }
+  }
+  ledge((x,y,z)=>[x,35.56+y,z],[
+    [-.12,.19,.04,[.57,1.44,2.46,3.14,4.21,4.93]],
+    [.12,.32,.09,[.59,1.11,1.9,3.21,3.84,4.66]],
+    [.25,.48,0,[.67,2.47,3.91,4.53]]
+  ]);
+  ledge((x,y,z)=>[-2.82-y,x,z],[
+    [-.1,.21,.04,[29.62,30.62,31.27,32.4,33.19,34.1]],
+    [.14,.41,0,[29.74,30.17,31.71,33.36,33.95]]
+  ]);
+
+  // Flakes and pine duff follow the broken foot of the ledge. The two
+  // bare patches between them remain wide enough for the fighting poses.
+  for(const [a,b,spread,dir] of [[1.45,35.41,1.1,.12],[4.62,35.5,1.08,-.41],
+    [-2.54,31.17,1.58,1.58],[-1.49,27.76,1.12,-.24],[1.4,27.82,1.32,.22],
+    [-1.89,34.42,1.16,-.91],[2.36,33.82,.82,-.31]]){
+    for(let i=0;i<42;i++){
+      const drift=between(-spread,spread),x=a+drift*Math.cos(dir)+between(-.42,.42);
+      const n=b+drift*Math.sin(dir)+between(-.42,.42);
+      if(x< -2.81||n>35.59||n<27.06)continue;
+      if(i%8===0){grit(x,n,between(.024,.092));continue}
+      const t=dir+between(-1.8,1.8),dx=Math.cos(t),dy=Math.sin(t);
+      const size=between(.052,.173),width=size*between(.045,.158);
+      const point=(u,v)=>{const a=x+dx*u-dy*v,b=n+dy*u+dx*v;return [a,b,trailContact(a,b)+.004]};
+      leaves.face([point(0,0),point(size*.5,-width),point(size,0),point(size*.37,width)],
+        mul(i%4?0x927751:0xc1984f,between(.6,1.4)));
     }
   }
   // Hexagonal stone lantern. One face looks down the approach. Profile

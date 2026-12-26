@@ -19,8 +19,8 @@ export function templeGround({block,plant,grass,range,ground,crags,earth,paving,
   earth.face(rect(-5.2,5.2,0,8,5.91,8.91),dark);
   floor(-7,7,8,18,8.96);
   floor(-9,9,18,38,8.96);
-  floor(-15,-9,20,24,8.96);
-  floor(9,15,31,35,8.96);
+  floor(-16,-9,18,38,8.96);
+  floor(9,16,18,38,8.96);
   // Extend the abutments into the side wings, leaving no bright slits
   // when the camera looks through an alley at an oblique angle.
   box(-18,18,18,49,-1,8.85,side);
@@ -107,8 +107,12 @@ export function templeGround({block,plant,grass,range,ground,crags,earth,paving,
   flags(-7,7,8,14,8,10);
   flags(-7,7,14,18,5,9);
   flags(-9,9,18,38,24,12);
-  flags(-15,-9,20,24,5,4);
-  flags(9,15,31,35,5,4);
+  // Pave the recessed mouths flush to the main court, under the angle
+  // gates. Inside, the shadow floor is part of the timber passage itself.
+  for(const sign of [-1,1]){
+    const a=sign<0?-12:9;
+    flags(a,a+3,31.35,38,8,2);
+  }
 
   // Slow taper and a carved lotus bud over a pair of moulded collars.
   const pale=tint(0xf6eee0,1.09),white=tint(0xf4f4f0,1.08);
@@ -273,8 +277,8 @@ export function templeGround({block,plant,grass,range,ground,crags,earth,paving,
   // counterpart beyond the right alley frames the high hall's roof.
   plant(2.28,38.89,8.06,.88,-.71,1);
   plant(-3.81,52.21,8.34,.78,1.68,0);
-  plant(-26.78,55.21,8.74,1.58,1.62,1);
-  plant(-17.36,31.49,8.64,1.16,-1.45,0);
+  plant(-26.78,58.62,8.74,1.68,1.62,1);
+  plant(-17.36,27.31,8.64,1.16,-1.45,0);
 
   // Dry pine needles gather in the wind shadow of the side walls. Keep
   // the broad centre clear, with a handful of leaves around the censer.

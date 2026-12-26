@@ -314,12 +314,21 @@ export async function terrain(scene,clock){
   buildPass({block,slab,plant,grass,range,ground,earth,paving,leaves,mul});
   cragDetails({crags,ground,grass,mul,random:randomStream(875)});
   // Roll the west face down towards the valley. Its distant silhouette
-  // frames the pavilion when seen from the lower flight.
+  // frames the pavilion when seen from the lower flight. Let it flare
+  // back out before the court so the west rock stays behind the seat.
   for(let i=0;i<crags.p.length;i+=3){
-    const x=crags.p[i],z=crags.p[i+1];
+    const x=crags.p[i],z=crags.p[i+1],n=-crags.p[i+2];
     if(x<1.35){
-      crags.p[i]=1.35+(x-1.35)*.39;
-      crags.p[i+1]-=Math.max(0,z-4)*Math.min(.77,(1.35-x)*.24);
+      const ledge=1.-T.MathUtils.smoothstep(n,22.9,27.);
+      crags.p[i]=x+(1.35-x)*.61*ledge;
+      crags.p[i+1]-=Math.max(0,z-4)*ledge*Math.min(.77,(1.35-x)*.24);
+      // The upper landing starts at n=37, six metres above the bay.
+      // Roll the back of the west ridge away from the landing and keep
+      // its original profile beside the path on the right.
+      if(n>36){
+        const blend=1-T.MathUtils.smoothstep(x,-1,1.35);
+        crags.p[i+2]=-T.MathUtils.lerp(n,36+.12*(n-36),blend);
+      }
     }
   }
   bake();
@@ -331,6 +340,23 @@ export async function terrain(scene,clock){
   leaves=new Batch();tufts=new Batch();
   r=randomStream(36282);bed=randomStream(4042);
   templeGround({block,plant,grass,range,ground,crags,earth,paving,leaves,mul});
+  // The outer slope supporting the temple backs on the taller north
+  // cliff of the lower court. Pull its foot and soil bed inside the rock:
+  // from below they must neither protrude through the pine nor pop into
+  // existence when the upper set becomes visible on the last approach.
+  for(const batch of [crags,earth]){
+    for(let i=0;i<batch.p.length;i+=3){
+      const x=batch.p[i],n=-batch.p[i+2];
+      if(n>=38.2||x<=-6.2||x>=11.8)continue;
+      const bend=T.MathUtils.smoothstep(x,-6.2,-2.7)*(1-T.MathUtils.smoothstep(x,9.5,11.8));
+      batch.p[i+2]=-T.MathUtils.lerp(n,38.2+.29*(n-38.2),bend);
+      // Tuck any lifted stone under the outer course of the landing.
+      if(batch===crags&&x< -1.5&&batch.p[i+1]>8.89){
+        const lip=T.MathUtils.smoothstep(-x,1.5,2.32)*T.MathUtils.smoothstep(-batch.p[i+2],36.22,36.91);
+        batch.p[i+1]=T.MathUtils.lerp(batch.p[i+1],8.89,lip);
+      }
+    }
+  }
   bake();
   return colliders;
 }
