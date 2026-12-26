@@ -1,19 +1,26 @@
 // A walk-through uses the normal pathfinder and can be interrupted at any
 // time. No waypoint on the shaded trail between the two terraces is a stop.
 import {atPavilion,returnPoint} from './terrace.js';
-const path=[[5.89,.25],[6,6.5],[5.89,10],[4.17,14.28],[4.36,16.14],
-  [5.85,20],[6,23],[6,27.62],[8.95,31.23],[13.92,35.86],[14,41],[14,43.86]]
-  .map(([x,n])=>({x,n}));
+import {courtLine} from './stoneCourt.js';
+const fromPavilion=[[5.89,.25],[6,6.5],[5.89,10],[4.17,14.28],[4.36,16.14],
+  [5.85,20],[6,23],[6,27.62]].map(([x,n])=>({x,n}));
+const throughCourt=[.11,.24,.36,.46,.61,.74,.86,.96].map(t=>{
+  const {x,n}=courtLine(t);
+  return {x,n};
+});
+const ascent=[...fromPavilion,...throughCourt.slice(0,4)];
+const upper=[...throughCourt.slice(4),{x:14,n:41},{x:14,n:43.86}];
+const descent=[...ascent,...upper.slice(0,-1)].reverse();
 const scenic=[{x:-5.74,n:-2.26},{x:-4.31,n:-2.34},{x:-.8,n:-1.27}];
 export function leg(n){return n<27.32?'ascent':n<41.1?'elbow':'home'}
 export const labels={ascent:'沿阶上山',elbow:'再上石阶',home:'下山回亭'};
 export const arrival={ascent:'已到盘山石台。右后方的石阶通向山腰。',elbow:'转过岩壁，前方通往文殊寺。本次走查到此。',home:'已回到酒亭。'};
 export function itinerary(p){
   const mode=leg(p.n);
-  if(mode==='home')return [...path.slice(0,11).reverse().filter(q=>q.n<p.n-.1),atPavilion(1.91,1.22),returnPoint];
-  if(mode==='elbow')return path.slice(9).filter(q=>q.n>p.n+.05);
+  if(mode==='home')return [...descent.filter(q=>q.n<p.n-.1),atPavilion(1.91,1.22),returnPoint];
+  if(mode==='elbow')return upper.filter(q=>q.n>p.n+.05&&(q.n>36||q.x>p.x+.12));
   const first=p.n<5.6&&p.x<-.9&&p.n>-2.3?scenic:[];
-  return [...first,...path.slice(0,9).filter((q,i)=>i===0?p.n<5.6:q.n>p.n+.05)];
+  return [...first,...ascent.filter((q,i)=>i===0?p.n<5.6:q.n>p.n+.05)];
 }
 export function locationName(n){return n<9?'半山酒亭':n<27?'盘山道':n<37?'盘山石台':'山腰转角'}
 export function guideCamera(x,n,mode,goal){

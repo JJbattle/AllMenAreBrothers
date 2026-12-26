@@ -1,81 +1,139 @@
-// Coordinates follow B_Terrace and B_Lamp in the level survey, in metres.
-// Geometry joins the existing step batch and needs no additional textures.
+import {flightWidth,lane} from './route.js';
+
+// Symmetric bends with straight run-ins. The centre line and kerbs share
+// cross sections, so the paving fans out without overlapping at the turns.
+const radius=3.44, angle=1.41;
+const arc=radius*angle, straight=(8-2*radius*(1-Math.cos(angle)))/Math.sin(angle);
+const toBend=(10-2*radius*Math.sin(angle)-straight*Math.cos(angle))*.5;
+const length=2*(toBend+arc)+straight;
+export function courtLine(t){
+  const d=length*Math.min(t,1-t),a=Math.max(0,Math.min(angle,(d-toBend)/radius));
+  const u=Math.sin(a),v=Math.cos(a),extra=Math.max(0,d-toBend-arc);
+  const dx=radius*(1-v)+u*extra,dn=Math.min(toBend,d)+radius*u+v*extra;
+  return {x:t<.5?6+dx:14-dx,n:t<.5?27+dn:37-dn,acrossX:v,acrossN:-u};
+}
 export const lampSite={x:6,n:35.5,r:.4};
 
-export function stoneCourt(paving,mul){
+export function stoneCourt(paving,mul,earth,ground,leaves){
   let seed=74061;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const between=(a,b)=>a+(b-a)*rand();
   const {x:lx,n:ln}=lampSite;
-
-  // Small fissures on the worn face, narrowing to a hairline.
-  function hairline(a,b,tint){
-    const [x,n,z]=a,dx=b[0]-x,dy=b[1]-n;
-    const point=(t,offset)=>[x+t*dx-offset*dy,n+t*dy+offset*dx,z+.0017];
-    const colour=tint.clone().multiplyScalar(.5);
-    let previous;
-    for(const t of [0,.14,.27,.44,.6,.67]){
-      const offset=t===0?0:between(-.047,.047);
-      const next=[point(t,offset),point(t,offset+.014*(.72-t))];
-      if(previous)paving.face([previous[0],next[0],next[1],previous[1]],colour);
-      previous=next;
-    }
+  // The hard-packed surface carries all the way to the rock. Tiny colour
+  // changes mark the cool hollows without drawing a second path border.
+  const base=earth.p.length/3,cols=57;
+  for(let j=0;j<=40;j++)for(let i=0;i<cols;i++){
+    const x=2+i*.25,n=27+j*.25;
+    const edge=Math.max(0,1-Math.min(x-2,16-x,n-27,37-n)/1.8);
+    const ripple=Math.sin(x*2.12+n*.96)*Math.sin(n*2.61-.33*x);
+    const shade=.83+.083*ripple+between(-.029,.029)-.22*edge;
+    const k=base+j*cols+i;
+    earth.p.push(x,2.991+.005*ripple+.006*edge,-n);
+    earth.c.push(.87*shade,.83*shade,.802*shade);
+    earth.wear.push(.5,.5);
+    if(j<40&&i<cols-1)earth.idx.push(k,k+1,k+cols+1,k,k+cols+1,k+cols);
   }
-
-  // Lime and grit beneath the flags. Keep some colour in open joints.
-  paving.face([[2,27,2.990],[16,27,2.990],[16,37,2.990],[2,37,2.990]],mul(0xcdcdc1,.88));
-  function flag(x,n,w,h){
-    const z=3+rand()*.007;
-    // Stone in the middle has been walked smooth. At the perimeter the
-    // corners have lost larger chips, and damp green-grey collects in hollows.
-    const edge=Math.min(x+w/2-2,16-x-w/2,n+h/2-27,37-n-h/2);
-    const damp=Math.max(0,1-edge/2.4);
-    const colour=mul([0xeef3f4,0xf5f4ef,0xe2ebed,0xeeeff1,0xecece5][Math.floor(rand()*5)],
-      between(.93,1.055)*(1-.18*damp));
-    colour.lerp(mul(0xb1bca5,.9),damp*rand()*.55);
-    const corners=[[x,n],[x+w,n],[x+w,n+h],[x,n+h]];
-    const top=[],lip=[],tones=[];
+  // Irregular runs of two to four broad flags per course. Half-buried edges,
+  // short missing corners and occasional fine fractures break the silhouette.
+  function stone(points,level,side){
+    const chips=[],top=[],lip=[],tones=[];
+    const colour=mul([0xe0e4df,0xe0e7e9,0xdfe5e6,0xd4dbe1,0xe6e7dc][Math.floor(rand()*5)],between(.91,1.12));
+    const z=level+between(.001,.006);
     for(let i=0;i<4;i++){
-      const [a,b]=corners[i],dx=i===0||i===3?1:-1,dy=i<2?1:-1;
-      const chip=.009+(.091+.054*damp)*rand()**4;
-      const cutX=chip*between(.58,1.35),cutY=chip*between(.46,1.08);
-      const rim=between(.006,.014),gap=between(.001,.004);
-      for(const [u,v] of (dx===dy?[[0,cutY],[cutX,0]]:[[cutX,0],[0,cutY]])){
-        const X=a+dx*(u+gap),N=b+dy*(v+gap);
-        // Adjacent stones share the same drift of a course or joint.
-        const drift=(a===2||a===16)?0:.11*Math.sin(17*a+.33*n);
-        const cant=(a-9)*.01*Math.sin((b-27)*3.5)*Math.sin((b-27)*Math.PI/10);
-        const U=X+(N-n-h/2)*drift,V=N+cant;
-        lip.push([U,V,2.989]);
-        top.push([U+rim*dx,V+rim*dy,z]);
-        const shadow=.46*Math.exp(-3*((X-lx)**2+(N-ln)**2));
-        tones.push(colour.clone().multiplyScalar(between(.93,1.04)-shadow-damp*rand()*.1));
+      const q=points[i];
+      const outside=side<0?(i===0||i===3):side>0&&(i===1||i===2);
+      const loss=between(.015,.058)+(outside?.19:.08)*rand()**3;
+      for(const prev of [-1,1]){
+        const [x,n]=points[(i+4+prev)%4];
+        const t=Math.min(.27,loss/Math.hypot(x-q[0],n-q[1]));
+        chips.push([q[0]+t*(x-q[0]),q[1]+t*(n-q[1]),outside]);
       }
     }
+    const [cx,cn]=points.reduce(([x,n],p)=>[x+p[0]*.25,n+p[1]*.25],[0,0]);
+    for(const [x,n,outer] of chips){
+      const r=Math.hypot(cx-x,cn-n)||1,dx=(cx-x)/r,dn=(cn-n)/r;
+      lip.push([x+.004*dx,n+.004*dn,level-.038]);
+      const bevel=between(.011,.022);
+      const worn=outer?rand()**1.35:0;
+      top.push([x+bevel*dx,n+bevel*dn,z-.014*worn]);
+      tones.push(colour.clone().lerp(mul(0xb39874,.96),worn*.74).multiplyScalar(between(.92,1.06)));
+    }
+    paving.connect(lip,top,mul(0xa9a292,.76));
     paving.face(top,tones);
-    if(rand()<.32){
-      const i=Math.floor(rand()*4)*2;
-      hairline(top[i],top[(i+4)%8],colour);
-    }
-    const low=colour.clone().multiplyScalar(.87);
-    for(let i=0;i<8;i++){
-      const j=(i+1)%8;
-      paving.face([lip[i],lip[j],top[j],top[i]],[low,low,tones[j],tones[i]]);
+    if(!side&&rand()<.46){
+      const j=2*Math.floor(rand()*4),[x,n]=top[j],[u,v]=top[(j+4)%8];
+      let prev;
+      for(const t of [0,.13,.24,.42,.56,.68]){
+        const offset=t===0?0:between(-.039,.039);
+        const line=[0,(.69-t)*.011].map(w=>[x+t*(u-x)-(offset+w)*(v-n),n+t*(v-n)+(offset+w)*(u-x),z+.0011]);
+        if(prev)paving.face([...prev,line[1],line[0]],colour.clone().multiplyScalar(.54));
+        prev=line;
+      }
     }
   }
-  // Reclaimed lengths in staggered courses. Fit the last stone instead
-  // of leaving thin slivers at the wall.
-  for(let n=27;n<37;){
-    const h=37-n<.95?37-n:between(.47,.62);
-    for(let x=2;x<16;){
-      const span=x===2?between(.46,1.26):between(.86,1.53);
-      const w=16-x-span<.49?16-x:span;
-      flag(x,n,w,h);
-      x+=w;
+  function courses(line,count,z){
+    let p=line(0);
+    for(let j=1;j<=count;j++){
+      const q=line(j/count),v=rand();
+      const cuts=v<.23?[0,between(.38,.62),1]:v<.89?[0,between(.21,.40),between(.59,.77),1]:[0,.21,.44,.72,1];
+      const at=(row,t)=>{
+        const w=row.l+(row.r-row.l)*t;
+        return [row.x+w*row.acrossX,row.n+w*row.acrossN];
+      };
+      // Paint a soft band under the stones. Any gap or broken corner
+      // exposes actual earth, including on the tighter inner radius.
+      ground.stain((p.x+q.x)*.5,(p.n+q.n)*.5,2.27,.73,.71,'0,255,255',Math.atan2(p.acrossN,p.acrossX));
+      for(const edge of [0,1]){
+        const [x,n]=at(p,edge),[u,v]=at(q,edge);
+        ground.stain((u+x)*.5,(v+n)*.5,Math.hypot(u-x,v-n)*.98,.22,.48,'0,255,255',Math.atan2(v-n,u-x));
+        ground.stain(x,n,.39,.23,.26,'255,0,255',n);
+      }
+      for(let k=1;k<cuts.length;k++){
+        const a=cuts[k-1],b=cuts[k];
+        stone([at(p,a),at(p,b),at(q,b),at(q,a)],z,k===1?-1:k===cuts.length-1?1:0);
+      }
+      p=q;
     }
-    n+=h;
   }
+  courses(t=>{
+    const row=courtLine(t),size=flightWidth*.5+.1*Math.sin(t*Math.PI);
+    const drift=()=>t===0||t===1?0:between(-.135,.11);
+    return {...row,l:-size+drift(),r:size+drift()};
+  },23,3);
 
+  // Between stairs the path has real earth shoulders even at its narrowest.
+  courses(t=>{
+    const n=10+13*t,[a,b]=lane(n);
+    const w=t===0?1.5:t===1?flightWidth/2:1.37+.11*Math.cos(t*6.28);
+    const drift=()=>t===0||t===1?0:between(-.145,.13);
+    return {x:(a+b)*.5,n,acrossX:1,acrossN:0,l:-w+drift(),r:w+drift()};
+  },20,1.5);
+
+  function grit(x,n,z,scale){
+    ground.stain(x,n,scale*1.9,scale*.88,.52,'0,255,255',.32);
+    const pts=[[-1,-.36],[-.12,-.7],[1,-.11],[.78,.42],[-.56,.55]]
+      .map(([u,v])=>[x+scale*u,n+scale*(v+.35*u),z+scale*(.09+.09*u)]);
+    paving.connect(pts.map(([u,v])=>[u,v,z-.022]),pts,mul(0xb4a690,.78));
+    paving.face(pts,mul(0xc6b69e,between(.78,1.16)));
+  }
+  // Windblown litter and flint collect unevenly against the shoulder.
+  for(let i=0;i<78;i++){
+    const s=i%2?1:-1,t=between(.09,.91),court=i<44;
+    const p=courtLine(t),n=10+13*t,[a,b]=lane(n),z=court?2.992:1.501;
+    const d=s*between(2.11,2.91);
+    const x=court?p.x+p.acrossX*d:(a+b)/2+s*between(1.65,2.05);
+    const y=court?p.n+p.acrossN*d:n;
+    if(court&&(x<2.55||x>15.56||y>36.5||y<27.4))continue;
+    ground.stain(x,y,between(.24,.66),between(.12,.34),between(.16,.41),'255,0,255',x*.7);
+    for(let k=0;k<8;k++){
+      const u=x+between(-.29,.29),v=y+between(-.21,.21);
+      if(k<2)grit(u,v,z,between(.027,.11));
+      else {
+        const l=between(.048,.14),r=between(-.09,.07);
+        leaves.face([[u,v,z+.007],[u+l,v+r,z+.007],[u+l*.56,v+r*.53+.013,z+.009]],mul(k%3?0x958356:0xc1a060,between(.68,1.24)));
+      }
+    }
+  }
   // Hexagonal stone lantern. One face looks down the approach. Profile
   // coordinates are [height above the court, radius, light, corner lift].
   const ash=0xe6e3d7,lichen=0xc5c9b3;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import {clear,end,footHeight,height,onSteps,pathTo,translate} from './src/route.js';
+import {clear,end,footHeight,height,onSteps,pathTo,translate,lane} from './src/route.js';
+import {courtLine} from './src/stoneCourt.js';
 import {returnPoint} from './src/terrace.js';
 
 const close=(a,b)=>assert(Math.abs(a-b)<1e-8,`${a} expected ${b}`);
@@ -13,10 +14,28 @@ for(const [x,start,base] of [[6,6,0],[6,23,1.5],[14,37,3]]){
     close(footHeight(x,n),base+.15*i);
     assert(height(x,n)>height(x,n-.4));
     for(const d of [-1.1,1.1])assert(clear(x+d,n));
-    for(const d of [-1.3,1.3])assert(!clear(x+d,n-.2));
+    for(const d of [-1.3,1.3])assert.equal(clear(x+d,n-.2),start!==6);
+    for(const d of [-1.43,1.43])assert(!clear(x+d,n-.2));
   }
   close(height(x,start+4),base+1.5);
   assert(!onSteps(start+4));
+}
+// Keep the full dirt shoulders in the walkable strip, even at the bends.
+for(let j=0;j<=190;j++){
+  const n=12+.05*j,[a,b]=lane(n);
+  assert(b-a>=4.4-1e-8&&b-a<=5.1+1e-8);
+  for(const x of [a+.33,b-.33])assert(clear(x,n));
+  for(const x of [a+.26,b-.26])assert(!clear(x,n));
+}
+for(const [t,x,n] of [[0,6,27],[.5,10,32],[1,14,37]]){
+  close(courtLine(t).x,x);close(courtLine(t).n,n);
+}
+for(let j=0;j<=300;j++){
+  const {x,n,acrossX,acrossN}=courtLine(j/300);
+  for(const offset of [-1.37,0,1.37]){
+    const u=x+offset*acrossX,v=n+offset*acrossN;
+    assert(clear(u,v));close(footHeight(u,v),3);
+  }
 }
 assert(onSteps(-7.2));
 close(footHeight(-5,-7.2),-.75);
@@ -29,8 +48,8 @@ for(let i=0;i<=80;i++)for(let j=0;j<=60;j++){
   assert(clear(x,n),'Blocked court at '+x+','+n);
   close(footHeight(x,n),3);
 }
-for(const [x,n] of [[4.5,35.3],[11.8,36.4],[15.55,35.6],[6,35.5],[6.42,36.6],
-  [3.2,34.7],[9,35.8],[15.2,31.8],[3,28.6]])assert(!clear(x,n));
+for(const [x,n] of [[4.5,35.3],[11.8,36.4],[16.35,35.6],[6,35.5],[6.42,36.6],
+  [3.2,34.7],[9,35.8],[15.8,31.8],[3,28.6]])assert(!clear(x,n));
 
 function trip(from,to){
   const p={...from};
@@ -46,6 +65,9 @@ function trip(from,to){
 // corners and the narrow gap between the pine and the northeast exit.
 for(const [a,b] of [
   [returnPoint,{x:14,n:44}],
+  [{x:5.58919,n:-2.40690},{x:-6.34616,n:.08868}],
+  [{x:2.23,n:14},{x:7.69,n:20}],
+  [{x:5.04,n:33.78},{x:14.34,n:29.43}],
   [{x:4.36,n:16.14},{x:13,n:34.5}],
   [{x:6,n:23},{x:14.5,n:30}],
   [{x:5,n:34.5},{x:13.05,n:37.1}],
@@ -53,4 +75,4 @@ for(const [a,b] of [
 ]){
   trip(a,b);trip(b,a);
 }
-console.log('Pass OK: three uphill flights, 4941 clear court samples, ten round-trip legs and closed western approach.');
+console.log('Pass OK: three uphill flights, 4941 clear court samples, sixteen round-trip legs and closed western approach.');

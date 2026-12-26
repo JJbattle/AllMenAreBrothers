@@ -76,14 +76,22 @@ footer,h1,#play{display:none}
 </footer>
 </main>
 <script>
-const terrain=new URLSearchParams(location.search).has('ground');
-if(terrain){
+const query=new URLSearchParams(location.search);
+const pass=query.has('pass'),terrain=query.has('ground');
+if(terrain||pass){
   document.body.classList.add('soil');
-  document.title='半山酒亭 · 亭前地面';
-  document.querySelector('h1 small').textContent='亭前地面';
+  document.title=pass?'盘山石台 · 石路与土肩':'半山酒亭 · 亭前地面';
+  if(pass)document.querySelector('h1 small').previousSibling.textContent='盘山石台';
+  document.querySelector('h1 small').textContent=pass?'石路与土肩':'亭前地面';
   document.querySelector('.view').style.aspectRatio='1536 / 735';
 }
-const scenes=terrain?[
+const scenes=pass?[
+ ['ribbon','俯看','中间的石路顺着山势拐弯，两侧的土面都能走。','v062','0.6.1','0.6.2'],
+ ['road','松林','移开两侧松根和岩壁，林下窄处放宽到 4.4 米。','v062','0.6.1','0.6.2'],
+ ['stairs','登阶','石路接上 3.4 米宽的踏步，从这里能望见松下石灯。','v062','0.6.1','0.6.2'],
+ ['court','石台','从台上看向老松和石灯，斜出的岩脊挡住山门。','v062','0.6.1','0.6.2'],
+ ['bendwall','岩壁','往东看层层错开的山石和林下土坡。','v062','0.6.1','0.6.2']
+]:terrain?[
  ['low','贴地','看亭柱与石阶之间的浅凹，再看前景两处刚露出土面的碎石。','v061','0.6.0','0.6.1'],
  ['trace','俯看','练拳区中间留得平缓，松根附近的土坡稍高。','v061','0.6.0','0.6.1']
 ]:[
@@ -120,7 +128,7 @@ async function scene(index){
   document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',index===i));
   $('#play').href=game+(id==='opening'?'':'#'+id);
   $('#play').textContent=id==='market'?'山镇近景':'进入场景';
-  defaultSplit=terrain?44:id==='upper'?19:id==='rear'?23:id==='incline'?28:34;
+  defaultSplit=pass?26:terrain?44:id==='upper'?19:id==='rear'?23:id==='incline'?28:34;
   show(defaultSplit);
 }
 scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>{

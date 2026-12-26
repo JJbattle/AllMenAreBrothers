@@ -1,4 +1,5 @@
 import {soilHeight,terraceSoil,stoneFlakes} from './soil.js';
+import {cragDetails} from './cragDetails.js';
 import {buildPass} from './pass.js';
 import {uphillBed,uphillGrade} from './uphill.js';
 import {lowerSpurs} from './lowerSpurs.js';
@@ -231,20 +232,20 @@ export async function terrain(scene,clock){
   }
   for(let x=-2.2;x<8.5;x+=1.29)block(x,-6.55,-3,1.35,1.62,x>5?range(2.6,3.72):range(2.48,3.19),.34,-.4);
   for(let n=-5;n<=23;n+=1.81){
-    const edge=n<=10?7.5:lane(n)[1];
+    const edge=n<=10?7.5:lane(n)[1]+(n<17?.58:.41);
     const h=n<=1?range(2.1,3.84):n<6?range(4.2,6.2):range(6,8.7);
     block(edge+2.25,n,-2,2.48,2.25,h,.45,.2);
     block(edge+4,n+1,-1.5,3.5,2.61,h*1.45,.54,.28);
     if(n>3)block(edge+6,n-1,-2,3.6,3.46,h*1.78,.58,.22,.98);
   }
   for(let n=7.1;n<23;n+=1.38) {
-    const edge=lane(n)[0], h=n<10?range(1,2.5):n<13?range(2.5,3.8):range(4.1,6.32);
+    const edge=lane(n)[0]-(n>=10?.51:0), h=n<10?range(1,2.5):n<13?range(2.5,3.8):range(4.1,6.32);
     // Set the shoulder above the first tread back from the practice floor.
     block(edge-1.32,max(7.82,n),-2.4,1.67,1.69,h+2.4,-.4,.04);
     if(n>11)block(edge-3.6,n,-5,2.61,2.36,h+3.1,-.47,.1);
   }
   // The previous end wall is split into two spurs behind the cut.
-  for(let i=-2;i<14;i+=2.18)block(i<6?i*.51-1.07:i*.7+5.85,23.4,-2,3.01,2.45,range(7,12),.26,.67);
+  for(let i=-2;i<14;i+=2.18)block(i<6?i*.51-1.34:i*.7+6.31,23.4,-2,3.01,2.45,range(7,12),.26,.67);
   // Two secondary ridges, softened by atmospheric perspective.
   for(let i=0;i<18;i++){
     let x=range(3,26), n=range(27,44);
@@ -253,8 +254,8 @@ export async function terrain(scene,clock){
   for(let i=0;i<9;i++)block(24,range(-12,21),-7,7,6,range(13,24),.31,.23);
   for(let i=0;i<44;i++){
     let n=range(-4.8,20),x=lane(n)[1],z=height(x,n);
-    if(n>6&&r()<.48)x=lane(n)[0]-.35;
-    else x+=.38;
+    if(n>6&&r()<.48)x=lane(n)[0]-(n>=10?.64:.35);
+    else x+=n>=10?.63:.38;
     block(x,n,z-.51,range(.36,.69),range(.42,1.07),range(.61,1.66),x>6?.21:-.22,.12);
   }
   plant(8.63,3.24,.68,1.42,.405,2);
@@ -262,9 +263,9 @@ export async function terrain(scene,clock){
   plant(-7.64,4.65,-2.13,.45,1.14,1);
   plant(2.86,8,.92,1.08,3.85,1);
   plant(9.08,10.23,2.76,1.05,-.4);
-  plant(2.24,12.78,1.38,.91,3.62);
-  plant(6.7,15.12,2,1.14,-.53,1);
-  plant(3.18,18.9,2,1.16,3.23);
+  plant(1.62,12.78,1.38,.91,3.62);
+  plant(7.62,15.12,1.96,1.14,-.53,1);
+  plant(2.55,18.9,2,1.16,3.23);
   plant(-6.85,-12.6,-1.78,.72,2.48,1);
   function grass(x,n,z,size){
     ground.stain(x,n,.32,.24,.61);
@@ -399,6 +400,7 @@ export async function terrain(scene,clock){
   leaves=new Batch();tufts=new Batch();
   r=randomStream(7639);bed=randomStream(329);
   buildPass({block,slab,plant,grass,range,ground,earth,paving,leaves,mul});
+  cragDetails({crags,ground,grass,mul,random:randomStream(875)});
   // Roll the west face down towards the valley. Its distant silhouette
   // frames the pavilion when seen from the lower flight.
   for(let i=0;i<crags.p.length;i+=3){

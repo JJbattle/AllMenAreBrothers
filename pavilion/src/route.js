@@ -1,13 +1,18 @@
 import {soilHeight} from './soil.js';
 import {origin,benches,jarSpot,atPavilion} from './terrace.js';
 export {seat} from './terrace.js';
-export const trail=[[10,6,3],[12,5.3,3.6],[14,4.15,3.3],[16,4.35,3],[18,5.15,2.75],[20,5.85,2.5],[21,6,2.5],[23,6,3]];
+// The stone stair from the inn stays where it was. The earth shoulders
+// fan out after the last riser, then taper into two wider upper flights.
+export const flightWidth=3.4;
+export const trail=[[10,6,3],[12,5.3,5.1],[14,4.15,4.9],[16,4.35,4.7],
+  [18,5.15,4.55],[20,5.85,4.4],[21.5,6,4.4],[23,6,flightWidth]];
 export const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 // The upper landing is 3 m wide. Stop before its north edge and leave
 // the west flight closed until the gate section is present.
 export const end=45.18;
 export function lane(n) {
   const i=trail.findIndex(t=>t[0]>=n);
+  if(n>23)return [6-flightWidth/2,6+flightWidth/2];
   if(i<=0)return [4.5,7.5];
   const [a,x,w]=trail[i-1], [b,y,v]=trail[i];
   const t=(n-a)/(b-a), c=x*(1-t)+t*y, s=(w*(1-t)+v*t)/2;
@@ -42,10 +47,10 @@ for(const x of [.2,3.8])for(const n of [2.2,5.8]){
   objects.push([post.x,post.n,.17]);
 }
 // B_Pines, B_Lamp and B_Rock. Move the old pine 20 cm north to clear the court.
-const fixtures=[[4.5,35.3,.62],[11.8,36.4,.45],[15.55,35.6,.43],[6,35.5,.44]];
+const fixtures=[[4.5,35.3,.62],[11.8,36.4,.45],[16.35,35.6,.43],[6,35.5,.44]];
 // Join the two north rocks behind the pine and lantern. The sliver between
 // them is completely enclosed and must not be a click-to-walk target.
-const outcrops=[[2,4,34.3,37],[4,11.8,35.4,37],[14.9,16,30.6,35.5],[2,3.8,27,32]];
+const outcrops=[[2,4,34.3,37],[4,11.8,35.4,37],[15.94,16.8,30.6,35.5],[2,3.8,27,32]];
 function hitsBox(x,n,boxes){
   for(const [a,b,c,d] of boxes){
     if((x-clamp(x,a,b))**2+(n-clamp(n,c,d))**2<.31**2)return true;
@@ -54,18 +59,19 @@ function hitsBox(x,n,boxes){
 }
 export function clear(x,n) {
   if(n>end||n< -8.25)return false;
-  if(n>36.68)return x>=12.82-1e-8&&x<=15.18+1e-8;
+  if(n>=41)return Math.abs(x-14)<=1.18+1e-8;
+  if(n>36.68)return Math.abs(x-14)<=flightWidth/2-.32+1e-8;
   if(n>=27.32){
     if(x<2.32-1e-8||x>15.68+1e-8||hitsBox(x,n,outcrops))return false;
     for(const [u,v,r] of fixtures)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
     return true;
   }
-  if(n>=23)return x>=4.82-1e-8&&x<=7.18+1e-8;
-  if(x< -6.35||x>7.12)return false;
+  if(n>=23)return Math.abs(x-6)<=flightWidth/2-.32+1e-8;
   if(n>5.65){
     const [a,b]=lane(n);
     return x>=a+.32-1e-8&&x<=b-.32+1e-8;
   }
+  if(x< -6.35||x>7.12)return false;
   if(n< -4.65&&(x< -6.17||x> -3.83))return false;
   if(hitsBox(x-origin.x,n-origin.n,benches))return false;
   for(const [u,v,r] of objects)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
@@ -78,7 +84,7 @@ export function translate(p,dx,dn){
 }
 // Navigation for click-to-walk and the guided ascent. Only accept an edge if
 // the character can walk it, including the diagonal part at each corner.
-const joins=[-4.65,5.65,...trail.map(([n])=>n),27.32,36.68];
+const joins=[-4.65,5.65,...trail.map(([n])=>n),27.32,36.68,41];
 function corners(boxes,x,n){
   return boxes.flatMap(([l,r,b,t])=>[[x+l,n+b,0],[x+r,n+b,0],[x+l,n+t,0],[x+r,n+t,0]]);
 }
@@ -116,10 +122,13 @@ export function pathTo(p,dest) {
   if(clear(dest.x,dest.n)&&reachable(p,dest))return [dest];
   const first={x:p.x,n:p.n,i:0,j:0},list=[first],seen=new Set([0]);
   const err=a=>Math.hypot(a.x-dest.x,a.n-dest.n);
+  const exact=clear(dest.x,dest.n);
   let best=first;
   for(let k=0;k<list.length;k++){
     const q=list[k];if(err(q)<err(best))best=q;
-    if(err(q)<h*1.5 && clear(dest.x,dest.n)&&reachable(q,dest)){best={...dest,parent:q};break}
+    // Give a legal target behind a tight corner a clear last segment
+    // even when there is no grid point in the sliver beside the bench.
+    if(exact&&err(q)<h*4&&reachable(q,dest)){best={...dest,parent:q};break}
     for(let i=q.i-1;i<=q.i+1;i++)for(let j=q.j-1;j<=q.j+1;j++){
       const id=key(i,j); if(seen.has(id))continue;
       const t={i,j,x:p.x+i*h,n:p.n+j*h,parent:q};

@@ -19,7 +19,7 @@ main{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 2.3vw;p
 a{color:inherit;text-decoration:none}
 a:focus-visible{outline:2px solid var(--seal);outline-offset:5px}
 figure{margin:0}
-img{display:block;width:100%;height:auto;aspect-ratio:16/9}
+img{display:block;width:100%;height:auto;aspect-ratio:1536/735;object-fit:cover}
 figcaption{padding:12px 0 0;font-size:clamp(16px,1.5vw,23px);letter-spacing:.05em;font-weight:600}
 small{color:var(--seal);font:600 13px Georgia,serif;letter-spacing:.1em;margin-right:.8em}
 .entry{font-size:14px;font-weight:400;letter-spacing:0;color:#43665e;white-space:nowrap}
@@ -37,13 +37,13 @@ footer{padding:18px 0;border-top:1px solid #afbbb2;color:#50635f;font-size:14px;
 <a class="start" data-at="" href="../">从酒亭出发　→</a></header>
 <main>
 <a data-at="foothill" href="../#foothill"><figure><img src="v06/foothill.webp" alt="从低处石阶望向松树旁的酒亭"><figcaption><span><small>01</small>阶下望亭</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
-<a data-at="trail" href="../#trail"><figure><img src="v06/trail.webp" alt="盘山道在松荫里收窄，两侧山石遮住河谷"><figcaption><span><small>02</small>转入松荫</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
-<a data-at="flight" href="../#flight"><figure><img src="v06/flight.webp" alt="沿石阶仰望石台边的石灯"><figcaption><span><small>03</small>阶上见灯</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
-<a data-at="court" href="../#court"><figure><img src="v06/court.webp" alt="盘山石台有松影和漏光，右后方接下一段石阶"><figcaption><span><small>04</small>盘山石台</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
-<a data-at="lamp" href="../#lamp"><figure><img src="v06/lamp.webp" alt="走近石台左后的老松和石灯"><figcaption><span><small>05</small>松下石灯</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="road" href="../#road"><figure><img src="v062/road.webp" alt="盘山道在松荫里转弯，两侧山石遮住河谷"><figcaption><span><small>02</small>转入松荫</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="stairs" href="../#stairs"><figure><img src="v062/stairs.webp" alt="沿石阶仰望石台边的石灯"><figcaption><span><small>03</small>阶上见灯</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="court" href="../#court"><figure><img src="v062/court.webp" alt="盘山石台有松影和漏光，右后方接下一段石阶"><figcaption><span><small>04</small>盘山石台</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
+<a data-at="ribbon" href="../#ribbon"><figure><img src="v062/ribbon.webp" alt="从高处看两道石阶间的弯路和土肩"><figcaption><span><small>05</small>俯看石路</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
 <a data-at="elbow" href="../#elbow"><figure><img src="v06/elbow.webp" alt="上方的石阶在岩壁前向左转"><figcaption><span><small>06</small>山腰左转</span><span class="entry">从这里走 ↗</span></figcaption></figure></a>
 </main>
-<footer><span>五台山　·　场景走查　0.6.0</span><a href="compare.html">回看酒亭与下山道的修改　→</a></footer>
+<footer><span>五台山　·　场景走查　0.6.2</span><a href="compare.html?pass">对照山道与石台的修改　→</a></footer>
 <script>
 if(location.protocol==='file:')for(const link of document.querySelectorAll('[data-at]')){
   link.href='../dist/index.html'+(link.dataset.at?'#'+link.dataset.at:'');

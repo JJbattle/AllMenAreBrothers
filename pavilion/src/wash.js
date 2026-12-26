@@ -91,8 +91,8 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
         // world-space normal sample breaks up the compressed dirt at ankle
         // height, without sliding the shadow or shifting any stone edges.
         vec4 grit=texture2D(relief,q.xz*vec2(.51,.73)+.024*grain.rb);
-        float apron=1.-smoothstep(5.4,6.,-q.z);
-        float raised=clamp(.52+q.y*6.0+pool.g*.4,.14,1.);
+        float apron=1.-smoothstep(5.4,6.,-q.z)+smoothstep(9.,10.,-q.z);
+        float raised=clamp(.52+min(.07,q.y)*6.0+pool.g*.4,.14,1.);
         float loose=apron*(.29+.71*raised);
         vec3 gritNormal=vec3(grit.r-.5,0.,grit.g-.5);
         vec3 paper=texture2D(soil,mat2(.872,.489,-.489,.872)*q.xz*.48).rgb;
@@ -125,6 +125,13 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
           vec3 pigment=texture2D(wash,plane*(q.zy+q.x*vec2(.16,.23))+bend).rgb*d.x
                       +texture2D(wash,plane*q.xz+bend).rgb*d.y
                       +texture2D(wash,plane*(q.xy+q.z*vec2(.27,.19))+bend).rgb*d.z;
+          // Alternate broad washes with finer strata around the upper
+          // bends. Bed coordinates are fixed per rock, not per fragment.
+          float upper=smoothstep(9.,17.,-q.z);
+          float ridges=smoothstep(.18,.84,bed.x);
+          float warmth=smoothstep(.33,.92,bed.y+.27*(grain.r-.55));
+          pigment=mix(pigment,pigment*mix(vec3(.73,.84,.93),vec3(1.08,.99,.85),warmth),
+                      upper*(.43+.57*ridges));
           float crack=1.-smoothstep(.10,.50,pigment.g+.10*pit.a);
           float seam=smoothstep(.30,.62,dry+.16*crack);
           float floorLevel=clamp((-q.z-6.)*.375,0.,1.5)+clamp((-q.z-23.)*.375,0.,1.5)+clamp((-q.z-37.)*.375,0.,1.5);
@@ -143,6 +150,10 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
           paint*=mix(vec3(.69,.735,.84),vec3(1.16,1.13,1.07),screenShade);
           paint*=1.08-.20*dry-.39*tooth-.49*pool.r;
           paint*=1.-pen*(.12+.26*dry);
+          float track=smoothstep(9.7,10.25,-q.z)*(1.-smoothstep(36.7,37.2,-q.z));
+          float gritEdge=track*clamp(pool.g*1.8+pool.r*.4,0.,1.);
+          paint=mix(paint,paint*vec3(1.09,.985,.82),gritEdge);
+          paint*=1.-track*(.055*pool.r+.085*dry);
           paint*=mix(vec3(.71,.735,.76),vec3(1.),d.y);
         #endif
       #endif
@@ -159,8 +170,10 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       paint*=mix(vec3(1.),vec3(.94,.985,1.06),shadeZone);
       paint*=1.+glow*vec3(.60,.39,.13);
       #ifdef CLIFF
-        float lichen=smoothstep(.56,.86, .34*dry+.44*dust+.18*pit.b+.31*max(0.,slope.y)+.18*damp);
-        paint*=mix(vec3(1.),vec3(.64,.77,.62),lichen*shadeZone*.54);
+        float lichen=smoothstep(.47,.84, .34*dry+.44*dust+.18*pit.b+.31*max(0.,slope.y)+.18*damp);
+        float wet=smoothstep(.14,.82,.57*dry+.29*crack+.36*pool.r+.22*damp);
+        paint*=mix(vec3(1.),vec3(.47,.60,.42),lichen*shadeZone*(.36+.46*damp));
+        paint*=mix(vec3(1.),vec3(.54,.65,.72),wet*shadeZone*.56);
       #endif
       diffuseColor.rgb*=max(vec3(.015),paint);
     `).replace('#include <normal_fragment_maps>',`
