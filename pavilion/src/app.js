@@ -1,4 +1,4 @@
-import {atPavilion,standPoint,returnPoint,jarSpot,overlook} from './terrace.js';
+import {atPavilion,standPoint,returnPoint,jarSpot,overlook,viewpoints} from './terrace.js';
 import * as T from 'three';
 import {terrain,randomStream} from './land.js';
 import {valley} from './valley.js';
@@ -16,8 +16,8 @@ const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
 const player={...seat,dir:-.52};
 let renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
-let market=location.hash==="#market";
-let yaw=overlook.yaw,pitch=market?.192:overlook.pitch,zoom=1,twist=0,auto=false,guideIndex=0;
+let market=false;
+let yaw=overlook.yaw,pitch=overlook.pitch,zoom=1,twist=0,auto=false,guideIndex=0;
 let last=0,shadeDirty=true,arm=5.8,turning=0,low=false,slow=0,sleeper;
 let keys=new Set(),joy={x:0,y:0},drag=null,joystick=null;
 const posture=t=>clamp(t,0,1);
@@ -83,6 +83,17 @@ function reset(showTown=false){
   market=showTown;
   mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=market?.192:overlook.pitch;zoom=1;arm=5.8;
   Object.assign(player,seat,{dir:-.52});turning=0;targetMode='';clearInput();say('');showControls()
+}
+function setView([x,n,angle,elevation,scale,dir]){
+  reset();stand=1;mode='walk';
+  yaw=angle;pitch=elevation;zoom=scale;arm=scale*5.7;
+  Object.assign(player,{x,n,dir});
+  showControls();
+}
+function openView(){
+  const id=location.hash.slice(1);
+  if(Object.hasOwn(viewpoints,id))setView(viewpoints[id]);
+  else reset(id==='market');
 }
 function guide(){
   if(auto){manual();say('');return}
@@ -277,7 +288,7 @@ function setupInput(){
   $('joy').onpointerdown=e=>{joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
   $('joy').onpointermove=updateJoy;
   $('joy').onlostpointercapture=()=>{joystick=null;joy={x:0,y:0};$('knob').style.transform=''};
-  addEventListener('hashchange',()=>reset(location.hash==='#market'));
+  addEventListener('hashchange',openView);
   $('act').onclick=standUp;$('reset').onclick=()=>reset();$('guide').onclick=guide;
   $('book').onclick=()=>{pause(true);$('guidebook').showModal()};
   $('close').onclick=()=>$('guidebook').close();$('guidebook').onclose=()=>pause(false);
@@ -306,11 +317,12 @@ async function init(){
   const [cliffs]=await loading;
   scene.updateMatrixWorld(true);
   rocks=cliffs.concat(pavilion.children);
-  setupInput();resize();
+  setupInput();resize();openView();
   if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={
+      ...viewpoints,
       terrace:[3.05,-2.7,.57,.211,1.12,.45],
       approach:[-4.16,-4.47,-.37,.106,1.05,.11],
       descent:[-4.26,-3.44,-2.6,.413,.91,-2.4],
@@ -321,10 +333,7 @@ async function init(){
     };
     window.inspectView=name=>{
       if(!Object.hasOwn(views,name))throw new RangeError('Unknown view');
-      const [x,n,angle,elevation,scale,dir]=views[name];
-      reset();time=3;animation=3;stand=1;mode='walk';
-      yaw=angle;pitch=elevation;zoom=scale;arm=scale*5.7;
-      Object.assign(player,{x,n,dir});
+      setView(views[name]);time=3;animation=3;
       return window.stepGame();
     };
     window.stepGame=(n=1)=>{

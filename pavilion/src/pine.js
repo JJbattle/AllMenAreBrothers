@@ -137,7 +137,7 @@ function paints(){
   return shared;
 }
 
-export function pine(seed=1,clinging=false){
+export function pine(seed=1,clinging=false,distant=false){
   const group=new THREE.Group();
   group.name='Old pine';
   const r=randomFor(seed),s=()=>r()*2-1;
@@ -145,6 +145,11 @@ export function pine(seed=1,clinging=false){
   const v=[],ink=[],t=[],tint=[],idx=[];
   const leaves=[],uv=[],colors=[],ids=[];
   function limb(points,n,root=false){
+    if(distant){
+      // Fine twigs disappear inside the needle fans at this distance.
+      if(n===4&&points[0][3]<.022)return;
+      n=Math.min(n,5);
+    }
     // The centreline and tapers are splined together. Use most of the
     // available rings at the main trunk, preserving angular twig tips.
     if(n>=6){
@@ -301,7 +306,7 @@ export function pine(seed=1,clinging=false){
     m.name=name;m.castShadow=mat!==contour;m.receiveShadow=mat===wood;group.add(m);
   }
   assemble('Ink bark',wood,v,idx,t,tint);
-  assemble('Trunk contour',contour,ink,idx);
+  if(!distant)assemble('Trunk contour',contour,ink,idx);
   assemble('Needles',foliage,leaves,ids,uv,colors);
   return group;
 }

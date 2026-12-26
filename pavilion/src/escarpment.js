@@ -1,3 +1,4 @@
+import {landings,flights} from './descent.js';
 // Rock below the walking surface. Closed contours deliberately overlap the
 // separate boulders, so a high camera can look back through their gaps.
 export function terraceSkirt(crags, stone, random){
@@ -40,7 +41,16 @@ export function terraceSkirt(crags, stone, random){
     [[.045,0,1],[.39,.028,.71],[1.48,.51,.94],[3.8,1.7,.81],[8,3,.81],[15,6,.84]],0xcdd1cc);
   // A second shelf carries the landing and the descending traverse.
   const bank=[[.05,0,1],[.69,.12,.85],[2.3,.55,.87],[5,1.93,.77],[10,4.6,.83],[20,9,.96]];
-  sweep([[-6.66,-12.15,-1.5],[-3.45,-12.15,-1.5],[-3.45,-8.95,-1.5],[-6.66,-8.95,-1.5]],bank,0xcdd1cc);
-  sweep([[-3.54,-12.15,-1.5],[1.32,-12.15,-3.3],[1.32,-8.85,-3.3],[-3.54,-8.85,-1.5]],bank,0xd1d6d0);
+  function shelf(x,n,w,l,sw,se,nw,ne){
+    const corners=[[x-.13,n-.13,sw],[x+w+.13,n-.13,se],[x+w+.13,n+l+.13,ne],[x-.13,n+l+.13,nw]];
+    sweep(corners,bank,0xcdd1cc);
+    // A dark bed below the joints keeps light out between the flagstones.
+    crags.face(corners.map(([u,v,h])=>[u,v,h-.26]),stone(0x797777,.72));
+  }
+  for(const [x,n,z] of landings)shelf(x,n,3,3,z,z,z,z);
+  for(const [x,n,z,count,dir] of flights){
+    const span=count*.4,bottom=z-count*.15;
+    if(dir==='E')shelf(x,n,span,3,z,bottom,z,bottom);
+    else shelf(x,n-span,3,span,bottom,bottom,z,z);
+  }
 }
-

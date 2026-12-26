@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {clear, height, pathTo, translate, end, seat} from "./src/route.js";
 
-import {standPoint as start,atPavilion,jarSpot,returnPoint,practice} from './src/terrace.js';
+import {standPoint as start,atPavilion,jarSpot,returnPoint,practice,viewpoints} from './src/terrace.js';
 const turn={x:4.36,n:16.14};
 assert(clear(start.x,start.n));
 assert(!clear(seat.x,seat.n)); // A seated pose is permitted only during the opening.
@@ -94,7 +94,7 @@ console.log('Stone OK: continuous terrace and stair support, four relief channel
 
 // Sample the non-playable extension on both sides of the turn. It must
 // provide a real landing before the first transverse step drops away.
-import {lowerBend} from './src/descent.js';
+import {lowerBend,landings,flights} from './src/descent.js';
 const stones=[];
 lowerBend((x,n,w,l,z,h)=>stones.push({x,n,w,l,top:z+h}),()=>{},()=>{},(a,b)=>(a+b)/2);
 function level(x,n){
@@ -104,5 +104,38 @@ for(const n of [-11.83,-11.07,-10.84,-9.16]){
   for(const x of [-6.2,-5.1,-3.77])assert(Math.abs(level(x,n)+1.5)<.01);
   for(let i=0;i<12;i++)assert(Math.abs(level(-3.3+.4*i,n)+1.5+.15*(i+1))<.001);
 }
-assert(clear(-5,-8.25)&&!clear(-5,-8.26));
-console.log('Lower bend OK: level landing, 12 scenic steps, original walking limit.');
+// Trace the three-metre-wide scenic road from the foot of the playable
+// stair. Each landing has to meet the previous flight at its actual level.
+let cornerX=-6.5,cornerN=-12,grade=-1.5;
+const near=(a,b)=>assert(Math.abs(a-b)<.001,`${a} should be close to ${b}`);
+assert.equal(landings.length,flights.length);
+assert(flights.length>=2);
+for(const [i,[x,n,z,count,dir]] of flights.entries()){
+  const east=i%2===0;
+  assert.equal(dir,east?'E':'S');
+  near(x,cornerX+(east?3:0));near(n,cornerN);near(z,grade);
+  for(const off of [.29,1.46,2.79]){
+    near(level(cornerX+off,cornerN+1.17),grade);
+    for(let j=0;j<count;j++){
+      const along=(j+.5)*.4;
+      const u=x+(east?along:off),v=n+(east?off:-along);
+      near(level(u,v),grade-.15*(j+1));
+      assert(!clear(u,v));
+    }
+  }
+  cornerX=east?x+count*.4:x;
+  cornerN=east?n:n-count*.4-3;
+  grade-=count*.15;
+}
+for(const x of [-6.12,-5,-3.88]){
+  assert(clear(x,-8.25)&&!clear(x,-8.26));
+  const p={x,n:-8.25};
+  for(let i=0;i<120;i++)translate(p,0,-.04);
+  assert.equal(p.n,-8.25);
+  for(const q of pathTo(p,{x,n:-10.5}))assert(q.n>=-8.25);
+}
+for(const [x,n] of Object.values(viewpoints)){
+  assert(clear(x,n));
+  walk({x,n},start);
+}
+console.log('Lower bend OK: continuous scenic flights, walking and click targets stop above the first turn.');

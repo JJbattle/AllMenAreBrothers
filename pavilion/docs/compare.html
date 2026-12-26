@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>半山酒亭 · 山道与市镇</title>
+<title>半山酒亭 · 山路与松冠</title>
 <style>
 *{box-sizing:border-box}
 :root{font-family:"Songti SC","STSong","Source Han Serif SC","Noto Serif CJK SC",serif;color:#223d3a;background:#f7f5ee;--red:#a23a27}
@@ -55,38 +55,38 @@ footer,h1,#play{display:none}
 <body>
 <main>
 <header>
-<h1><span class="seal">醉打<br>山门</span>半山酒亭<small>山道与市镇</small></h1>
+<h1><span class="seal">醉打<br>山门</span>半山酒亭<small>山路与松冠</small></h1>
 <nav aria-label="选择机位"></nav>
 <a id="play" href="../dist/index.html">进入场景</a>
 </header>
 <div class="view">
-<img id="now" alt="酒亭 0.4"><img id="past" alt="0.3">
-<span class="tag" id="old">0.3</span><span class="tag" id="new">0.4</span>
+<img id="now" alt="酒亭 0.5"><img id="past" alt="0.4">
+<span class="tag" id="old">0.4</span><span class="tag" id="new">0.5</span>
 <div class="rail" aria-hidden="true"><b>‹ ›</b></div>
-<input type="range" min="0" max="100" value="19" id="slide" aria-label="向左拖动看0.4，向右拖动看0.3">
+<input type="range" min="0" max="100" value="19" id="slide" aria-label="向左拖动看0.5，向右拖动看0.4">
 </div>
 <footer>
 <p id="note" aria-live="polite"></p>
 <div class="tools">
-<button data-p="100">0.3</button><button data-p="split">拖动对照</button><button data-p="0">0.4</button>
+<button data-p="100">0.4</button><button data-p="split">拖动对照</button><button data-p="0">0.5</button>
 </div>
 </footer>
 </main>
 <script>
 const scenes=[
- ['opening','开场','对照两版开场构图。亭子移近崖边，左右两条石阶都留在画里。'],
- ['descent','下山','从亭前回看下山口。石阶转弯前先落在平地，低岩沿路边收住视线。'],
- ['bend','转弯','俯看下山石阶，过了转角便沿山腰向东下行。'],
- ['approach','移亭','从下山口回头看，亭子移到左侧，右侧空地直接通往上山的石阶。'],
- ['terrace','空地','站在练拳区一侧看亭子和山道。酒坛和短凳随亭子移到了崖边。'],
- ['market','山镇','沿溪是街市，镇外是田地。进入山镇近景看炊烟和酒幌随风轻动。']
+ ['upper','下山','沿石阶往下看。右手边的山路绕过松树，鲁智深仍在原来的位置停步。'],
+ ['rear','亭后','从亭内望向两柱之间。松冠从下层岩台探上来，枝头还留着一片云海。'],
+ ['incline','转角','从止步处俯看。石阶落在平地上，沿山腰横走一段，再拐向谷底。'],
+ ['overlook','崖边','走到亭后崖边，近处的松枝下还能看见第二层松冠。'],
+ ['opening','全景','从开场看酒亭。左下接来路，右侧上山，松冠之间留出山镇的视线。'],
+ ['market','山镇','从凳边望下去，树梢之上仍看得见街市、溪桥和田地。']
 ];
 const $=s=>document.querySelector(s),slider=$('#slide');
 function show(pos){
   slider.value=pos;
   $('.view').style.setProperty('--pos',pos+'%');
   $('#old').hidden=pos<16;$('#new').hidden=pos>84;$('.rail').hidden=pos==0||pos==100;
-  slider.setAttribute('aria-valuetext','0.3占 '+pos+'%');
+  slider.setAttribute('aria-valuetext','0.4占 '+pos+'%');
   document.querySelectorAll('[data-p]').forEach(button=>button.setAttribute('aria-pressed',(+button.dataset.p===0?pos==0:+button.dataset.p===100?pos==100:pos>0&&pos<100)));
 }
 if(location.protocol!=='file:')$('#play').href='../';
@@ -94,15 +94,15 @@ const game=$('#play').href;
 let serial=0,defaultSplit=19;
 async function scene(index){
   const token=++serial,[id,name,note]=scenes[index];
-  const images=['v04/before/'+id+'.webp','v04/'+id+'.webp'].map(url=>{const img=new Image();img.src=url;return img});
+  const images=['v05/before/'+id+'.webp','v05/'+id+'.webp'].map(url=>{const img=new Image();img.src=url;return img});
   try{await Promise.all(images.map(img=>img.decode()))}catch{if(token===serial)$('#note').textContent='图片未能加载，请重新选择机位。';return}
   if(token!==serial)return;
   $('#past').src=images[0].src;$('#now').src=images[1].src;
   $('#note').textContent=note;
   document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',index===i));
-  $('#play').href=game+(id==='market'?'#market':'');
+  $('#play').href=game+(id==='opening'?'':'#'+id);
   $('#play').textContent=id==='market'?'山镇近景':'进入场景';
-  defaultSplit=id==='opening'?19:id==='market'?28:42;
+  defaultSplit=id==='upper'?19:id==='rear'?23:id==='incline'?28:34;
   show(defaultSplit);
 }
 scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>{

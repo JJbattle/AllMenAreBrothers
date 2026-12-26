@@ -19,3 +19,12 @@ export const practice={x:-.9,n:-.5,width:8,depth:6};
 
 // The valley's two projected shells share the opening viewpoint.
 export const overlook={eye:[8.72,5.98,13.86],yaw:.69,pitch:.216};
+
+// Reproduce the four walkable views on the comparison sheet.
+// [east, north, yaw, pitch, zoom, facing]
+export const viewpoints={
+  upper:[-5.35,-6.16,-1.59,.223,.94,1.62],
+  rear:[-4.03,5.54,-.035,.397,1,-1.57],
+  incline:[-4.81,-8.23,-1.97,.68,1.38,2.01],
+  overlook:[-6.05,5.42,.055,.72,1.14,-1.1]
+};

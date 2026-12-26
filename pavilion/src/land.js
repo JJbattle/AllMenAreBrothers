@@ -1,3 +1,4 @@
+import {lowerSpurs} from './lowerSpurs.js';
 import {underRoof,origin} from './terrace.js';
 import * as T from 'three';
 import rockURL from '../assets/stone.webp';
@@ -92,15 +93,36 @@ export async function terrain(scene,clock){
   }
   const r=randomStream(75412),range=(a,b)=>a+r()*(b-a);
   const crags=new Batch(),paving=new Batch(),earth=new Batch(),leaves=new Batch(), tufts=new Batch();
-  const trees=[],colliders=[];
+  const trees=[],colliders=[],groves=new Map();
   const herb=randomStream(82),brush=wildflowers(herb);
   const relief=stoneRelief(), bed=randomStream(54189);
   function plant(x,n,z,size,angle,variant=0){
-    if(!trees[variant])trees[variant]=variant===2?pine(34,true):pine(34+variant*118);
-    const tree=trees[variant].clone();
+    const below=z< -2.9;
+    const key=variant+(below?3:0);
+    if(!trees[key])trees[key]=variant===2?pine(34,true):pine(34+variant*118,false,below);
+    if(below){
+      // Keep the two faces independently cullable. Beneath the ledge the
+      // crowns share geometry, use simpler branches and cast no shadows.
+      const id=(n< -10?'south':'west')+key;
+      if(!groves.has(id))groves.set(id,{source:trees[key],matrices:[]});
+      const matrix=new T.Matrix4().makeRotationY(angle);
+      matrix.scale(new T.Vector3(size,size,size)).setPosition(x,z,-n);
+      groves.get(id).matrices.push(matrix);
+      return;
+    }
+    const tree=trees[key].clone();
     tree.position.set(x,z,-n);tree.rotation.y=angle;tree.scale.setScalar(size);
     if(size<.52)tree.traverse(o=>o.castShadow=false);
     scene.add(tree)
+  }
+  function addGroves(){
+    for(const {source,matrices} of groves.values())for(const part of source.children){
+      const batch=new T.InstancedMesh(part.geometry,part.material,matrices.length);
+      batch.name='Lower pine / '+part.name;
+      matrices.forEach((matrix,i)=>batch.setMatrixAt(i,matrix));
+      batch.computeBoundingSphere();
+      scene.add(batch);
+    }
   }
   // Layered fractured slabs with a shared bedding direction and chipped edges.
   function block(x,n,base,rx,ry,h,leanX=.22,leanN=.08,tone=1) {
@@ -173,7 +195,7 @@ export async function terrain(scene,clock){
     if(x<3.85)slab(x,5.55,.94,.46,-.22,.32);
     if(x> -3.45)slab(x,-5.06,.939,.48,-.48,.49);
   }
-  // Tilted faces below the terrace, the broken downward path and the eastern ridge.
+  // Tilted faces below the terrace, the descending path and the eastern ridge.
   for(let n=-10;n<8;n+=1.52) {
     block(-8.1,n,-8,1.27,1.61,range(6.41,7.4),-.18,.31);
     block(-10,n,-13,2.01,1.94,range(8,10.38),-.33,.36,.93);
@@ -248,7 +270,8 @@ export async function terrain(scene,clock){
     if(underRoof(x,n,.13))continue;
     const z=height(x,n);
     if(i%2===0)grass(x,n,z-.043,range(.1,.74));
-    if(i%3===0)block(x,n,z-.067,range(.044,.24),range(.09,.21),range(.068,.28),.15,.15,.82);
+    // Keep loose stones on the inner edge, off the vertical face of the west curb.
+    if(i%3===0)block(max(x,-6.78),n,z-.067,range(.044,.24),range(.09,.21),range(.068,.28),.15,.15,.82);
     if(i%3===1){
       // Fine cool stonecrop, yellow blossoms and dry seed heads at the margins.
       ground.stain(x,n,.4,.34,.63);
@@ -308,7 +331,9 @@ export async function terrain(scene,clock){
     const n=-7.8+i*.86;
     block(-11.3,n,-8.6,range(1.3,2.23),range(1.1,1.91),range(3.65,5.9),.25,-.3,.89);
   }
-  lowerBend(slab,block,grass,range);
+  lowerBend(slab,block,grass,range,plant);
+  lowerSpurs(block,plant);
+  addGroves();
   for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
     const mesh=batch.mesh(surface(rock,soil,type,shade,clock,ground.map,relief),type);scene.add(mesh);
     if(batch===crags)colliders.push(mesh);
