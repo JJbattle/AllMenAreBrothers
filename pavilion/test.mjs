@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {clear, height, pathTo, translate, end, seat} from "./src/route.js";
+import {clear, height, pathTo, translate, end, seat, lane} from "./src/route.js";
 
 import {standPoint as start,atPavilion,jarSpot,returnPoint,practice,viewpoints} from './src/terrace.js';
 const turn={x:4.36,n:16.14};
@@ -56,6 +56,38 @@ console.log("Route OK: 10 uphill steps, boundaries and bench / pillar / jar coll
 import * as T from 'three';
 import {terraceSkirt} from './src/escarpment.js';
 import {stoneRelief} from './src/relief.js';
+import {uphillBed} from './src/uphill.js';
+
+// Check the bed in isolation. Neither a stray stone nor a grass card should
+// mask a hole, even at bends where the route changes width and direction.
+const bedVertices=[];
+uphillBed(points=>{
+  for(const i of [0,1,2,0,2,3]){
+    const [x,n,z]=points[i];
+    bedVertices.push(x,z,-n);
+  }
+});
+const bedGeo=new T.BufferGeometry();
+bedGeo.setAttribute('position',new T.Float32BufferAttribute(bedVertices,3));
+const bedMesh=new T.Mesh(bedGeo,new T.MeshBasicMaterial());
+const down=new T.Raycaster(new T.Vector3(),new T.Vector3(0,-1,0));
+function soilHeight(x,n){
+  down.ray.origin.set(x,4,-n);
+  const hit=down.intersectObject(bedMesh,false)[0];
+  assert(hit,'Missing uphill soil at '+x+','+n);
+  return hit.point.y;
+}
+for(let i=0;i<170;i++){
+  const n=6.05+i*.1,[west,east]=lane(n);
+  const grade=Math.min(1.5,(n-6)*.375);
+  for(const d of [0,.25,.45,.7,1,1.25]){
+    for(const x of [west-d,east+d])assert(soilHeight(x,n)>=grade-.036);
+  }
+}
+for(const [x,n] of [[3.433,11.269],[3.756,10.806],[6.525,13.256]]){
+  assert(Math.abs(soilHeight(x,n)-1.5)<.001);
+}
+console.log('Uphill bed OK: both shoulders, 2040 downward rays and three formerly exposed spots.');
 
 const positions=[];
 let seed=941;

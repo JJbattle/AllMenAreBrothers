@@ -16,7 +16,7 @@ h1{font-size:clamp(22px,2vw,32px);display:flex;align-items:center;gap:.65rem;let
 small{font-size:16px;font-weight:400;padding-left:1em;border-left:1px solid #bec5ba;letter-spacing:.12em}
 a{text-decoration:none;color:inherit}
 #play{color:#fffaf0;background:#274943;padding:10px 18px;letter-spacing:.12em;border-radius:3px}
-nav{gap:clamp(10px,2.2vw,36px)}
+nav{gap:clamp(10px,1.8vw,30px)}
 button{appearance:none;color:inherit;border:0;background:none;font:inherit;padding:8px 0;cursor:pointer}
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #c18050;outline-offset:3px}
 button[aria-pressed=true]{color:var(--red);font-weight:bold;box-shadow:inset 0 -2px var(--red)}
@@ -36,13 +36,13 @@ p{margin:0;line-height:1.5}
 .tools{white-space:nowrap;display:flex;gap:1.25rem}
 #note{color:#586864}
 @media(max-width:950px){header{gap:8px}small{display:none}footer{font-size:15px}.tools{gap:1em}#note{font-size:14px}}
-@media(max-width:680px) and (orientation:portrait){
+@media(max-width:740px) and (min-height:521px){
 main{padding:4vh 0;min-width:0;width:100%}header{flex-wrap:wrap;margin:0 4vw 18px}small{display:inline;font-size:14px}
 nav{order:3;width:100%;gap:6px;margin-top:12px;padding-inline:1vw}
 footer{flex-direction:column-reverse;margin:14px 4vw;text-align:center;gap:15px}
 .tools{gap:2.6em}#play{padding:9px 12px}h1{gap:8px}.tag{font-size:13px;top:9px;left:10px}#new{right:10px}
 }
-@media(max-width:365px){small{display:none}nav{font-size:14px}}
+@media(max-width:390px){small{display:none}nav{font-size:14px}}
 @media(max-height:520px) and (orientation:landscape){
 main{padding:0;width:min(calc(100svh * 16/9),100vw);min-width:0}
 header{position:absolute;bottom:0;left:0;right:0;margin:0;z-index:4;pointer-events:none;justify-content:center}
@@ -78,6 +78,7 @@ const scenes=[
  ['rear','亭后','从亭内望向两柱之间。松冠从下层岩台探上来，枝头还留着一片云海。'],
  ['incline','转角','从止步处俯看。石阶落在平地上，沿山腰横走一段，再拐向谷底。'],
  ['overlook','崖边','走到亭后崖边，近处的松枝下还能看见第二层松冠。'],
+ ['landing','阶顶','看鲁智深脚下和左侧松根之间。石阶两旁的泥土一直铺到岩壁下，碎石也落在了地面上。','v051','0.5','0.5.1'],
  ['opening','全景','从开场看酒亭。左下接来路，右侧上山，松冠之间留出山镇的视线。'],
  ['market','山镇','从凳边望下去，树梢之上仍看得见街市、溪桥和田地。']
 ];
@@ -86,18 +87,22 @@ function show(pos){
   slider.value=pos;
   $('.view').style.setProperty('--pos',pos+'%');
   $('#old').hidden=pos<16;$('#new').hidden=pos>84;$('.rail').hidden=pos==0||pos==100;
-  slider.setAttribute('aria-valuetext','0.4占 '+pos+'%');
+  slider.setAttribute('aria-valuetext',$('#old').textContent+' 占 '+pos+'%');
   document.querySelectorAll('[data-p]').forEach(button=>button.setAttribute('aria-pressed',(+button.dataset.p===0?pos==0:+button.dataset.p===100?pos==100:pos>0&&pos<100)));
 }
 if(location.protocol!=='file:')$('#play').href='../';
 const game=$('#play').href;
 let serial=0,defaultSplit=19;
 async function scene(index){
-  const token=++serial,[id,name,note]=scenes[index];
-  const images=['v05/before/'+id+'.webp','v05/'+id+'.webp'].map(url=>{const img=new Image();img.src=url;return img});
+  const token=++serial,[id,name,note,folder='v05',past='0.4',now='0.5']=scenes[index];
+  const images=[folder+'/before/'+id+'.webp',folder+'/'+id+'.webp'].map(url=>{const img=new Image();img.src=url;return img});
   try{await Promise.all(images.map(img=>img.decode()))}catch{if(token===serial)$('#note').textContent='图片未能加载，请重新选择机位。';return}
   if(token!==serial)return;
   $('#past').src=images[0].src;$('#now').src=images[1].src;
+  $('#past').alt=name+' '+past;$('#now').alt=name+' '+now;
+  $('#old').textContent=$('[data-p="100"]').textContent=past;
+  $('#new').textContent=$('[data-p="0"]').textContent=now;
+  slider.setAttribute('aria-label','向左拖动看'+now+'，向右拖动看'+past);
   $('#note').textContent=note;
   document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',index===i));
   $('#play').href=game+(id==='opening'?'':'#'+id);

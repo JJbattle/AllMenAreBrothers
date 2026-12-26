@@ -1,3 +1,4 @@
+import {uphillBed,uphillGrade} from './uphill.js';
 import {lowerSpurs} from './lowerSpurs.js';
 import {underRoof,origin} from './terrace.js';
 import * as T from 'three';
@@ -171,10 +172,7 @@ export async function terrain(scene,clock){
   }
   // A gently worn central space. The masonry gradually breaks up at the cliff.
   earth.face([[-7,-5,0],[7.5,-5,0],[7.5,6,0],[-7,6,0]],mul(0xf2f3f7,1.02));
-  for(let i=0;i<16;i++){
-    const n=10+i*.82,[a,b]=lane(n),[c,d]=lane(n+.82);
-    earth.face([[a-.2,n,1.5],[b+.2,n,1.5],[d+.2,n+.82,1.5],[c-.2,n+.82,1.5]],mul(0xe3e8eb,.97));
-  }
+  uphillBed((points,tones)=>earth.face(points,tones.map(t=>mul(0xe3e8eb,t))));
   for(const [start,left,level] of [[-9,-6.5,-1.5],[6,4.5,0]]) {
     for(let i=0;i<10;i++) {
       const z=level+i*.15, n=start+.4*i;
@@ -268,7 +266,8 @@ export async function terrain(scene,clock){
     if(i%5===0){x=range(-6.5,4.1);n=range(5.71,6)}
     if(i%9===0){x=range(-3,7);n=range(-5,-4.68)}
     if(underRoof(x,n,.13))continue;
-    const z=height(x,n);
+    // Outside the curb, plant on the sloping soil, not at foot height.
+    const z=n>6?uphillGrade(n):height(x,n);
     if(i%2===0)grass(x,n,z-.043,range(.1,.74));
     // Keep loose stones on the inner edge, off the vertical face of the west curb.
     if(i%3===0)block(max(x,-6.78),n,z-.067,range(.044,.24),range(.09,.21),range(.068,.28),.15,.15,.82);
@@ -340,7 +339,7 @@ export async function terrain(scene,clock){
   }
   for(let s of [1,-1])for(let i=0;i<57;i++){
     const n=herb()*14+5.9,x=lane(n)[s===1?1:0]-s*(herb()*.25-.09);
-    const z=(n<6?0:n<10?.15*Math.ceil((n-6)/.4):1.5);
+    const z=uphillGrade(n);
     const size=.1+herb()**2*(n<10?.26:.37);
     brush.add(x,n,z+.004,size,Math.floor(herb()*4));
     ground.stain(x,n,size*.63,size*.64,.65);
