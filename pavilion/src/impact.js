@@ -15,6 +15,7 @@ export function enableSound(){
 }
 function sound(type){
   if(ctx?.state!=='running')return;
+  const air=type==='miss'||type==='dodge';
   const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='land'||type==='clay'||type==='down'||type==='stamp'||type==='burst';
   const t=ctx.currentTime,len=drum?1.42:wood?.45:heavy?.31:.175;
   function play(node,out,vol,tau){
@@ -27,8 +28,9 @@ function sound(type){
   }
   const n=ctx.createBufferSource(),f=ctx.createBiquadFilter();
   n.buffer=noise;f.type='lowpass';f.frequency.value=wood?1850:drum?530:1100;
-  n.connect(f);play(n,f,drum?.48:type==='miss'?.16:.63,wood?.35:.21);
-  if(type==='miss')return;
+  if(type==='dodge'){f.type='bandpass';f.frequency.setValueAtTime(2400,t);f.frequency.exponentialRampToValueAtTime(510,t+.18)}
+  n.connect(f);play(n,f,drum?.48:air?.16:.63,wood?.35:.21);
+  if(air)return;
   if(type==='clay'){
     // A short brittle attack over the low thump.
     const chip=ctx.createBufferSource(),band=ctx.createBiquadFilter();
@@ -85,8 +87,9 @@ export function makeImpact(scene){
     age+=dt;ripple+=dt;clayAge+=dt;
     for(const hit of events){
       sound(hit.type);
-      if(hit.type==='land'||hit.type==='stamp'||hit.type==='burst'){
-        ripple=0;radius=hit.type==='burst'?2.8:hit.type==='land'?1.18:1.69;
+      if(['land','stamp','burst','dodge'].includes(hit.type)){
+        ripple=0;radius=hit.type==='burst'?2.8:hit.type==='land'?1.18:hit.type==='dodge'?.84:1.69;
+        halo.material.color.setHex(hit.type==='dodge'?0x93ffdc:hit.type==='burst'?0xffda86:0xd4b98c);
         halo.position.set(hit.x,hit.y-(hit.type==='burst'?1.18:0),hit.z);
       }
       if(hit.type==='clay'){

@@ -15,7 +15,7 @@ export function contest(b,h,a,dt){
   b.axis=Math.atan2(dx,dn);
   b.pair={x:(a.x+h.x)/2,n:(a.n+h.n)/2,gap:Math.hypot(dx,dn)};
   b.guard=false;b.grapple=null;b.resume=null;
-  b.charge=b.chain=b.pressure=b.burst=b.cool=b.hurt=b.grace=b.slam=b.punch=b.step=0;
+  b.replyTime=b.braced=b.charge=b.chain=b.pressure=b.burst=b.cool=b.hurt=b.grace=b.slam=b.punch=b.step=0;
   a.repeat=a.fly=a.force=a.swing=a.hurt=a.run=a.parry=0;a.held=false;
  }
  const {gap}=b.pair,dx=sin(b.axis),dn=cos(b.axis);

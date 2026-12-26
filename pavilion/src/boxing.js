@@ -1,3 +1,4 @@
+import {offer,spend,canBurst,canStep,advanceStep,burstTime,burstContact} from './defense.js';
 import {aimThrow,launch,advanceThrow} from './throws.js';
 import {contest,ramp} from './contest.js';
 import {drum,muster,prepare,charge,inLane,commit,contact,period} from './formation.js';
@@ -17,9 +18,9 @@ export class Boxing{
   this.stage=stage;this.limit=limit;this.time=0;this.age=0;this.hp=12;this.index=0;
   this.enemies=spots.map(([x,n],i)=>({i,x,n,dir:0,hp:rules[stage][1],rest:.46+i*.27,down:0,hurt:0,swing:0,run:0,distance:0,ready:true,fly:0}));
   this.events=[];this.beat=0;this.charge=0;this.combo=0;this.punch=this.step=this.hurt=this.cool=this.chain=this.pressure=this.burst=this.freeze=0;
-  this.heldAge=0;this.grapple=null;this.volley=1.65;this.volleyCount=0;this.lock=null;
+  this.replyTime=this.braced=this.side=0;this.heldAge=0;this.grapple=null;this.volley=1.65;this.volleyCount=0;this.lock=null;
  }
- get pose(){return {ready:true,finish:this.finale,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,hurt:this.hurt,guard:this.guard,
+ get pose(){return {ready:true,finish:this.finale,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,side:this.side,hurt:this.hurt,guard:this.guard,braced:this.braced,
   grab:this.action==='grab'?this.punch:0,grip:!!this.grapple,close:this.close,slam:this.slam,burst:this.burst,contest:this.clash||0,shared:this.shared}}
  get title(){return this.bare?'鲁达 · 太祖长拳':rules[this.stage][0]}
  emit(type,a){this.events.push({type,x:a.x,z:-a.n})}
@@ -36,9 +37,9 @@ export class Boxing{
     this.finale={kind,foe:a,dir:angle(h,a),time:0};
    }
   }
-  a.held=false;a.stun=0;a.hurt=1;a.pending=0;a.rest=a.repeat>=2?.94:.43;a.swing=0;a.dir=angle(a,h);
+  a.held=false;a.stun=0;a.hurt=1;a.reeling=!!this.burst;a.pending=0;a.rest=a.repeat>=2?.94:.43;a.swing=0;a.dir=angle(a,h);
   a.force=force;a.forceDir=angle(h,a);
-  if(!this.finale)this.emit(impact||(a.hp&&!force?'punch':'down'),a);
+  if(!this.finale&&!this.burst)this.emit(impact||(a.hp&&!force?'punch':'down'),a);
   this.freeze=force?.065:.036;
  }
  releaseGrip(){
@@ -114,25 +115,37 @@ export class Boxing{
   if(!this.lock?.hp)this.lock=null;
   const standing=a=>!a.fly&&!a.grounded;
   const target=this.lock&&standing(this.lock)?this.lock:live.find(standing)||first;
-  for(const k of ['cool','chain','pressure','burst','hurt'])this[k]=max(0,this[k]-dt*(k==='hurt'?3.8:1));
-  this.guard=!!input.guard&&!this.punch&&!this.step;
+  if(this.replyTime>0&&(this.replyTime-=dt)<=0)spend(this);
+  for(const k of ['cool','chain','pressure','braced','hurt'])this[k]=max(0,this[k]-dt*(k==='hurt'?3.8:1));
+  this.guard=!!input.guard&&!this.punch&&!this.step&&!this.burst;
+  if(!this.guard)this.pressure=0;
   this.slam=max(0,(this.slam||0)-dt*2.2);
   if(this.grapple)this.clinch(dt,h,input,live);
   if(this.guard||this.lock&&!this.punch&&!this.grapple)h.dir=angle(h,target);
-  if(this.guard&&this.pressure&&input.attack&&!this.cool){
-   this.consumed=true;this.chain=0;this.resume=null;this.burst=.42;this.cool=.74;this.pressure=0;this.hurt=0;
-   this.emit('burst',h);
-   for(const a of live)if(standing(a)&&dist(h,a)<2.8)this.hit(a,h,1,big?0:10);
+  if(canBurst(this)&&input.attack){
+   this.consumed=true;this.guard=false;this.chain=0;spend(this);
+   this.action='burst';this.burst=burstTime;this.cool=.74;this.hurt=this.braced=0;
   }
-  if(input.step&&!this.grapple&&!this.cool&&this.charge){
-   this.punch=this.charge=0;this.power=false;this.resume=this.beat;
+  if(this.burst){
+   const old=this.burst;
+   this.burst=max(0,old-dt);
+   if(old>burstTime-burstContact&&this.burst<=burstTime-burstContact){
+    this.emit('burst',h);
+    for(const a of live)if(standing(a)&&dist(h,a)<2.8)this.hit(a,h,1,big?0:10);
+   }
   }
-  if(input.step&&!this.grapple&&!this.cool&&!this.punch){
-   this.step=.001;this.cool=.42;this.stride=input.move??(angle(h,target)+PI/2);
+  const startStep=input.step&&canStep(this);
+  if(startStep){
+   if(this.charge){
+    this.punch=this.charge=0;this.power=false;offer(this,this.beat,.92);
+   }
+   this.guard=false;this.pressure=this.braced=0;
+   this.departure={x:h.x,n:h.n};
+   this.cool=.42;this.stride=input.move??(angle(h,target)+PI/2);
+   this.side=sin(h.dir-this.stride);
   }
-  if(this.step){
-   slide(h,this.stride,dt*7.2*sin(PI*this.step));this.step+=dt/.26;
-   if(this.step>=1)this.step=0;
+  if(startStep||this.step){
+   advanceStep(this,h,dt);
   }else if(!this.grapple&&!this.punch&&!this.burst&&!this.guard&&this.hurt<.5){
    const action=input.grab?'grab':input.heavy?'heavy':input.attack?'jab':'';
    if(action&&standing(target)){
@@ -143,7 +156,7 @@ export class Boxing{
      this.action=action;this.foe=foe;this.punch=.001;
      this.consumed=true;
      this.beat=action==='jab'?(this.resume??(this.chain?(this.beat+1)%4:0)):3;
-     this.resume=null;this.charge=0;this.power=false;this.released=false;
+     spend(this);this.braced=this.charge=0;this.power=false;this.released=false;
      this.combo=[0,1,0,2][this.beat];
      this.throwDir=input.move;
     }
@@ -162,7 +175,8 @@ export class Boxing{
    }
    const stamp=this.beat===2,heavy=this.combo===2||this.power;
    if(t<.46&&foe.hp){
-    approach(h,foe,dt*2.9,big?1.36:.95);h.dir=angle(h,foe);
+    if(!hold||t<.2)approach(h,foe,dt*2.9,big?1.36:.95);
+    h.dir=angle(h,foe);
     if(this.punch>=.46){
      if(stamp)this.emit('stamp',h);
      let landed=false;
@@ -185,17 +199,18 @@ export class Boxing{
        a.repeat=0;a.parry=.23;a.rest=0;this.age=this.time;
        this.emit('block',a);this.freeze=.055;landed=true;break;
       }
-      if(dual&&a.swing&&!heavy)continue;
+      if(dual&&a.swing&&a.swing<contact&&!heavy)continue;
       if(big&&!a.open&&(!a.swing||!heavy)){this.emit('block',a);landed=true;continue}
       if(big&&counter){a.open=1.7;a.rest=2}
       // The charged stamp leaves a fresh three-HP opponent standing for
       // a follow-up. A burst still launches the group away from the hero.
       const pin=wide&&['line','flank','court','road','reinforce'].includes(stage);
       const damage=pin?1:grab&&counter?4:this.power?3:heavy?2:1;
+      const intercepted=counter&&a.swing<contact&&this.action==='heavy';
       this.hit(a,h,damage,big||stamp?0:heavy?3.5:0);
       if(pin&&a.hp)a.stun=a.rest=1.3;
       else if(wide)a.rest=1.3;
-      if(counter&&this.action==='heavy')this.resume=3;
+      if(intercepted)offer(this,3,1.04);
       if(grab||this.power&&this.beat===3&&!big&&!dual){
        launch(this,h,a,grab?this.throwDir:h.dir,live);
       }
@@ -216,14 +231,20 @@ export class Boxing{
   for(const a of enemies){
    const x=a.x,n=a.n;
    a.parry=max(0,(a.parry||0)-dt);
-   a.hurt=max(0,a.hurt-dt*3.8);a.rest=max(0,a.rest-dt);a.open=max(0,(a.open||0)-dt);
+   a.hurt=max(0,a.hurt-dt*(a.reeling?1.92:3.8));a.rest=max(0,a.rest-dt);a.open=max(0,(a.open||0)-dt);
    if(a.held)continue;
    if(a.stun>0){a.stun=max(0,a.stun-dt);a.run=0;continue}
    if(a.grounded&&a.hp){
     a.grounded=max(0,a.grounded-dt);a.down=min(1,a.grounded*2);a.run=0;continue;
    }
    if(a.fly>0){advanceThrow(this,a,dt,live);continue}
-   if(a.force){slide(a,a.forceDir,a.force*dt);a.force*=Math.exp(-9*dt)}
+   // Integrate exponential drag, so a long frame does not throw troops
+   // farther. Burst victims recover only after the outward push settles.
+   if(a.force){
+    const decay=Math.exp(-9*dt);
+    slide(a,a.forceDir,a.force*(1-decay)/9);
+    a.force=a.force*decay<.001?0:a.force*decay;
+   }
    if(!a.hp){a.down=min(1,a.down+dt*1.8);this.limit(a);continue}
    const d=dist(a,h),rank=live.indexOf(a),reach=big?3.6:dual&&!this.bare?2.42:this.bare?1.6:2;
    if(a.pending>0&&(a.pending-=dt)<=0&&!a.hurt){a.pending=0;a.swing=.001;a.dir=angle(a,h)}
@@ -256,22 +277,36 @@ export class Boxing{
     if(old<contact&&a.swing>=contact){
      if(this.bare&&a.variant===2)this.emit('stamp',a);
      if(big)a.open=1.25;
-     const facing=cos(a.dir-angle(a,h));
-     if(this.step&&dist(a,h)<reach+.65)this.resume=2;
-     const connects=army?inLane(a,h):dist(a,h)<reach&&facing>(a.variant===1?-.1:a.variant===0?.76:.46);
-     if(connects&&!this.step&&!this.burst){
+     const covers=p=>army?inLane(a,p):dist(a,p)<reach&&
+      cos(a.dir-angle(a,p))>(a.variant===1?-.1:a.variant===0?.76:.46);
+     const connects=covers(h);
+     // The attack must actually cross the current or vacated position.
+     if(this.step&&(connects||covers(this.departure))){
+      if(!rankHit){
+       this.emit('dodge',h);offer(this,2,.86);
+       if(army)rankHit=true;
+      }
+     }else if(connects&&!this.step&&!this.burst){
       // A rank of overlapping spear points gives a single impulse and
       // hit sound, even when more than one point reaches the target.
       if(!rankHit&&(this.guard||!this.grace)){
        if(army)rankHit=true;
-       this.emit(this.guard?'block':'staff',h);
+       if(this.guard){
+        h.dir=angle(h,a);
+        this.emit('block',{x:h.x+.35*sin(h.dir),n:h.n+.35*cos(h.dir)});
+        this.braced=.23;this.pressure=.58;offer(this,1,.78);
+        this.freeze=.036;
+       }else this.emit('staff',h);
        slide(h,a.dir,this.guard?.09:.33);
       }
-      if(this.guard){this.pressure=.58;this.resume=1}
       if(!this.guard&&!this.grace){
        if(this.grapple){
         this.grapple.rest=.38;this.grapple.down=0;this.slam=0;
         this.releaseGrip();
+       }
+       spend(this);this.chain=this.braced=0;
+       if(this.charge){
+        this.charge=this.punch=0;this.power=false;this.released=true;
        }
        this.hp=max(0,this.hp-rules[stage][2]);this.hurt=1;this.grace=.43;
        if(!this.hp)this.lost=true;

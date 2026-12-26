@@ -1,3 +1,4 @@
+import {burstTime,burstContact} from './defense.js';
 import {catchTime,release,resetTime,ramp} from './contest.js';
 // Lu Zhishen. All joints and cloth are authored in metres, +Z forward.
 // Each rigid part is packed into one vertex-coloured geometry at construction.
@@ -517,7 +518,12 @@ export function makeMonk(){
     const v=fight?.contest||0;
     const brace=ramp(v,0,catchTime)*(1-ramp(v,release,release+.29));
     const recoil=sin(PI*ramp(v,release,resetTime));
-    if(v)walk=0;
+    const block=ease(fight?.braced||0,0,.23);
+    const spread=fight?.burst?burstTime-fight.burst:0;
+    const push=ease(spread,.015,burstContact)*(1-ease(spread,.17,burstTime));
+    const tuck=fight?.burst?1-ease(spread,0,burstContact):0;
+    const side=(fight?.side||0)*(stance?.dash||0);
+    if(v||fight?.step||fight?.guard||fight?.burst)walk=0;
     if(stance)walk*=1-max(stance.reach,stance.dash,stance.hurt);
     const dt=last===null?0:clamp(time-last,0,.1);
     last=time; stride+=dt*8.45*clamp(walk*1.65,0,1);
@@ -542,6 +548,14 @@ export function makeMonk(){
       pelvis.position.z=hit.drive*reach-.046*wind-.042*hurt;
       upper.rotation.set(.084+hit.lean*reach+.21*dash-.34*hurt,
         -.09+twist+.20*hurt,.043*hit.side*(reach-wind)+.095*hurt,'YXZ');
+      // Absorb the staff with bent elbows and a loaded rear leg. The
+      // outward palm sweep reaches its widest point on the burst tick.
+      pelvis.position.y-=.065*block+.14*tuck+.038*push;
+      pelvis.position.z-=.065*block+.033*tuck;
+      pelvis.position.x+=.063*side;
+      upper.rotation.x+=.12*tuck-.17*block-.096*push;
+      upper.rotation.z-=.24*side;
+      upper.rotation.y+=.16*side;
       if(fight.grip){
         const load=sin(PI*(fight.close||0));
         upper.rotation.y-=.34*load;
@@ -578,6 +592,9 @@ export function makeMonk(){
         ankle.x+=s*plant*(.067+.046*stance.dash);
         ankle.z+=s*plant*(.152+.058*stance.reach+.095*stance.dash);
         ankle.y+=.104*stance.dash*(s>0?.65:1);
+        ankle.x+=s*(.052*block+.065*(push+tuck))+.05*side;
+        ankle.z+=s*.058*block;
+        ankle.y+=.056*max(0,s*side);
       }
       if(v){
         ankle.x+=s*.057*brace;
@@ -652,8 +669,9 @@ export function makeMonk(){
         pole.lerp(V(-1,-.48,-.42),present);
       }
       if(fight?.stamp)wrist.set(.37*s,.17,.18);
-      if(fight?.guard)wrist.set(s*.13,.59,.426);
-      if(fight?.burst)wrist.set(s*(.27+.49*sin(PI*fight.burst/.42)),.41,.33);
+      if(fight?.guard||tuck)wrist.lerp(V(s*(.13+.046*block),.59-.075*tuck,
+        .426-.096*block-.074*tuck),fight.guard?1:tuck);
+      if(push)wrist.lerp(V(.774*s,.416,.31),push);
       if(fight?.grab)wrist.lerp(V(s*.19,.39,.68),sin(PI*fight.grab));
       if(fight?.grip){
         wrist.set(.14*s,.39,.56);

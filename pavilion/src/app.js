@@ -1,3 +1,4 @@
+import {reaction,response,canStep} from './defense.js';
 import {ranks,frameRanks,flankEntry} from './formation.js';
 import {frameGate,finishGuardians,finisherCamera,duration as finishTime} from './guardians.js';
 import {ramp,release,resetTime} from './contest.js';
@@ -142,6 +143,11 @@ function begin(stage){
   if(stage==='road')yaw=-.83;
   showControls();
 }
+function setReply(label=''){
+ const text=$('reply');
+ if(text.textContent!==(label||'出拳'))text.textContent=label||'出拳';
+ $('punch').classList.toggle('reply',!!label);
+}
 function battleUI(){
   const a=boxing;
   document.body.classList.remove('changing');
@@ -163,7 +169,17 @@ function battleUI(){
     info.drill='连点出拳 · 演练长拳';info.post=a.lock?'重拳震亭':'锁定亭柱';
     info.giants=alive.some(e=>e.open)?'失衡 · 追击':'举拳时重击破招';
   }
-  $('tally').textContent=a.windup?(a.windup.slam?'摔':'抓打'):a.grapple?(touch?'出拳抓打 · 重拳摔 · 摇杆选向松手投':'J 抓打 · U 摔 · 松 I 投'):a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?(a.finale?.label||'破'):a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
+  setReply(response(a));
+  let status;
+  if(a.lost)status='力竭 · 再战';
+  else if(finish)status=a.finale?.label||'破';
+  else if(a.windup)status=a.windup.slam?'摔':'抓打';
+  else if(a.grapple)status=touch?'出拳抓打 · 重拳摔 · 松手投':'J 抓打 · U 摔 · 松 I 投';
+  else if(a.charge>.23)status=['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat];
+  else if(!a.clash&&!a.landing)status=reaction(a);
+  const progress=info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length);
+  const label=status||a.title+'　'+progress;
+  if($('tally').textContent!==label)$('tally').textContent=label;
   $('health').hidden=['drill','post'].includes(a.stage);
   $('blood').style.width=a.hp/12*100+'%';
   $('enemy').style.width=a.enemies.reduce((s,e)=>s+e.hp,0)/(a.enemies.length*rules[a.stage][1])*100+'%';
@@ -200,7 +216,7 @@ function battleTick(dt,moved){
  if(a.consumed){attackBuffer=0;taps.delete('grab');taps.delete('heavy')}
  if(a.step)stepBuffer=0;
  if(a.lost||a.landing||finish)Object.assign(p,a.still??={x:p.x,n:p.n});
- for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+(e.type==='stamp'||e.type==='land'?.055:1.24);
+ for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+(['stamp','land','dodge'].includes(e.type)?.055:1.24);
  fight.events.push(...a.events);a.events=[];
  if(finish){
   finish+=dt;
@@ -274,6 +290,7 @@ function say(msg,duration=3300){
 function showControls(){
   if(ending)return;
   if(boxing){battleUI();return}
+  setReply();
   $('health').hidden=true;
   if(beat.on){
     document.body.classList.toggle('changing',beat.phase==='wind');
@@ -434,7 +451,12 @@ function update(dt){
   }
   if(mode==='walk'&&fight.phase!=='smoke'){
     const x0=p.x,n0=p.n;
-    const {x,y}=boxing&&(boxing.clash||boxing.lost||boxing.landing||finish||boxing.guard||boxing.grapple||boxing.charge)?{x:0,y:0}:movement();
+    // Sample stick direction in battleTick, but never apply walking on
+    // the first frame of a step or again during its committed travel.
+    const planted=boxing&&(boxing.clash||boxing.lost||boxing.landing||finish||
+      boxing.step||boxing.burst||boxing.guard||boxing.grapple||boxing.charge||
+      stepBuffer>0&&canStep(boxing,dt));
+    const {x,y}=planted?{x:0,y:0}:movement();
     const f=hypot(x,y);
     let advance=false;
     if(f>.05){
@@ -886,7 +908,7 @@ async function init(){
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,clash:boxing?.clash,finish,finisher:boxing?.finale?.kind,guard:boxing?.guard,grapple:!!boxing?.grapple,charge:boxing?.charge,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,clash:boxing?.clash,finish,finisher:boxing?.finale?.kind,guard:boxing?.guard,grapple:!!boxing?.grapple,beat:boxing?.beat,burst:boxing?.burst,charge:boxing?.charge,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={

@@ -274,3 +274,49 @@ for(const action of ['punch','heavy']){
  get('reset').onclick();stepGame(1);
  console.log(action,'touch follow-up, first sampled hit (s)',elapsed.toFixed(3));
 }
+
+// The same punch key offers two different actions after blocking. Exercise
+// the touch handlers, including a release and a new press between frames.
+for(const [w,h] of [[360,840],[390,844],[844,390]]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();
+ for(const follow of ['burst','hook','wait']){
+  duel();
+  pointer('guard','pointerdown',121);
+  for(let j=0;j<48&&get('reply').textContent!=='迸发';j++)stepGame(1);
+  assert.equal(get('reply').textContent,'迸发');
+  assert.equal(readScene().hp,12);
+  assert(get('tally').textContent.includes('松架'));
+  if(follow!=='burst')pointer('guard','pointerup',121);
+  if(follow==='wait'){
+   stepGame(4);assert.equal(get('reply').textContent,'左摆');
+   stepGame(21);assert.equal(get('reply').textContent,'出拳');
+  }else{
+   pointer('punch','pointerdown',122);
+   pointer('punch','pointerup',122);
+   const counter=stepGame(8);
+   if(follow==='burst'){
+    assert(counter.burst>0);
+    pointer('guard','pointerup',121);
+   }else assert(!counter.burst&&counter.beat===1);
+   assert.deepEqual(counter.foes,[23]);
+   assert.equal(get('reply').textContent,'出拳');
+   assert.equal(counter.hp,12);
+  }
+  get('reset').onclick();stepGame(1);
+  assert.equal(get('reply').textContent,'出拳');
+ }
+ console.log(w+'x'+h,'touch guard to burst, immediate release to hook, expiry and reset verified.');
+}
+
+for(const sign of [-1,1]){
+ duel();
+ const start=readScene();
+ pointer('joy','pointerdown',142,47+38*sign);
+ pointer('step','pointerdown',143);
+ pointer('step','pointerup',143);
+ stepGame(1);pointer('joy','pointerup',142);
+ const end=stepGame(10);
+ const d=Math.hypot(end.x-start.x,end.n-start.n);
+ console.log('Joystick sidestep (m)',d.toFixed(4));
+ assert(Math.abs(d-1.192)<.0001);
+}
