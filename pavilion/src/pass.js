@@ -1,6 +1,7 @@
 // B shares the last two metres of its approach with the pavilion section.
 // East, north, height in metres. Treat a flight and its support as one unit.
 import {stoneCourt} from './stoneCourt.js';
+import {carvedFlight} from './oldStairs.js';
 import {lane,flightWidth,footHeight} from './route.js';
 
 export const upperRuns=[[6-flightWidth/2,23,1.5],[14-flightWidth/2,37,3]];
@@ -9,29 +10,26 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   function soil(x,n,X,N,z,Z=z,shade=.66){
     earth.face([[x,n,z],[X,n,z],[X,N,Z],[x,N,Z]],mul(0xd2d8d3,shade));
   }
-  function stairs(x,n,z){
-    // Keep the bed under the bevel. Extend it past both curbs and into
-    // the cliff, including the narrow seams between neighbouring slabs.
+  // The rock pass shares the old scenery seed with the tufts. Retain its
+  // sequence across the two changed flights so the cliffs stay put.
+  function skip(count){for(let j=0;j<count;j++)pick(0,1)}
+  const materials={paving,earth,mul,ground};
+  for(const [x,n,z] of upperRuns){
     soil(x-2.7,n,x+flightWidth+2.7,n+4,z-.046,z+1.454);
+    carvedFlight(materials,x,n,z,flightWidth);
     for(let i=0;i<10;i++){
       const h=z+.15*(i+1),back=n+.4*i;
-      let start=0;
-      const joints=i%3?[pick(.68,1.1),pick(1.78,2.48),flightWidth]:[pick(1.32,1.96),flightWidth];
-      for(const end of joints){
-        slab(x+start,back,end-start-.004,.407,h-.48,.48,pick(.85,1.09),pick(.012,.024));
-        start=end;
-      }
-      if(i%2===0)for(const j of [-.22,flightWidth]){
-        slab(x+j,back,.22,.799,h-.52,.655,pick(.72,.95),.023);
-      }
-      for(const j of [-.27,flightWidth+.27]){
-        const u=x+j,v=back+.2;
-        grass(u,v,h-.12,pick(.18,.58));
-        block(u+(j<0?-.2:.2),v,h-.38,.24,pick(.2,.38),pick(.27,.52),0,.05,.84);
+      // Two/three old slabs, one joint between each, two curbs on alternate rows.
+      skip((i%3?11:7)+(i%2?0:4));
+      for(const s of [-1,1]){
+        const offset=.27+.103*Math.sin(i*1.9+s*2.5);
+        const u=x+(s<0?0:flightWidth)+s*offset,v=back+.2+.124*Math.sin(i*2.3+s);
+        const clump=.64+.44*Math.cos(i*1.3+s*1.8);
+        grass(u,v,h-.08-.16*(1-clump),pick(.18,.58));
+        block(u+s*.23,v,h-.38,.24,pick(.2,.38),pick(.27,.52)*(.76+.31*clump),0,.05,.84);
       }
     }
   }
-  for(const args of upperRuns)stairs(...args);
   // The tread ends exactly on the court. Dirt fills all gaps under its rim.
   soil(-1,27,19,37,2.92);
   // A narrow shelf outside the court supports the pine moved off the bend.
@@ -51,12 +49,8 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   }
   // A glimpse of the next flight beyond the playable turn. The western
   // approach is screened by the shoulder; this is not the gate landing.
-  for(let i=0;i<10;i++){
-    const x=12.5-.4*(i+1),h=4.65+i*.15;
-    slab(x,42.5,.405,3,h-.54,.54,pick(.86,1.06),.02);
-    if(i%2===0)for(const n of [42.28,45.5])slab(x-.4,n,.8,.22,h-.42,.69,.8);
-  }
-
+  carvedFlight(materials,12.5,42.5,4.5,3,10,'W');
+  skip(30); // Ten western steps and ten coping blocks.
   // The cuts enclose three sides of the terrace. Vary the dip, height and
   // aspect of each shoulder. The high masses also screen the future gate.
   function crag(x,n,rx,rn,top,dx,dn,tone=.94,base=-2){
@@ -90,7 +84,7 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
     [17.67,32.76,1.23,2.52,6.82,.58,-.43],[17.56,35.52,.81,1.55,5.14,.31,-.14]
   ])crag(...spec,1,2.52);
 
-  // The rock immediately against the kerbs never spans the stair opening.
+  // The rock beside the banks never spans the stair opening.
   for(const [left,n,z] of upperRuns)for(const sign of [-1,1]){
     for(let j=0;j<5;j++){
       const h=z+.3*j;

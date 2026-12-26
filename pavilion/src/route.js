@@ -65,6 +65,9 @@ export function clear(x,n) {
   }
   if(x< -6.35||x>7.12)return false;
   if(n< -4.65&&(x< -6.17||x> -3.83))return false;
+  // The projecting shoulder rounds only the unused SE corner. Its
+  // convex boundary keeps swept paths valid and the practice floor open.
+  if(x>4.55 && n< -4.65+.38*(x-4.55)+.32*(x-4.55)**2)return false;
   if(hitsBox(x-origin.x,n-origin.n,benches))return false;
   for(const [u,v,r] of objects)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
   return true;

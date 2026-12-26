@@ -6,11 +6,11 @@
 
 **《半山酒亭望云水》**　已通过的全局美术基准 · 1672 × 941 · [查看原图与场景说明](./art/approved/README.md)
 
-## 试玩 0.6.3 · 从半山酒亭到盘山石台
+## 试玩 0.6.4 · 从半山酒亭到盘山石台
 
 [下载单文件网页版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html) · [0.6.2 石台旧照](./pavilion/docs/v062/ribbon.webp) · [亭前地面近景](./pavilion/docs/v061/low.webp) · [实机截图、实现方案与源码](./pavilion/README.md)
 
-在支持 WebGL 2 的浏览器中打开下载的 HTML。在地址末尾加 `#flags` 能从低处看石板的斜面和厚边，加 `#ribbon` 可俯看弯道。
+在支持 WebGL 2 的浏览器中打开下载的 HTML。在地址末尾加 `#rim` 俯看亭前崖岸和下山弯道，`#rise` 看上山石阶和两侧岩势，`#split` 近看松根下的岩面。文中的静帧记录旧版，当前效果以试玩为准。
 
 点「饮罢起身」，再点「沿阶上山」，沿松林里的石板中道上山，在[盘山石台](./pavilion/docs/v062/court.webp)停下。点「再上石阶」走到左转处，点「下山回亭」原路返回。途中可以拖动环顾，点地改道。文殊寺山门、樵夫和山歌、巡山僧与战斗尚未接入。
 

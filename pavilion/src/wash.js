@@ -1,4 +1,5 @@
 import {origin,jarSpot,benches} from './terrace.js';
+import {dryBrush} from './dryBrush.js';
 import * as T from 'three';
 
 // One fixed local wash for the terrace and path. The map stays in world space.
@@ -52,9 +53,11 @@ export function groundWash(random) {
 // sample supplies the dry ink that collects in cracks and at the edge of the wash.
 export function surface(rock,soil,kind,shade,clock,ground,relief) {
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
+  const strokes=kind==='cliff'?dryBrush():null;
   mat.customProgramCacheKey=()=>kind;
   mat.onBeforeCompile=s=>{
     Object.assign(s.uniforms,{wash:{value:rock},soil:{value:soil},canopy:{value:shade},season:clock,contact:{value:ground},relief:{value:relief}});
+    if(strokes)s.uniforms.strokes={value:strokes};
     s.vertexShader=`varying vec3 q; varying vec3 slope; varying vec2 joint; attribute vec2 wear;
       #ifdef CLIFF
         attribute vec3 bedding; varying vec3 bed;
@@ -70,7 +73,7 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       varying vec3 q; varying vec3 slope; varying vec2 joint;
       uniform sampler2D wash,soil,canopy,contact,relief;
       #ifdef CLIFF
-        varying vec3 bed;
+        varying vec3 bed; uniform sampler2D strokes;
       #endif
       uniform float season;
     `+s.fragmentShader.replace('#include <color_fragment>',`
@@ -120,30 +123,36 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
         float tooth=1.-pit.b;
         float dry=1.-smoothstep(.14,.74,pit.a);
         #ifdef CLIFF
-          mat2 plane=mat2(1.,bed.z,-bed.z,1.)*(.104+.072*bed.x);
-          vec2 bend=bed.xy+vec2(colors.r-.73,grain.g-.67)*.055;
-          vec3 pigment=texture2D(wash,plane*(q.zy+q.x*vec2(.16,.23))+bend).rgb*d.x
-                      +texture2D(wash,plane*q.xz+bend).rgb*d.y
-                      +texture2D(wash,plane*(q.xy+q.z*vec2(.27,.19))+bend).rgb*d.z;
-          // Alternate broad washes with finer strata around the upper
-          // bends. Bed coordinates are fixed per rock, not per fragment.
-          float upper=smoothstep(9.,17.,-q.z);
-          float ridges=smoothstep(.18,.84,bed.x);
-          float warmth=smoothstep(.33,.92,bed.y+.27*(grain.r-.55));
-          pigment=mix(pigment,pigment*mix(vec3(.73,.84,.93),vec3(1.08,.99,.85),warmth),
-                      upper*(.43+.57*ridges));
-          float crack=1.-smoothstep(.10,.50,pigment.g+.10*pit.a);
-          float seam=smoothstep(.30,.62,dry+.16*crack);
+          // A single geological section runs across the whole hillside.
+          // Two oblique projections avoid switching projection at a mesh
+          // boundary. The angle of the surface affects ink density only.
+          vec2 run=vec2(.84*q.x-.54*q.z,q.y+.12*q.x+.25*q.z);
+          vec2 grainUV=vec2(.5*q.x+.86*q.z,.68*q.y+.49*q.x-.16*q.z);
+          vec2 skew=vec2(grain.g-.54,colors.r-.64);
+          vec3 vein=texture2D(wash,run*.078+skew*.023+vec2(.53,.31)).rgb;
+          vec3 veil=texture2D(wash,grainUV*.063+skew*.017+vec2(.09,.43)).rgb;
+          float ink=1.-texture2D(strokes,run*.102+.013*skew).r;
+          float slash=1.-texture2D(strokes,grainUV*.135+.035*skew+vec2(.41,.16)).r;
+          ink=1.-(1.-ink)*(1.-.65*slash);
+          vec3 pigment=mix(vein,veil,.29);
+          float cut=1.-smoothstep(.29,.68,dot(vColor.rgb,vec3(.24,.56,.20)));
+          float crack=1.-smoothstep(.17,.61,pigment.g+.05*pit.a);
+          float fold=smoothstep(.26,.93,.66*cut+.53*crack+.23*dry+.16*(1.-d.y));
           float floorLevel=clamp((-q.z-6.)*.375,0.,1.5)+clamp((-q.z-23.)*.375,0.,1.5)+clamp((-q.z-37.)*.375,0.,1.5);
-          float damp=1.-smoothstep(.05,1.32,q.y-floorLevel);
-          float patina=smoothstep(.31,.72,.38*dry+.24*tooth+.22*damp+.26*pool.r-.12);
-          vec3 slate=mix(vec3(.42,.48,.52),vec3(.79,.761,.69),bed.y);
-          paint=mix(pigment,slate,.36+.17*dry);
-          paint*=mix(vec3(.77,.83,.88),vec3(1.055,1.02,1.),smoothstep(.25,.81,pigment.g));
-          paint*=mix(vec3(1.),vec3(.54,.64,.47),patina*.87);
-          paint*=1.06-.14*dry-.42*tooth-.45*crack-.17*pen*seam;
-          paint*=mix(vec3(1.),vec3(.52,.60,.62),damp*(.22+.78*pool.r));
-          paint*=mix(vec3(.64,.72,.79),vec3(1.07,1.04,1.01),screenShade);
+          float damp=1.-smoothstep(.05,1.14,q.y-floorLevel);
+          // A pale buff wash in the sun, blue ash in deeper planes. The
+          // former per-rock jitter is restricted to faint pigment variation.
+          float warmth=clamp(.47+.15*(bed.y-.5)+.46*(dust-.46)+.29*slope.y-.38*cut,0.,1.);
+          vec3 slate=mix(vec3(.47,.552,.588),vec3(.822,.754,.657),warmth);
+          paint=mix(slate,pigment,.39+.26*fold);
+          paint*=1.06-.115*dry-.116*tooth-.36*crack;
+          float drag=smoothstep(.01,.95,ink);
+          float mark=(drag+.16*ink)*(.626+.16*fold);
+          paint*=mix(vec3(1.),vec3(.105,.14,.168),mark);
+          paint*=mix(vec3(1.),vec3(.65,.744,.84),cut*(.65+.34*crack));
+          paint*=mix(vec3(1.),vec3(.52,.60,.6),damp*(.17+.64*pool.r));
+          paint*=mix(vec3(.73,.765,.83),vec3(1.06,1.04,1.),screenShade);
+          lift*=.15+.24*fold;
         #else
           // Worked stone shows short pick marks with a rubbed walking surface.
           paint=mix(colors,vec3(.48,.54,.56),.57)*(.78+.32*grain.g);
@@ -170,10 +179,10 @@ export function surface(rock,soil,kind,shade,clock,ground,relief) {
       paint*=mix(vec3(1.),vec3(.94,.985,1.06),shadeZone);
       paint*=1.+glow*vec3(.60,.39,.13);
       #ifdef CLIFF
-        float lichen=smoothstep(.47,.84, .34*dry+.44*dust+.18*pit.b+.31*max(0.,slope.y)+.18*damp);
+        float lichen=smoothstep(.69,1.05,.29*dry+.3*dust+.16*pit.b+.33*max(0.,slope.y)+.22*damp);
         float wet=smoothstep(.14,.82,.57*dry+.29*crack+.36*pool.r+.22*damp);
-        paint*=mix(vec3(1.),vec3(.47,.60,.42),lichen*shadeZone*(.36+.46*damp));
-        paint*=mix(vec3(1.),vec3(.54,.65,.72),wet*shadeZone*.56);
+        paint*=mix(vec3(1.),vec3(.47,.60,.42),lichen*(.48+.43*shadeZone)*(.31+.49*damp));
+        paint*=mix(vec3(1.),vec3(.54,.65,.72),wet*shadeZone*.38);
       #endif
       diffuseColor.rgb*=max(vec3(.015),paint);
     `).replace('#include <normal_fragment_maps>',`

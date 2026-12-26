@@ -45,6 +45,8 @@ console.log('Terrace soil OK:',ground.idx.length/3,'triangles, range',low.toFixe
 for(let i=0;i<=5;i++)for(const x of [4.85,6,7.1])assert(clear(x,5.5+i*.10));
 console.log('Terrace OK: 8 × 6 m practice area, clear approach to upper steps.');
 assert(!clear(2,7));
+assert(clear(4.55,-4.65)&&clear(6,-3.2));
+assert(!clear(6,-3.8)&&!clear(7,-2.1));
 assert(!clear(4.36,end+.1));
 assert.equal(height(6,6),0);
 assert.equal(height(6,10),1.5);
@@ -190,15 +192,35 @@ console.log('Stone OK: continuous terrace and stair support, four relief channel
 // Sample the non-playable extension on both sides of the turn. It must
 // provide a real landing before the first transverse step drops away.
 import {lowerBend,landings,flights} from './src/descent.js';
-const stones=[];
-lowerBend((x,n,w,l,z,h)=>stones.push({x,n,w,l,top:z+h}),()=>{},()=>{},(a,b)=>(a+b)/2);
+import {Batch} from './src/terrainBatch.js';
+import {carvedFlight} from './src/oldStairs.js';
+import {upperRuns} from './src/pass.js';
+import {flightWidth} from './src/route.js';
+const staircase={
+  earth:new Batch(),paving:new Batch(),mul:(v,k)=>new T.Color(v).multiplyScalar(k),
+  ground:{stain(){}},grass(){},plant(){},block(){},range:(a,b)=>(a+b)/2
+};
+lowerBend(staircase);
+const runs=[[-6.5,-9,-1.5,3],[4.5,6,0,3],...upperRuns.map(run=>[...run,flightWidth])];
+for(const run of runs)carvedFlight(staircase,...run);
+carvedFlight(staircase,12.5,42.5,4.5,3,10,'W');
+const stairs=[staircase.earth,staircase.paving].map(batch=>{
+  assert(batch.p.every(Number.isFinite)&&batch.c.every(Number.isFinite));
+  return batch.mesh(new T.MeshBasicMaterial({side:T.DoubleSide}),'step');
+});
 function level(x,n){
-  return Math.max(...stones.filter(q=>x>=q.x&&x<=q.x+q.w&&n>=q.n&&n<=q.n+q.l).map(q=>q.top));
+  down.ray.origin.set(x,10,-n);
+  return down.intersectObjects(stairs,false)[0]?.point.y;
 }
-for(const n of [-11.83,-11.07,-10.84,-9.16]){
-  for(const x of [-6.2,-5.1,-3.77])assert(Math.abs(level(x,n)+1.5)<.01);
-  for(let i=0;i<12;i++)assert(Math.abs(level(-3.3+.4*i,n)+1.5+.15*(i+1))<.001);
+// Accept worn lips and recessed earth in a joint. Keep flight origins exact.
+function tread(x,n,z){
+  const y=level(x,n);
+  assert(Math.abs(y-z)<.04,`Expected support at ${x},${n},${z}, got ${y}`);
 }
+for(const [x,n,z,w] of runs)for(let i=0;i<10;i++){
+  for(const u of [.38,w/2,w-.38])tread(x+u,n+.4*i+.2,z+.15*(i+1));
+}
+for(let i=0;i<10;i++)for(const v of [.38,1.5,2.62])tread(12.3-.4*i,42.5+v,4.5+.15*(i+1));
 // Trace the three-metre-wide scenic road from the foot of the playable
 // stair. Each landing has to meet the previous flight at its actual level.
 let cornerX=-6.5,cornerN=-12,grade=-1.5;
@@ -209,12 +231,12 @@ for(const [i,[x,n,z,count,dir]] of flights.entries()){
   const east=i%2===0;
   assert.equal(dir,east?'E':'S');
   near(x,cornerX+(east?3:0));near(n,cornerN);near(z,grade);
-  for(const off of [.29,1.46,2.79]){
-    near(level(cornerX+off,cornerN+1.17),grade);
+  for(const [u,v] of [[.53,1.85],[1.49,1.5],[2.61,1.31],[.48,1.1]])tread(cornerX+u,cornerN+v,grade);
+  for(const off of [.38,1.46,2.62]){
     for(let j=0;j<count;j++){
       const along=(j+.5)*.4;
       const u=x+(east?along:off),v=n+(east?off:-along);
-      near(level(u,v),grade-.15*(j+1));
+      tread(u,v,grade-.15*(j+1));
       assert(!clear(u,v));
     }
   }
