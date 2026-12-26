@@ -524,6 +524,7 @@ export function makeMonk(){
     head.rotation.order='YXZ';
     head.rotation.set(-.026-.46*sit-.091*drink*sit-.064*walk,-.48*sit+.07*sin(time*.77)-.04*step*walk,.021*breath);
 
+    if(fight?.listen){head.rotation.y-=1.12*fight.listen;upper.rotation.y-=.42*fight.listen}
     belt.rotation.set(-.23*walk*step-.93*sit,0,.099*sin(time*2)+.21*walk*sin(stride));
     if(stance){
       const {hit,wind,reach,twist,trail,dash,hurt}=stance;
@@ -600,11 +601,18 @@ export function makeMonk(){
         wrist.set(s*(s>0?.254:.29),.46+.071*s+.016*breath,.376+.064*s);
         if(lead){
           wrist.lerp(V(.427*s,.278,.135),wind);
-          wrist.lerp(V(hit.x*s,hit.y,hit.z),reach);
+          const aim=fight.aim||hit;
+          wrist.lerp(V(aim.x*s,aim.y,aim.z),reach);
         }else wrist.lerp(V(.402*s,.232,.211),reach);
         wrist.y-=.054*dash;
         wrist.lerp(V(s*.491,.207,.232),hurt);
         pole.set(.72*s,-1+((lead&&s>0)?.86*reach:0),-.44);
+      }
+      if(s<0&&(fight?.carry||fight?.throwing)){
+        const t=fight.throwing||0,wind=ease(t,.02,.21),flick=ease(t,.19,.39);
+        const present=1-ease(t,.43,.83);
+        wrist.lerp(V(-.395-.21*wind+.39*flick,.257-.129*wind+.51*flick,.443-.34*wind+.505*flick),present);
+        pole.lerp(V(-1,-.48,-.42),present);
       }
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
@@ -613,5 +621,5 @@ export function makeMonk(){
     drape(time,stride,walk,sit,sides,stance);
   }
   update(0,0,0);
-  return {root,update};
+  return {root,update,palm:sides.find(limb=>limb.s<0).hand};
 }

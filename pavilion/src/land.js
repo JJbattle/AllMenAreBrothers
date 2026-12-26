@@ -46,13 +46,14 @@ function paintedShade(){
   const tex=new T.CanvasTexture(c);tex.wrapS=tex.wrapT=T.MirroredRepeatWrapping;
   return tex;
 }
-export async function terrain(scene,clock){
+export async function terrain(scene,clock,textures={}){
   const shade=paintedShade(), ground=groundWash(randomStream(263));
   const [rock,soil]=await Promise.all([rockURL,soilURL].map(u=>new T.TextureLoader().loadAsync(u)));
   for(const t of [rock,soil]){
     t.wrapS=t.wrapT=t===rock?T.RepeatWrapping:T.MirroredRepeatWrapping;t.colorSpace=T.SRGBColorSpace;
     t.anisotropy=2;
   }
+  textures.soil=soil;
   let r=randomStream(2863297060),bed=randomStream(54189);
   const range=(a,b)=>a+r()*(b-a);
   const upper=new T.Group(),temple=new T.Group();

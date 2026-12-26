@@ -60,7 +60,7 @@ export function makeImpact(scene){
       if(['staff','punch','down'].includes(hit.type)){
         const struck=hit.type==='staff';
         burst.material.color.set(struck?0xd8532c:0xfff8ed);
-        burst.position.set(hit.x,10.24,hit.z);
+        burst.position.set(hit.x,hit.y??10.24,hit.z);
         burst.material.rotation+=1.85;age=0;
       }
     }
@@ -78,12 +78,13 @@ export function makeVeil(scene){
   const origin=new T.Vector3(),centre=new T.Vector2();
   const mat=new T.ShaderMaterial({
     transparent:true,depthWrite:false,depthTest:false,
-    uniforms:{centre:{value:centre},age:{value:0},aspect:{value:1}},
+    uniforms:{street:{value:false},centre:{value:centre},age:{value:0},aspect:{value:1}},
     vertexShader:`varying vec2 v;
       void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
     fragmentShader:`varying vec2 v;
       uniform vec2 centre;
       uniform float age,aspect;
+      uniform bool street;
       float hash(vec2 p){
         vec3 p3=fract(p.xyx*.1031);p3+=dot(p3,p3.yzx+33.33);
         return fract((p3.x+p3.y)*p3.z);
@@ -103,6 +104,7 @@ export function makeVeil(scene){
       void main(){
         vec2 uv=(v-centre)*vec2(aspect,1.);
         float sand=smoothstep(.93,2.25,age);
+        if(street)sand=1.-sand;
         vec2 p=(v-.5)*vec2(aspect,1.)*4.2-vec2(age*age*.45,age*1.26);
         float turn=billow(p*.77+age*.51);
         float mass=billow(p+vec2(turn,-turn)*2.);
@@ -120,11 +122,13 @@ export function makeVeil(scene){
   });
   const veil=new T.Mesh(new T.PlaneGeometry(2,2),mat);
   veil.frustumCulled=false;veil.visible=false;veil.renderOrder=1000;scene.add(veil);
-  return (cam,age)=>{
+  return (cam,age,street=false)=>{
     veil.visible=age>0&&age<3.32;
     if(!veil.visible)return;
     origin.set(-23.5,10.81,-41.8).project(cam);
     centre.set(T.MathUtils.clamp(.5+origin.x*.5,0,1),T.MathUtils.clamp(.5+origin.y*.5,0,1));
+    mat.uniforms.street.value=street;
+    if(street)centre.set(.12,.44);
     mat.uniforms.age.value=age;mat.uniforms.aspect.value=cam.aspect;
   };
 }

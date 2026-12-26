@@ -1,3 +1,5 @@
+import {MarketBeat} from './marketBeat.js';
+import {makeStreet} from './market.js';
 import {CourtFight,fighterCount} from './courtFight.js';
 import {enableSound,makeImpact,makeVeil} from './impact.js';
 import {makeBattlefield} from './battlefield.js';
@@ -19,16 +21,18 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
 const smooth=x=>x*x*(3-2*x);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.048,150);
-const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
+const textures={},clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
 const gate=new GateEvent(),patrol=new PatrolBlock();
-const fight=new CourtFight();
+const fight=new CourtFight(),beat=new MarketBeat();
+const streetFog=new T.Fog(0xffefda,9,42);
+let street;
 const fieldFog=new T.Fog(0xc9925d,8,40),dayFog=new T.FogExp2(0xfffcf8,.017);
 const village=new T.Group();
 let temple,sky,field,impact,veil,jolt=0,attackBuffer=0,stepBuffer=0,punchPointer=null;
 const player={...seat,dir:-.52};
 let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
 let time=0,animation=0,stand=0,walking=false,speed=0,mode='sit',targetMode='',queue=[];
-let market=false;
+let townView=false;
 let yaw=overlook.yaw,pitch=overlook.pitch,zoom=1,twist=0,auto=false,tour=[],goal=null;
 let last=0,shadeDirty=true,arm=5.8,turning=0,low=false,slow=0,sleeper;
 let keys=new Set(),joy={x:0,y:0},drag=null,joystick=null;
@@ -95,10 +99,21 @@ function say(msg,duration=3300){
   if(msg)sleeper=setTimeout(()=>$('hint').hidden=true,duration);
 }
 function showControls(){
+  if(beat.on){
+    document.body.classList.toggle('changing',beat.phase==='wind');
+    $('title').querySelector('h1').textContent='菜市口';
+    $('title').classList.add('sm','temple');
+    $('guide').classList.add('temple');
+    $('guide').textContent=beat.label;$('guide').hidden=!beat.label;
+    $('act').hidden=$('fight').hidden=$('tally').hidden=true;
+    $('joy').classList.toggle('show',touch&&beat.explore);
+    $('reset').hidden=false;
+    return;
+  }
   const section=leg(player.n,player.x);
   $('guide').textContent=auto?'停步':section==='enter'&&gate.opened?'进入首院':labels[section];
   const place=fight.field?'边疆战场':locationName(player.n,player.x);
-  if(fight.phase==='field')$('guide').textContent='再战首院';
+  if(fight.phase==='field')$('guide').textContent='转入菜市';
   document.body.classList.toggle('changing',fight.phase==='smoke');
   $('fight').hidden=!fight.ready;
   $('tally').hidden=!fight.active;
@@ -109,7 +124,7 @@ function showControls(){
   $('guide').hidden=mode!=='walk'||fight.locked;$('act').hidden=mode!=='sit';
   $('title').classList.toggle('sm',mode!=='sit');
   $('joy').classList.toggle('show',mode==='walk'&&touch&&fight.phase!=='smoke');
-  $('reset').hidden=mode==='sit'&&abs(twist)<.001&&zoom===1&&pitch===overlook.pitch&&!market;
+  $('reset').hidden=mode==='sit'&&abs(twist)<.001&&zoom===1&&pitch===overlook.pitch&&!townView;
 }
 function standUp(){
   if(mode!=='sit')return;
@@ -119,9 +134,12 @@ function manual(){
   if(auto||queue.length){auto=false;queue=[];showControls()}
 }
 function reset(showTown=false){
+  if(street){street.root.visible=false;street.pause()}
+  beat.reset();field.root.visible=false;village.visible=true;scene.fog=dayFog;
+  $('call').hidden=true;$('game').style.filter='';impact(1,[]);
   gate.reset();patrol.reset();temple.reset();shadeDirty=true;previousReach=-1;
-  market=showTown;
-  mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=market?.192:overlook.pitch;zoom=1;arm=5.8;
+  townView=showTown;
+  mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=townView?.192:overlook.pitch;zoom=1;arm=5.8;
   Object.assign(player,seat,{dir:-.52});turning=0;targetMode='';clearInput();say('');showControls()
 }
 function setView([x,n,angle,elevation,scale,dir]){
@@ -130,13 +148,22 @@ function setView([x,n,angle,elevation,scale,dir]){
   Object.assign(player,{x,n,dir});gate.reset(player);patrol.reset(player);temple.reset(player);
   showControls();
 }
-function openView(){
-  const id=location.hash.slice(1);
-  if(Object.hasOwn(viewpoints,id))setView(viewpoints[id]);
+function openView(id=location.hash.slice(1)){
+  if(id==='bazaar')enterMarket(false);
+  else if(id==='battlefield'){
+    setView(viewpoints.entry);field.root.position.set(player.x,9,-player.n);
+    fight.change('field');fight.smoke=3.33;showControls();
+  }
+  else if(Object.hasOwn(viewpoints,id))setView(viewpoints[id]);
   else reset(id==='market');
 }
 function guide(){
-  if(fight.phase==='field'){setView(viewpoints.entry);return}
+  if(beat.on){
+    if(beat.finished)enterMarket(false);
+    else if(beat.act()){clearInput();showControls()}
+    return;
+  }
+  if(fight.phase==='field'){enterMarket(true);return}
   if(fight.locked)return;
   if(auto){manual();say('');return}
   if(mode==='sit')standUp();
@@ -155,7 +182,51 @@ function walk(p,x,n){
   if(!fight.field){translate(p,x,n);return}
   Object.assign(p,fieldPoint(p.x+x,p.n+n));
 }
+function movement(){
+  const axis=(key,arrow)=>Number(keys.has(key)||keys.has(arrow));
+  return {x:axis('KeyD','ArrowRight')-axis('KeyA','ArrowLeft')+joy.x,
+    y:axis('KeyW','ArrowUp')-axis('KeyS','ArrowDown')-joy.y};
+}
+function enterMarket(wind){
+  if(!wind){reset();stand=1;mode='walk'}
+  manual();clearInput();say('');walking=false;speed=0;
+  if(!street)street=makeStreet(scene,pavilion,monk,shadow,textures.soil);
+  beat.start(wind);street.begin(wind);
+  yaw=0;pitch=.16;zoom=1;showControls();
+}
+function updateMarket(dt){
+  const before=beat.phase;
+  const {x,y}=movement();
+  beat.step(dt,x*cos(yaw)-y*sin(yaw),-y*cos(yaw)-x*sin(yaw));
+  if(before!==beat.phase){
+    if(beat.explore)clearInput();
+    showControls();
+  }
+  if(!beat.inside){field.update(dt,clock.value);return}
+  if(!street.root.visible){
+    village.visible=field.root.visible=false;street.root.visible=true;
+    scene.fog=streetFog;sky.material.uniforms.storm.value=0;
+    skyLight.color.setHex(0xfff6ec);skyLight.groundColor.setHex(0xd4cabb);skyLight.intensity=1.72;
+    sun.color.setHex(0xffebd4);sun.intensity=2.36;
+    sun.position.set(11,26,8);sun.target.position.set(0,9,0);
+    const v=shadow.geometry.attributes.position;
+    for(let i=0;i<v.count;i++)v.setZ(i,0);
+    v.needsUpdate=true;shadow.visible=true;shadeDirty=true;
+  }
+  animation+=dt;
+  monk.root.position.set(beat.x,9,beat.z);monk.root.rotation.y=beat.facing;
+  monk.update(animation,beat.moving,0,null,0,beat.pose);
+  shadow.position.set(beat.x,9.014,beat.z);
+  jolt=impact(dt,beat.events);
+  street.tick(beat,clock.value,dt);
+  if(beat.moving||(!beat.available&&!beat.finished)||beat.afterHit<.6)shadeDirty=true;
+  const silent=beat.count===3;
+  const tone=silent&&!reduced&&beat.afterHit<.14?'grayscale(.9) contrast(1.52)':'';
+  if($('game').style.filter!==tone)$('game').style.filter=tone;
+  $('call').hidden=!beat.finished||beat.elapsed>3.2;
+}
 function update(dt){
+  if(beat.on){updateMarket(dt);return}
   const p=player;
   let moved=0,across=0,forward=0;
   if(mode==='rise'){
@@ -170,8 +241,7 @@ function update(dt){
   }
   if(mode==='walk'&&fight.phase!=='smoke'){
     const x0=p.x,n0=p.n;
-    let x=Number(keys.has('KeyD')||keys.has('ArrowRight'))-Number(keys.has('KeyA')||keys.has('ArrowLeft'))+joy.x;
-    let y=Number(keys.has('KeyW')||keys.has('ArrowUp'))-Number(keys.has('KeyS')||keys.has('ArrowDown'))-joy.y;
+    const {x,y}=movement();
     const f=hypot(x,y);
     let advance=false;
     if(f>.05){
@@ -195,6 +265,7 @@ function update(dt){
         advance=d<ds+.018||hypot(x0-p.x,n0-p.n)<.0001;
       }
     }
+    if(fight.phase==='field'&&p.x<field.root.position.x-5.8){enterMarket(true);return}
     if(!fight.field)patrol.step(dt);
     if(!fight.field&&patrol.intercept(p,x0,n0,clear)){
       manual();
@@ -325,10 +396,15 @@ function cameraClearance(desired){
   return limit;
 }
 function camera(dt) {
+  if(beat.on){
+    if(beat.inside)street.frame(cam,beat,yaw,pitch,zoom,reduced?0:jolt);
+    veil(cam,beat.wind*1.75,true);
+    return;
+  }
   const ratio=cam.aspect;
   const vertical=ratio<1, narrow=clamp((1.63-ratio)/.96,0,1);
   const a=mode==='walk'?1:smooth(stand);
-  const closeup=market&&mode!=='walk';
+  const closeup=townView&&mode!=='walk';
   let lens=mix(closeup?(18.4+narrow*12)*zoom:38+narrow*14,52+narrow*10,a);
   if(ratio>2&&!closeup)lens-=Math.min(8,(ratio-2)*10);
   const face=player.n>37?posture((12.5-player.x)/4)*posture((player.x+9)/3):0;
@@ -385,9 +461,10 @@ function clickMove(x,y){
   if(fight.phase==='smoke')return;
   const v=new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2);
   ray.setFromCamera(v,cam);ray.far=60;ray.near=.08;
-  if(fight.field){
+  if(beat.explore||fight.field){
     const q=ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),-9),new T.Vector3());
-    if(q){manual();queue=[fieldPoint(q.x,-q.z)]}
+    if(q&&beat.explore)beat.goal={x:clamp(q.x,-3.22,3.22),z:clamp(q.z,.34,6.45)};
+    else if(q){manual();queue=[fieldPoint(q.x,-q.z)]}
     return;
   }
   const hit=ray.intersectObjects(pickables,false)[0];
@@ -425,13 +502,20 @@ function clearInput(){
   keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
 function pause(v){
   paused=v;clearInput();
+  if(beat.on){if(v)street.pause();else if(beat.count<3)street.start()}
   if(!v){last=performance.now();shadeDirty=true}
 }
 function setupInput(){
   const board=renderer.domElement;
   addEventListener('pointerdown',enableSound,{once:true});
   addEventListener('keydown',enableSound,{once:true});
+  function resumeMarket(){
+    if(beat.on&&!paused&&beat.count<3)street.start();
+  }
+  addEventListener('pointerdown',resumeMarket);
+  addEventListener('keydown',resumeMarket);
   function combatPress(id){
+    if(beat.on){if(id==='punch'&&beat.available)guide();return}
     if(paused||!fight.ready)return;
     manual();$(id).classList.add('pressed');
     if(id==='punch')attackBuffer=.22;
@@ -472,7 +556,7 @@ function setupInput(){
     if(e.code==='KeyJ'||e.code==='KeyK')$(e.code==='KeyJ'?'punch':'step').classList.remove('pressed');
   });
   board.addEventListener('pointerdown',e=>{
-    if(paused||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
+    if(paused||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
     board.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,twist,pitch,travel:0}
   });
@@ -486,6 +570,7 @@ function setupInput(){
       showControls();
     }else if(mode==='walk'){
       yaw=drag.yaw+dx/innerWidth*3.8;pitch=clamp(drag.pitch-dy/innerHeight*1.65,-.1,1.05);
+      if(beat.explore){yaw=clamp(yaw,-.54,.54);pitch=clamp(pitch,.015,.61)}
       turning=time+4;
     }
   });
@@ -496,7 +581,10 @@ function setupInput(){
   });
   board.addEventListener('lostpointercapture',e=>{if(e.pointerId===drag?.id)drag=null});
   board.addEventListener('wheel',e=>{
-    e.preventDefault();zoom=clamp(zoom*Math.exp(.0008*e.deltaY),.56,mode==='sit'?1.14:1.42);showControls();
+    e.preventDefault();
+    if(beat.on&&!beat.explore)return;
+    if(beat.explore){zoom=clamp(zoom*Math.exp(.0008*e.deltaY),.74,1.23);return}
+    zoom=clamp(zoom*Math.exp(.0008*e.deltaY),.56,mode==='sit'?1.14:1.42);showControls();
   },{passive:false});
   const updateJoy=e=>{
     if(joystick!==e.pointerId)return;
@@ -507,11 +595,11 @@ function setupInput(){
   $('joy').onpointerdown=e=>{joystick=e.pointerId;$('joy').setPointerCapture(joystick);updateJoy(e)};
   $('joy').onpointermove=updateJoy;
   $('joy').onlostpointercapture=()=>{joystick=null;joy={x:0,y:0};$('knob').style.transform=''};
-  addEventListener('hashchange',openView);
+  addEventListener('hashchange',()=>openView());
   $('act').onclick=standUp;$('reset').onclick=()=>reset();$('guide').onclick=guide;
   $('book').onclick=()=>{pause(true);$('guidebook').showModal()};
   for(const button of document.querySelectorAll('[data-view]')){
-    button.onclick=()=>{$('guidebook').close();setView(viewpoints[button.dataset.view])};
+    button.onclick=()=>{$('guidebook').close();openView(button.dataset.view)};
   }
   $('close').onclick=()=>$('guidebook').close();$('guidebook').onclose=()=>pause(false);
   function toggleUI(){
@@ -534,7 +622,7 @@ async function init(){
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.022;sun.shadow.bias=-.00023;
   skyLight=new T.HemisphereLight(0xf0f3ff,0xdfd6cc,1.92);
   scene.add(skyLight,sun,sun.target);
-  const loading=Promise.all([terrain(scene,clock),valley(scene,clock)]);
+  const loading=Promise.all([terrain(scene,clock,textures),valley(scene,clock)]);
   pavilion=makePavilion();scene.add(pavilion);
   monk=makeMonk();scene.add(monk.root);shadow=shadowDisc();scene.add(jar());
   const [cliffs,backdrop]=await loading;sky=backdrop;
@@ -552,7 +640,7 @@ async function init(){
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,phase:fight.phase,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={

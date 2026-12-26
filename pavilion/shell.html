@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover">
-<title>首院破围 · 醉打山门</title>
+<title>醉打山门 · 从半山酒亭到菜市口</title>
 <style>
 @font-face{font-family:brush;src:url(data:font/woff;base64,BRUSH_DATA) format('woff');font-display:swap}
 *{box-sizing:border-box;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}body{margin:0;overflow:hidden;background:#f6f4ed;color:#263938;font-family: "Songti SC","Noto Serif CJK SC",serif}
@@ -46,10 +46,12 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
 @media(pointer:coarse){#fight small{display:none}}
 @media(max-width:610px){#tally{top:calc(var(--top) + 54px);padding:5px 26px;font-size:16px}#joy{width:94px;height:94px}#hint{bottom:calc(var(--bottom) + 110px)}}
 @media(max-width:360px){#fight{gap:6px}#fight #punch{width:68px}#fight button{width:60px}}
+#call{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--bottom) + 56px);font:600 clamp(22px,3vw,38px) "STKaiti","KaiTi",serif;letter-spacing:.17em;color:#fff4dc;text-shadow:0 1px 4px #2e1f1c,0 0 10px #39251c;pointer-events:none}
+dialog{max-height:88dvh;overflow-y:auto}
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="半山酒亭、盘山石台、文殊寺与边疆战场" tabindex="0"></canvas>
+<canvas id="game" aria-label="半山酒亭、盘山石台、文殊寺、边疆战场与菜市口" tabindex="0"></canvas>
 <div id="loading">半山酒亭</div>
 <main id="hud" hidden>
   <header id="title"><span id="seal">醉打<br>山门</span><h1>半山酒亭</h1></header>
@@ -59,6 +61,7 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
     <button class="icon" id="book" aria-label="查看操作" title="查看操作"><svg viewBox="0 0 24 24"><path d="M3 5q4-2 9 1 5-3 9-1v15q-4-2-9 1-5-3-9-1zM12 6v15M6 8v7m3-6v5m6-5v6m3-7v5"/></svg></button>
   </div>
   <div id="prompt"><button class="verb" id="act"><svg viewBox="0 0 28 28"><path d="M3 12Q5 22 14 22T25 12M10 24h8M3 12q11 4 22 0-11-4-22 0M11 3Q9 5 12 7M17 2q-3 3 0 5"/></svg>饮罢起身</button></div>
+  <div id="call" role="status" hidden>提辖！</div>
   <div id="hint" role="status" hidden></div><button class="verb" id="guide" hidden>沿阶上山</button>
   <div id="tally" role="status" hidden></div>
   <div id="fight" hidden>
@@ -68,11 +71,12 @@ h2{font:28px brush,serif;margin:0 0 16px}dialog p{line-height:1.7;margin:10px 0}
   <div id="joy" aria-label="行走摇杆"><div id="knob"></div></div>
 </main>
 <dialog id="guidebook">
-  <h2>从酒亭到边疆</h2>
+  <h2>从酒亭到菜市口</h2>
   <p>饮罢起身，沿阶上山。到石台后再上石阶，左转便见文殊寺。撞门后四路来僧，门扇落定便可动手。</p>
   <p>拖动画面环顾，滚轮调远近。点地前往，或用摇杆、WASD 行走。右下角按钮分段带路，途中随时可以接手。</p>
   <p>按住「出拳」或 J，逼近对手连打。带方向按「踏步」或 K，闪开棍击。击倒六名青衣僧，炉烟散后便是战场。</p>
-  <nav id="stops" aria-label="选择起点"><button data-view="patrol">巡山僧拦路</button><button data-view="turn">山腰转角</button><button data-view="guardians">门前月台</button><button data-view="entry">首院合围</button></nav>
+  <p>朝军阵走，或点「转入菜市」。点「泼肉末」，再按三次 J 或依次点出三拳。每拳收势后再出下一拳。</p>
+  <nav id="stops" aria-label="选择起点"><button data-view="patrol">巡山僧拦路</button><button data-view="turn">山腰转角</button><button data-view="guardians">门前月台</button><button data-view="entry">首院合围</button><button data-view="battlefield">边疆战场</button><button data-view="bazaar">菜市口</button></nav>
   <button class="verb" id="close" autofocus>继续</button>
 </dialog>
 <script>APP_CODE</script>
