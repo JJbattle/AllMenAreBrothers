@@ -18,7 +18,7 @@ export class Boxing{
   this.events=[];this.beat=0;this.charge=0;this.combo=0;this.punch=this.step=this.hurt=this.cool=this.chain=this.pressure=this.burst=this.freeze=0;
   this.heldAge=0;this.grapple=null;this.volley=1.65;this.volleyCount=0;this.lock=null;
  }
- get pose(){return {ready:true,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,hurt:this.hurt,guard:this.guard,
+ get pose(){return {ready:true,finish:this.finale,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,hurt:this.hurt,guard:this.guard,
   grab:this.action==='grab'?this.punch:0,grip:this.grapple!=null,slam:this.slam,burst:this.burst,contest:this.clash||0,shared:this.shared}}
  get title(){return this.bare?'鲁达 · 太祖长拳':rules[this.stage][0]}
  emit(type,a){this.events.push({type,x:a.x,z:-a.n})}
@@ -28,10 +28,16 @@ export class Boxing{
    a.readUntil=this.time+1.45;
   }
   a.hp=max(this.stage==='duel'&&!this.bare?12:0,a.hp-damage);
-  if(!a.hp)a.finishBeat=this.beat;
+  if(!a.hp){
+   a.finishBeat=this.beat;
+   if(this.stage==='giants'&&!this.enemies.some(e=>e.hp)){
+    const kind=this.burst?'burst':['drive','hook','stamp','drive'][this.beat];
+    this.finale={kind,foe:a,dir:angle(h,a),time:0};
+   }
+  }
   a.held=false;a.hurt=1;a.pending=0;a.rest=a.repeat>=2?.94:.43;a.swing=0;a.dir=angle(a,h);
   a.force=force;a.forceDir=angle(h,a);
-  this.emit(a.hp&&!force?'punch':'down',a);
+  if(!this.finale)this.emit(a.hp&&!force?'punch':'down',a);
   this.freeze=force?.065:.036;
  }
  // A throw is an independent travelling body. Nobody can strike after being
@@ -142,8 +148,8 @@ export class Boxing{
        a.repeat=0;a.parry=.23;a.rest=0;this.age=this.time;
        this.emit('block',a);this.freeze=.055;landed=true;break;
       }
-      if((big||dual)&&a.swing&&!heavy)continue;
-      if(big&&!a.swing&&!a.open){this.emit('block',a);continue}
+      if(dual&&a.swing&&!heavy)continue;
+      if(big&&!a.open&&(!a.swing||!heavy)){this.emit('block',a);landed=true;continue}
       if(big&&counter){a.open=1.7;a.rest=2}
       this.hit(a,h,grab&&counter?4:this.power?3:heavy?2:1,big||stamp?0:heavy?3.5:0);
       if(wide)a.rest=1.3;
@@ -190,6 +196,7 @@ export class Boxing{
    if(!a.swing&&!a.hurt){
     a.dir=angle(a,h);
     const close=rank<2||big;
+    if(big&&!a.open&&d>3.35)approach(a,h,dt*.77,3.35);
     if(!big&&rules[stage][2]){
      if(army&&this.volleyCount===0){
       // The front rank takes one measured step before the first drum.
@@ -199,14 +206,18 @@ export class Boxing{
     }
     if(!army&&rules[stage][2]&&close&&!a.rest&&this.time>=this.age&&(d<reach||big)){
      a.swing=.001;this.index++;this.age=this.time+(big?1.4:dual?.55:.87);
-     a.variant=this.bare?(this.index-1)%4:this.index%3;
+     a.variant=big?(a.i?2:1):this.bare?(this.index-1)%4:this.index%3;
     }
    }
    if(a.swing){
     const old=a.swing;
     a.swing+=dt/(big?1.75:army?1.3:dual?(this.bare?.59:.92):.93);
     if(a.swing<.32)a.dir=angle(a,h);
-    if(a.swing>.32&&a.swing<.63)approach(a,h,dt*(army?10:big?4:2),big?1.55:1);
+    // Once committed, a sidestep can take the monk out of the attack line.
+    if(a.swing>.32&&a.swing<.63){
+     if(big)slide(a,a.dir,min(dt*4,max(0,dist(a,h)-1.55)));
+     else approach(a,h,dt*(army?10:2),1);
+    }
     if(old<.62&&a.swing>=.62){
      if(this.bare&&a.variant===2)this.emit('stamp',a);
      if(big)a.open=1.25;

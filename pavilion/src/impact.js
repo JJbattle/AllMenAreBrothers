@@ -15,7 +15,7 @@ export function enableSound(){
 }
 function sound(type){
   if(ctx?.state!=='running')return;
-  const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='down'||type==='stamp'||type==='burst';
+  const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='clay'||type==='down'||type==='stamp'||type==='burst';
   const t=ctx.currentTime,len=drum?1.42:wood?.45:heavy?.31:.175;
   function play(node,out,vol,tau){
     const g=ctx.createGain();
@@ -29,6 +29,12 @@ function sound(type){
   n.buffer=noise;f.type='lowpass';f.frequency.value=wood?1850:drum?530:1100;
   n.connect(f);play(n,f,drum?.48:type==='miss'?.16:.63,wood?.35:.21);
   if(type==='miss')return;
+  if(type==='clay'){
+    // A short brittle attack over the low thump.
+    const chip=ctx.createBufferSource(),band=ctx.createBiquadFilter();
+    chip.buffer=noise;band.type='bandpass';band.frequency.value=3200;
+    chip.connect(band);play(chip,band,.44,.094);
+  }
   const o=ctx.createOscillator();
   o.frequency.setValueAtTime(drum?102:wood?216:155,t);
   o.frequency.exponentialRampToValueAtTime(drum?57:wood?96:51,t+len*.36);
@@ -55,23 +61,46 @@ export function makeImpact(scene){
   const halo=new T.Mesh(new T.RingGeometry(.83,1,52),new T.MeshBasicMaterial({
     color:0xd4b98c,side:T.DoubleSide,transparent:true,depthWrite:false,opacity:0}));
   halo.rotation.x=-Math.PI/2;scene.add(halo);
-  let age=1,ripple=1,radius=0,power=0;
+  const chips=new T.InstancedMesh(new T.TetrahedronGeometry(1),
+    new T.MeshLambertMaterial({flatShading:true}),26);
+  const piece=new T.Object3D();
+  chips.name='碎泥';chips.visible=false;chips.frustumCulled=false;scene.add(chips);
+  for(let i=0;i<chips.count;i++)chips.setColorAt(i,new T.Color([0xa16139,0xd8b278,0x422d25][i%3]));
+  let age=1,ripple=1,radius=0,power=0,clayAge=2;
+  function scatter(){
+    chips.visible=clayAge<.96;
+    if(!chips.visible)return;
+    // Hold fragments in the ink frame, then let gravity resume.
+    const t=Math.min(.105,clayAge)+Math.max(0,clayAge-.55);
+    for(let i=0;i<chips.count;i++){
+      const a=i*2.39996,d=t*(2+i%6*.75),h=(1.4+i%7*.57)*t-4.905*t*t;
+      piece.position.set(Math.sin(a)*d,Math.max(9.03-chips.position.y,h),Math.cos(a)*d);
+      piece.rotation.set(i+t*12,a+t*7,t*17);
+      piece.scale.set(.041,.019,.075).multiplyScalar((.46+.14*(i%6))*Math.min(1,(.96-clayAge)*6));
+      piece.updateMatrix();chips.setMatrixAt(i,piece.matrix);
+    }
+    chips.instanceMatrix.needsUpdate=true;
+  }
   return function(dt,events){
-    age+=dt;ripple+=dt;
+    age+=dt;ripple+=dt;clayAge+=dt;
     for(const hit of events){
       sound(hit.type);
       if(hit.type==='stamp'||hit.type==='burst'){
         ripple=0;radius=hit.type==='burst'?2.8:1.69;
         halo.position.set(hit.x,hit.y-(hit.type==='burst'?1.18:0),hit.z);
       }
-      if(['staff','punch','down','block'].includes(hit.type)){
+      if(hit.type==='clay'){
+        clayAge=0;chips.position.set(hit.x,hit.y,hit.z);
+      }
+      if(['staff','punch','down','block','clay'].includes(hit.type)){
         const struck=hit.type==='staff';
-        power=hit.type==='down'?1.56:hit.type==='block'?.54:1;
+        power=hit.type==='clay'?1.83:hit.type==='down'?1.56:hit.type==='block'?.54:1;
         burst.material.color.set(struck?0xd8532c:hit.type==='block'?0xd0e7e7:0xfff8ed);
         burst.position.set(hit.x,hit.y??10.24,hit.z);
         burst.material.rotation+=1.85;age=0;
       }
     }
+    scatter();
     halo.visible=ripple<.31;
     if(halo.visible){
       halo.scale.setScalar(.12+radius*(1-(1-ripple/.31)**3));

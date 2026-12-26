@@ -125,3 +125,37 @@ for(const [w,h] of [[360,840],[390,844],[844,390],[1280,720]]){
  console.log(w+'x'+h,frames,'contest frames,',contact,'grip samples, max wrist offset (mm)',
   (worst*1000).toFixed(3),'max |NDC|',edge.toFixed(3));
 }
+
+// Exercise the actual camera, collision hulls and idle-to-leap poses on
+// narrow screens. The silhouettes are sampled before and after the blink.
+for(const [w,h] of [[360,840],[390,844]]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();
+ location.hash='#guardians';listener.hashchange[0]();
+ let sample=0,edge=0;
+ inspectFrame=(scene,cam)=>{
+  assert.equal(readScene().boxing,'giants');
+  for(const name of ['山门 · 张口','山门 · 亮拳']){
+   const m=scene.getObjectByName(name);
+   assert(m.visible&&m.base.visible);
+   const face=m.head.localToWorld(m.position.clone().set(0,.46,.26)).project(cam);
+   edge=Math.max(edge,Math.abs(face.x),Math.abs(face.y));
+   assert(face.z<1&&edge<.95,JSON.stringify({w,face,sample}));
+  }
+  sample++;
+ };
+ for(let i=0;i<27;i++)stepGame(2);
+ inspectFrame=null;
+ console.log(w+'x'+h,'guardian entrance',sample,'frames, max |NDC|',edge.toFixed(3));
+}
+let clayFrames=0,inkFrames=0;
+inspectFrame=scene=>{
+ if(scene.getObjectByName('碎泥').visible)clayFrames++;
+ if(get('game').style.filter?.includes('grayscale'))inkFrames++;
+};
+for(let j=0;j<100&&readScene().boxing;j++){
+ if(!readScene().hp)get('guide').onclick();
+ press(j%5?'J':'U');stepGame(11);
+}
+inspectFrame=null;
+assert(clayFrames&&inkFrames&&!readScene().boxing&&!get('game').style.filter);
+console.log('Gate finish, clay, ink and return to walking verified.');

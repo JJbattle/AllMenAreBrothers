@@ -1,4 +1,4 @@
-// Each clay figure, with its pedestal, is one mesh. Work in metres, facing
+// The pedestal stays put. Waist, head and arms have separate pivots facing
 // the stairs (+Z). Sculpt both in an inward-facing frame, then mirror one.
 import * as T from 'three';
 
@@ -141,6 +141,7 @@ function guardian(mat,open){
     });
   }
   const pedestal=cut();
+  const boots=[];
   // Boots, leg bindings, tucked trousers and knees bent away from one another.
   for(const s of [-1,1]){
     within(s*.47,0,s*(open?-.14:.14),0,s*.24,()=>{
@@ -155,6 +156,7 @@ function guardian(mat,open){
       medal(0,1.343,.268,.15,ochre);
     });
     cord(mail,[[.47*s,1.3,s*(open?-.14:.14),.229],[.45*s,1.55,0,.325],[.25*s,1.98,-.09,.32]],10);
+    boots.push(cut());
   }
   // Lamellar apron. Overlapping gilt-edged leaves wrap around the hips.
   vessel(mail,0,0,0,[[1.54,.682,.401,.55],[1.8,.687,.425],[2.21,.503,.335]]);
@@ -172,6 +174,7 @@ function guardian(mat,open){
       }
     });
   }
+  const legs=cut();
   // Large convex breastplate, belted at its narrowest point.
   vessel(mail,0,0,0,[[1.96,.465,.369,.7],[2.18,.562,.414],[2.47,.625,.435],
     [2.77,.75,.455],[2.95,.735,.406],[3.134,.39,.295],[3.19,.27,.241]],16);
@@ -341,12 +344,21 @@ function guardian(mat,open){
   });
   const head=mesh(),statue=new T.Group();
   statue.name=torso.name;
+  const waist=new T.Group();
+  waist.name='金刚腰身';waist.position.y=2;
+  statue.add(legs,waist);statue.legs=legs;statue.waist=waist;
+  legs.geometry.translate(0,-.68,0);legs.position.y=.68;
+  statue.boots=boots;
+  for(const boot of boots){
+    boot.geometry.translate(0,-2,0);boot.position.y=1.32;legs.add(boot);
+  }
+  torso.position.y=-2;waist.add(torso);
   function hinge(part,x,y,z){
     part.geometry.translate(-x,-y,-z);
-    part.position.set(x,y,z);
-    statue.add(part);
+    part.position.set(x,y-2,z);
+    waist.add(part);
   }
-  statue.add(torso);statue.weapon=weapon;hinge(weapon,-.9,2.43,.15);hinge(forearm,.91,2.39,.343);hinge(head,0,3.1,0);
+  statue.weapon=weapon;hinge(weapon,-.9,2.43,.15);hinge(forearm,.91,2.39,.343);hinge(head,0,3.1,0);
   statue.arm=forearm;statue.head=head;statue.base=pedestal;
   statue.position.set(open?4.5:-4.5,0,2.5);
   statue.rotation.y=open?-.1:.1;

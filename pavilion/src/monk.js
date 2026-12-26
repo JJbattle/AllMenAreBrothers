@@ -656,6 +656,11 @@ export function makeMonk(){
         if(v<=release)wrist.lerp(upper.worldToLocal(point),blend);
         else wrist.lerp(V((fight.inner?.186:.392)*s,.62,.49),blend);
       }
+      const end=fight?.finish;
+      if(end?.wrist&&end.hold&&s===(end.kind==='hook'?1:-1)){
+        wrist.lerp(upper.worldToLocal(end.wrist.clone()),end.hold);
+        if(end.kind==='hook')pole.lerp(V(1,.35,-.25),end.hold);
+      }
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
       hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),stance?0:.28*(1-sit));

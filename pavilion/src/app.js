@@ -1,3 +1,4 @@
+import {frameGate,finishGuardians,finisherCamera,duration as finishTime} from './guardians.js';
 import {ramp,release,resetTime} from './contest.js';
 import {Boxing,rules} from './boxing.js';
 import {company} from './company.js';
@@ -161,7 +162,7 @@ function battleUI(){
     info.drill='连点出拳 · 演练长拳';info.post=a.lock?'重拳震亭':'锁定亭柱';
     info.giants=alive.some(e=>e.open)?'失衡 · 追击':'举拳时重击破招';
   }
-  $('tally').textContent=a.grapple?(touch?'出拳抓打 · 重拳摔 · 松手投':'J 抓打 · U 摔 · 松 I 投'):a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?'破':a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
+  $('tally').textContent=a.grapple?(touch?'出拳抓打 · 重拳摔 · 松手投':'J 抓打 · U 摔 · 松 I 投'):a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?(a.finale?.label||'破'):a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
   $('health').hidden=['drill','post'].includes(a.stage);
   $('blood').style.width=a.hp/12*100+'%';
   $('enemy').style.width=a.enemies.reduce((s,e)=>s+e.hp,0)/(a.enemies.length*rules[a.stage][1])*100+'%';
@@ -188,7 +189,7 @@ function battleTick(dt,moved){
   const contestBefore=a.clash;
   a.tick(dt,p,input);
   if(a.clash&&!contestBefore){clearInput();turning=0}
-  if(a.done)finish=.001;
+  if(a.done){finish=.001;if(a.finale){clearInput();turning=0}}
  }
  if(!a.freeze)specialBuffer=Math.max(0,specialBuffer-dt);
  if(!specialBuffer||a.clash||stage==='post'&&!a.lock){
@@ -203,11 +204,11 @@ function battleTick(dt,moved){
  if(finish){
   finish+=dt;
   for(const e of a.enemies){
-   const hold=stage==='giants'&&finish>.22&&finish<.96;
-   if(!hold)e.down=min1(e.down+dt*1.9);
+   if(e!==a.finale?.foe)e.down=min1(e.down+dt*1.9);
    e.fly=Math.max(0,e.fly-dt);
   }
-  a.punch=stage==='giants'&&finish<.96?.48:finish<.23?Math.min(1,a.punch+dt*2.4):0;
+  if(a.finale)finishGuardians(a,p,finish);
+  else a.punch=finish<.23?Math.min(1,a.punch+dt*2.4):0;
   if(stage==='post'&&!broken)broken=1;
   if(stage==='giants'&&!reduced){
     const ink=smooth(posture(finish/.45))*(1-smooth(posture((finish-1.08)/.38)));
@@ -225,7 +226,9 @@ function battleTick(dt,moved){
    }
   }
  }
- team.draw(a,p,time);shadeDirty=true;
+ const clay=team.draw(a,p,time);
+ if(clay)fight.events.push(clay);
+ shadeDirty=true;
  if(!drag&&time>turning){
   const foe=a.lock||a.enemies.filter(e=>e.hp).sort((u,v)=>hypot(p.x-u.x,p.n-u.n)-hypot(p.x-v.x,p.n-v.n))[0];
   let desired=stage==='giants'?PI/2:stage==='road'||stage==='reinforce'?-.83:stage==='duel'?1.04:yaw;
@@ -234,7 +237,7 @@ function battleTick(dt,moved){
   pitch=mix(pitch,stage==='giants'?.20:stage==='duel'?.23:.51,1-Math.exp(-dt*3));
  }
  battleUI();
- if(finish>(stage==='giants'||stage==='duel'?1.46:.64)){
+ if(finish>(stage==='giants'?finishTime:stage==='duel'?1.46:.64)){
   flags.add(stage);boxing=null;finish=0;team.clear();clearInput();
   $('game').style.filter='';$('health').hidden=true;
   const next={drill:'post',road:'reinforce',line:'flank',flank:'duel'}[stage];
@@ -616,13 +619,20 @@ function camera(dt) {
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
   const focus=fight.ready?smooth(posture((fight.clock-4.6)/1.42)):
     fight.phase==='smoke'?1-smooth(posture((fight.since-.19)/.66)):0;
-  const desired=(boxing?.stage==='giants'?6.65:((vertical?6.18:5.7)+focus*1.56))*zoom;
+  let desired=((vertical?6.18:5.7)+focus*1.56)*zoom;
   target.set(player.x,monk.root.position.y+1.20,-player.n);
   // Give the retreating monks space above the player's shoulder.
   const forward=Math.max(0,sin(theta));
   const reveal=face*forward*forward*posture(1.-Math.abs(elev)*1.7);
   target.y+=reveal*.70;
   target.z-=reveal*.85*posture(1.-Math.abs(player.n-44)/2.8)*(1.-narrow*.68);
+  if(boxing?.stage==='giants'){
+    const handsOn=!!drag||turning>time||!!boxing.lock;
+    const fresh=!boxing.gateView;
+    const radius=frameGate(boxing,player,temple.art,cam,target,dt,handsOn);
+    desired=radius*Math.max(zoom,vertical&&!handsOn?1:0);
+    if(fresh&&vertical&&!handsOn)arm=desired;
+  }
   // Frame the first hall between the incense and the player's shoulder.
   // Ease over after the pillars, and leave room for free orbit near the walls.
   const bay=smooth(posture((player.n-25.3)/3.2))*smooth(posture((36-player.n)/3.24))*
@@ -675,12 +685,7 @@ function camera(dt) {
     }
   }
   if(!reduced&&gate.force>0)base.y-=gate.force*.059;
-  if(boxing?.stage==='giants'&&finish&&!reduced){
-    const cut=smooth(posture(finish/.21))*(1-smooth(posture((finish-.91)/.55)));
-    const side=boxing.beat===1?-1:1;
-    base.lerp(new T.Vector3(player.x+1.55,10.08,-player.n+side*3.12),cut);
-    look.lerp(new T.Vector3(player.x-.72,10.43,-player.n),cut);
-  }
+  if(boxing?.finale&&!reduced)finisherCamera(boxing.finale,cam,base,look,theta);
   if(!reduced&&jolt>0){base.y+=jolt;look.y-=jolt}
   cam.position.copy(base);cam.lookAt(look);cam.updateProjectionMatrix();cam.updateMatrixWorld();
   veil(cam,fight.smoke);
@@ -793,7 +798,7 @@ function setupInput(){
     if(buttons[e.code]&&!fingers.has(buttons[e.code]))$(buttons[e.code]).classList.remove('pressed');
   });
   board.addEventListener('pointerdown',e=>{
-    if(paused||boxing?.clash||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
+    if(paused||finish||boxing?.clash||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
     board.setPointerCapture(e.pointerId);
     drag={id:e.pointerId,x:e.clientX,y:e.clientY,yaw,twist,pitch,travel:0}
   });
@@ -877,7 +882,7 @@ async function init(){
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,clash:boxing?.clash,guard:boxing?.guard,grapple:!!boxing?.grapple,charge:boxing?.charge,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,clash:boxing?.clash,finish,finisher:boxing?.finale?.kind,guard:boxing?.guard,grapple:!!boxing?.grapple,charge:boxing?.charge,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={

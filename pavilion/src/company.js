@@ -1,3 +1,4 @@
+import {drawGuardian,resetGuardian} from './guardians.js';
 import {catchTime,release,resetTime,ramp} from './contest.js';
 import * as T from 'three';
 import {watchmen} from './gateMonks.js';
@@ -82,7 +83,7 @@ export function company(scene,temple,pavilion){
   walk=0;woodsman.root.visible=false;clear();pavilion.scale.y=1;pavilion.rotation.z=0;
   temple.shell.userData.open=0;urn.rotation.z=0;urn.position.y=0;
   for(let i=0;i<2;i++){
-   const m=statues[i];m.weapon.rotation.set(0,0,0);m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);
+   const m=statues[i];resetGuardian(m);temple.artShadows[i].visible=true;m.weapon.rotation.set(0,0,0);m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);
    temple.artShadows[i].position.set(i?4.5:-4.5,.024,2.5);
   }
  }
@@ -103,6 +104,7 @@ export function company(scene,temple,pavilion){
  function draw(b,p,t){
   clear();
   const {stage}=b;
+  let clay;
   for(const a of b.enemies){
    const y=['duel','line','flank','court','giants'].includes(stage)?9:height(a.x,a.n);
    const fly=Math.sin(PI*a.fly/.47);
@@ -114,17 +116,8 @@ export function company(scene,temple,pavilion){
     Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.86,roll:fly*1.55,yaw:PI/2-a.dir,
      hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,held:a.held,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
    }else if(stage==='giants'){
-    const m=statues[a.i],w=unit((b.time-.3)/1.35),s=a.i?1:-1;
-    const rise=sin(PI*unit(a.swing/.62)),smash=sin(PI*unit((a.swing-.42)/.4));
-    const chop=unit((a.swing-.36)/.26),back=unit((a.swing-.68)/.32);
-    const arc=(chop*chop-back*back*(3-2*back));
-    const brace=a.open?unit(a.open*2)*(1-unit((a.swing-.15)*3)):0;
-    m.weapon.rotation.set(-.52*rise+1.62*arc+.48*brace,.23*rise,-.2*rise+(a.i?.07:.48)*arc);
-    m.arm.rotation.set(-1.28*rise+.48*smash,-.36*smash,0);
-    m.head.rotation.set(.24*w+.19*rise-.17*smash,.17*sin(PI*w),s*a.hurt*.17);
-    m.position.set(s*4.5*(1-w)+(a.n-44)*w,.24*sin(w*PI)-.68*w-.12*smash-3.58*a.down,2.5*(1-w)+(a.x+12.5)*w);
-    m.rotation.set(-.135*rise+.37*smash-.09*a.hurt+.72*a.down+.24*brace,w*(PI/2-a.dir),s*(.06*rise+((a.finishBeat===1)?.87:.31)*a.down),'YXZ');
-    temple.artShadows[a.i].position.set(m.position.x,.028,m.position.z);
+    const impact=drawGuardian(statues[a.i],temple.artShadows[a.i],a,b,p);
+    if(impact)clay=impact;
    }else if(stage==='duel'){
     const {root,rod}=boss,v=b.clash||0;
     root.visible=true;root.position.set(a.x,y+.18*a.down+fly*.8,-a.n);
@@ -168,6 +161,7 @@ export function company(scene,temple,pavilion){
     m.brace(a.distance,a.run,t,a);
    }
   }
+  return clay;
  }
  function wake(t){
   clear();temple.smoke.visible=false;
