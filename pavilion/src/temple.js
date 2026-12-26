@@ -73,7 +73,7 @@ export function mountTemple(scene,pavilion,clock,gate,patrol,fight){
   hull(temple,0,2.45,-22,19.1,5.15,4.18);
   hull(temple,-2.2,.72,-11,1.22,1.38,1.22);
   const alphaMap=shadowMap();
-  const artShadows=art.children.map((m,i)=>{
+  const artShadows=art.children.slice(0,3).map((m,i)=>{
     const shadow=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
       transparent:true,opacity:.44,depthWrite:false,color:0x36231e,
       alphaMap,polygonOffset:true,polygonOffsetFactor:-1
@@ -103,7 +103,7 @@ export function mountTemple(scene,pavilion,clock,gate,patrol,fight){
     }
     return moving||gate.elapsed>=0&&gate.elapsed<2.63;
   }
-  return {update,stops,leaves,reset(p){arrivals.reset();fight.reset(p);closePassages(0)}};
+  return {shell,art,temple,smoke,arrivals,artShadows,update,stops,leaves,reset(p){arrivals.reset();fight.reset(p);closePassages(0)}};
 }
 function shadowMap(){
   const c=document.createElement('canvas');c.width=c.height=96;

@@ -41,7 +41,7 @@ for(const t of [0,.5,1,0]){
   // The abbot's doors stay shut and the separate mountain gate is unaffected.
   ray.set(new T.Vector3(0,1.7,-16),new T.Vector3(0,0,-1));
   ray.far=6;
-  assert.equal(ray.intersectObject(shell,true)[0]?.object.name,'首院木作');
+  assert.equal(ray.intersectObject(shell,true)[0]?.object.name,'前殿木作');
   assert(doors.every(leaf=>leaf.rotation.y===0));
 }
 console.log('Four courtyard passages clear, swinging, shut and reset OK.');

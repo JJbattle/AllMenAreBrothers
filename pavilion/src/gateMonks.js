@@ -20,14 +20,18 @@ function twoHands(staff,arms,angle){
     part.scale.y=fore.length();
     part.quaternion.setFromUnitVectors(vertical,fore.normalize());
   }
-  return (raise,thrust,follow,cheer,hurt,fall)=>{
+  return (raise,thrust,follow,cheer,hurt,fall,attack)=>{
     axis.set(-sin(angle)+side*(.16*raise-.41*thrust-.27*follow-.51*cheer),
       cos(angle)-.32*raise-.44*thrust-.61*follow+.1*cheer,
       -.41*raise+.94*thrust+.36*follow+.24*hurt).normalize();
+    if(attack===0)axis.lerp(hand.set(.08,.12,side),Math.max(raise,thrust)).normalize();
+    if(attack===1)axis.lerp(hand.set(side,.07,.12),Math.max(raise,thrust)).normalize();
     axis.lerp(hand.set(side,.12,.07),fall).normalize();
     // Draw the butt past the outside hip as the tip comes forward.
     staff.position.set(side*(.154*raise-.252*thrust-.17*follow),
       .15+.433*raise+.174*thrust+.356*cheer-.087*hurt,.382-.09*raise+.038*thrust-.04*cheer);
+    if(attack===0){staff.position.z+=.27*thrust;staff.position.y-=.35*raise}
+    if(attack===1){staff.position.x+=side*.38*(raise-thrust);staff.position.y-=.29*raise}
     staff.position.lerp(hand.set(.042*side,.14,.312),fall);
     staff.quaternion.setFromUnitVectors(vertical,axis);
     for(const {sign,shoulder,upper,lower} of arms){
@@ -108,6 +112,14 @@ export function watchmen(cast=sentries){
     }
     oval(skin,0,.598,.152,.022,.026,.025);
     oval(ink,0,.555,.139,.028,.012,.007);
+    if(actor.soldier){
+      tube(0x303942,0,.667,.01,.168,.159,.105,1);
+      oval(0x394652,0,.739,0,.157,.128,.156);
+      oval(0xa0351c,0,.883,0,.055,.109,.048);
+      tube(0xb2874d,0,.694,0,.173,.17,.021,1);
+      for(let j=0;j<5;j++)tube(0x394047,0,.139+j*.056,0,.228,.235,.05,.82);
+      for(const s of [-1,1])oval(0x94663a,s*.22,.412,0,.111,.074,.166);
+    }
     if(actor.robe&&!court){
       // A two-handed grip keeps the staff inside the width of a side door.
       // Sleeves, hands, shaft and binding all share the torso draw call.
@@ -138,6 +150,10 @@ export function watchmen(cast=sentries){
     if(court){
       const beam=(col,r,h,k)=>add(new T.CylinderGeometry(r,r,h,10),col,0,k,0);
       beam(0x7a4f2c,.027,2.01,0);
+      if(actor.soldier){
+        beam(0xae3820,.059,.15,.993);
+        add(new T.ConeGeometry(.061,.36,6),0xe7e2cd,0,1.24,0);
+      }
       for(const sign of [-1,1]){
         beam(0x3c3026,.031,.085,sign*.917);
         beam(0xdcb479,.032,.013,sign*.87);
@@ -204,7 +220,7 @@ export function watchmen(cast=sentries){
       const thrust=ease(t,.44,.62)*(1-ease(t,.63,.82));
       const follow=ease(t,.63,.79)*(1-ease(t,.79,1));
       const fall=ease(down,.05,.87),turn=-Math.sign(angle);
-      grip(raise,thrust,follow,cheer,hurt,fall);
+      grip(raise,thrust,follow,cheer,hurt,fall,fight?.variant);
       if(!fight)return;
       const sink=(ready?.039:0)+.056*raise+.046*thrust+.04*hurt;
       body.position.y-=sink;

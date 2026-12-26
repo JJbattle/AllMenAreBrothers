@@ -332,6 +332,7 @@ export function buildTempleWood(pavilion){
     frame.position.set(origin[0]+sn*z,0,origin[2]+cs*z);
     frame.rotation.y=Math.atan2(sn,cs);
     shell.add(frame);
+    frame.userData.main=origin[2]===-20;if(frame.userData.main)frame.name="前殿";
     passages.push({frame,width,top,grille});
   }
   // Axes are specified by the level plan, not stretched to fill the roof.
@@ -405,7 +406,7 @@ export function buildTempleWood(pavilion){
       main?6.43:w*.286,main?.526:.412,main?2:1);
   }
   begin();
-  frame(0,-20);hall(18,7,4.10,1.68,[-8.7,-5.4,-2,2,5.4,8.7],true);
+  frame(0,-20);hall(18,7,4.10,1.68,[-8.7,-5.4,-2,2,5.4,8.7],true,true);
   for(const s of sides){
     frame(s*9,-4.5,-s*PI/2);
     hall(5.12,5.8,3.655,1.47,[-2.36,-1.03,1.03,2.36]);
@@ -489,7 +490,7 @@ export function buildTempleWood(pavilion){
     const p=Math.max(0,Math.min(1,t));
     const swing=(1-p*p*(3-2*p))*PI*.5;
     for(const {frame} of passages)for(const [i,leaf] of frame.children.entries())
-      leaf.rotation.y=-sides[i]*swing;
+      leaf.rotation.y=-sides[i]*(frame.userData.main?(shell.userData.open||0)*PI*.49:swing);
   }
   closePassages(0);
   return {shell,doors,closePassages};

@@ -34,7 +34,7 @@ export class MarketBeat{
   get finished(){return this.phase==='echo'}
   get available(){return this.explore||this.phase==='guard'}
   get label(){
-    if(this.finished)return '重回菜市';
+    if(this.finished)return '';
     if(this.explore)return '泼肉末';
     if(this.phase==='guard')return ['第一拳','第二拳','第三拳'][this.count];
     return '';
@@ -107,6 +107,9 @@ export class MarketBeat{
       const drive=.12*ease(t/.46)+.10*ease((t-.65)/.35);
       this.x=this.launchX+sin(this.facing)*drive;
       this.z=this.launchZ+cos(this.facing)*drive;
+      if(this.combo===2&&t>=.41){
+        this.punch=.41;this.change('echo');return;
+      }
       if(this.punch<.46&&t>=.46){
         this.count++;this.afterHit=0;
         const {height,depth}=aims[this.combo];

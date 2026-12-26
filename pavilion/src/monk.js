@@ -528,6 +528,9 @@ export function makeMonk(){
     belt.rotation.set(-.23*walk*step-.93*sit,0,.099*sin(time*2)+.21*walk*sin(stride));
     if(stance){
       const {hit,wind,reach,twist,trail,dash,hurt}=stance;
+      if(fight.stamp)pelvis.position.y-=.11*reach;
+      if(fight.charge)pelvis.position.y-=.055*min(1,fight.charge*2);
+      if(fight.guard||fight.contest)pelvis.position.y-=.085;
       pelvis.position.y-=.048+.045*wind+.038*dash+.052*hurt;
       pelvis.position.x+=.034*hit.side*(wind-reach)+.036*hurt;
       pelvis.position.z=hit.drive*reach-.046*wind-.042*hurt;
@@ -550,6 +553,10 @@ export function makeMonk(){
         ankle.x+=s*plant*(.067+.046*stance.dash);
         ankle.z+=s*plant*(.152+.058*stance.reach+.095*stance.dash);
         ankle.y+=.104*stance.dash*(s>0?.65:1);
+      }
+      if(fight?.stamp&&s>0){
+        ankle.y+=.32*sin(PI*clamp(fight.stamp/.46,0,1));
+        ankle.z+=.16*stance.reach;
       }
       if(footY && sit<.85){
         const y=footY(ankle.x,ankle.z);
@@ -614,6 +621,11 @@ export function makeMonk(){
         wrist.lerp(V(-.395-.21*wind+.39*flick,.257-.129*wind+.51*flick,.443-.34*wind+.505*flick),present);
         pole.lerp(V(-1,-.48,-.42),present);
       }
+      if(fight?.stamp)wrist.set(.37*s,.17,.18);
+      if(fight?.guard)wrist.set(s*.13,.59,.426);
+      if(fight?.burst)wrist.set(s*(.27+.49*sin(PI*fight.burst/.42)),.41,.33);
+      if(fight?.grab)wrist.lerp(V(s*.19,.39,.68),sin(PI*fight.grab));
+      if(fight?.contest)wrist.set(s*.237,.39,.605);
       solve(a,b,shoulder,wrist,pole,.344,.31);
       hand.position.copy(wrist);
       hand.quaternion.copy(b.quaternion).slerp(new THREE.Quaternion(),stance?0:.28*(1-sit));
@@ -621,5 +633,5 @@ export function makeMonk(){
     drape(time,stride,walk,sit,sides,stance);
   }
   update(0,0,0);
-  return {root,update,palm:sides.find(limb=>limb.s<0).hand};
+  return {root,upper,head,update,palm:sides.find(limb=>limb.s<0).hand};
 }

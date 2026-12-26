@@ -109,13 +109,13 @@ function facade(){
   const before=globalThis.document;
   const paint=new Proxy({},{get:()=>()=>{}});
   globalThis.document={createElement:()=>({getContext:()=>paint})};
-  try{return buildTempleWood().shell}
+  try{return buildTempleWood()}
   finally{
     if(before===undefined)delete globalThis.document;
     else globalThis.document=before;
   }
 }
-const shell=facade();
+const {shell,closePassages}=facade();
 shell.updateMatrixWorld(true);
 const ray=new T.Raycaster(),P=([u,d],y)=>new T.Vector3(u,y,-d);
 const lanes=new Map(defenders.map(a=>[a.route[0].join(','),a.route]));
@@ -136,5 +136,5 @@ for(const [start,portal,end] of lanes.values()){
   }
 }
 ray.set(P([0,.2],1.7),P([0,1],0));ray.far=21;
-assert.equal(ray.intersectObjects(shell.children,false)[0]?.object.name,'首院木作');
+const front=shell.children.find(o=>o.userData.main);assert(front);assert(ray.intersectObject(front,true).length);shell.userData.open=1;closePassages(0);shell.updateMatrixWorld(true);assert(!ray.intersectObject(front,true).length);
 console.log('Patrol, 3 ranks of four, 4 open lanes, 12 entrance sightlines and closed hall OK.');

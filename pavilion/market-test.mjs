@@ -110,18 +110,17 @@ function run(hz,field){
     assert.equal(beat.count,n);
     assert.equal(beat.pose.combo,n);
     play('strike');
-    assert.equal(beat.foe.count,n+1);
+    assert.equal(beat.foe.count,Math.min(2,n+1));
   }
-  assert(beat.down>0&&beat.down<1&&!beat.finished);
-  play('fall');
-  assert.deepEqual(events,['miss','slap','punch','punch','down']);
-  assert.equal(beat.foe.down,1);
+  assert.equal(beat.punch,.41);
+  assert.deepEqual(events,['miss','slap','punch','punch']);
+  assert.equal(beat.foe.down,0);
   assert(beat.finished&&!beat.pose.ready&&!beat.act());
-  assert.equal(beat.label,'重回菜市');
+  assert.equal(beat.label,'');
   const end=position();
   for(let i=0;i<hz;i++){
     beat.step(dt,1,1);
-    assert(beat.finished&&!beat.events.length&&beat.count===3);
+    assert(beat.finished&&!beat.events.length&&beat.count===2);
   }
   assert.deepEqual(position(),end);
 }
@@ -139,4 +138,4 @@ checkReset();
 beat.reset();
 assert(!beat.on&&!beat.inside&&!beat.available);
 checkReset();
-console.log('Market OK: direct and wind entry, walking, throw, three separate hits, fall, echo and replay at six frame rates.');
+console.log('Market OK: direct and wind entry, walking, throw, two hits, interrupted third, echo and replay at six frame rates.');

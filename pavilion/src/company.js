@@ -1,0 +1,136 @@
+import * as T from 'three';
+import {watchmen} from './gateMonks.js';
+import {makeMonk} from './monk.js';
+import {height,clamp,lane} from './route.js';
+const {sin,cos,PI}=Math;
+const unit=v=>clamp(v,0,1);
+function mesh(parent,geometry,color,x,y,z){
+ const o=new T.Mesh(geometry,new T.MeshStandardMaterial({color,roughness:.81}));
+ o.position.set(x,y,z);o.castShadow=true;parent.add(o);return o;
+}
+function oval(parent,c,x,y,z,w,h,d){
+ const o=mesh(parent,new T.SphereGeometry(1,16,10),c,x,y,z);o.scale.set(w,h,d);return o;
+}
+function ring(parent,c,y,r,h,b=r){
+ return mesh(parent,new T.CylinderGeometry(r,b,h,22),c,0,y,0);
+}
+const iron=0x34404a,brass=0xc89b52,red=0x953123;
+function captain(){
+ const m=makeMonk(),u=m.upper;
+ ring(m.head,iron,.153,.226,.125,.246);
+ ring(m.head,brass,.095,.25,.023);
+ oval(m.head,iron,0,.215,0,.227,.163,.218);
+ oval(m.head,brass,0,.344,0,.073,.066,.073);
+ oval(m.head,red,0,.479,-.052,.068,.15,.088).rotation.x=-.45;
+ for(let j=0;j<6;j++){
+  const r=.367+.016*sin(j*.64);
+  ring(u,j===0?brass:iron,.036+.072*j,r,.073,r+.022).scale.z=.88;
+  for(let k=-3;k<=3;k++)oval(u,brass,r*sin(k*.39),.067+.072*j,r*.9*cos(k*.39),.014,.014,.014);
+ }
+ for(const s of [-1,1]){
+  oval(u,red,s*.37,.445,0,.205,.13,.255);
+  oval(u,iron,s*.37,.49,0,.214,.115,.26);
+  oval(u,brass,s*.38,.452,.237,.081,.085,.024);
+ }
+ ring(u,red,.493,.305,.08).scale.z=.86;
+ const rod=new T.Group();m.root.add(rod);
+ ring(rod,0x572918,0,.037,2.2);
+ for(const s of [-1,1]){
+  ring(rod,brass,s*1.034,.044,.14);
+  ring(rod,red,s*.902,.042,.076);
+ }
+ return {...m,rod};
+}
+export function company(scene,temple,pavilion){
+ const corps=watchmen(Array.from({length:7},(_,i)=>({height:1.045+i*.009,role:'fighter',soldier:i<4,robe:i<4?0x742e22:0x5c635d})));
+ const boss=captain(),sage=watchmen([{height:1.08,robe:undefined}])[0];
+ const old=sage.root.children[0];
+ oval(old,0xf1e8d3,0,.452,.171,.097,.19,.055);
+ ring(old,0xaa5721,.18,.265,.49,.332).scale.z=.78;
+ for(let j=0;j<14;j++)oval(old,0x563622,.164*sin(j*.449),.34+.13*cos(j*.449),.23,.026,.027,.024);
+ const focus=mesh(scene,new T.TorusGeometry(.49,.024,6,40),0xffd280,0,0,0);
+ focus.rotation.x=PI/2;focus.material.emissive.setHex(0xe57627);
+ for(const m of [...corps,boss,sage])scene.add(m.root);
+ // The same body rig carries the woodcutter's tied branches.
+ const woodsman=watchmen([{height:1.026,u:0,z:0,lane:0,delay:0}])[0];
+ const trunk=woodsman.root.children[0];
+ ring(trunk,0xb9894c,.84,.058,.19,.341);
+ ring(trunk,0x60472e,.75,.338,.025);
+ for(let j=0;j<9;j++){
+  const stick=ring(trunk,j%2?0x654128:0x90603e,.27,.028,1.04+.26*sin(j*3));
+  stick.position.set((j%3-1)*.077,.24,-.244-.068*Math.floor(j/3));
+  stick.rotation.z=.18+.065*cos(j);
+ }
+ scene.add(woodsman.root);let walk=0;
+ function road(p,dt){
+  if(p.n>5.4)walk+=dt;
+  const n=22.7-walk*1.45;
+  woodsman.root.visible=n>5.9&&p.n<27&&p.n>1;
+  if(!woodsman.root.visible)return;
+  const x=lane(n)[0]+.74;
+  woodsman.update(walk+.23);
+  woodsman.root.position.set(x,height(x,n),-n);
+  woodsman.root.rotation.y=Math.atan2(lane(n-.1)[0]-lane(n)[0],.1);
+ }
+ const statues=temple.art.children,urn=statues[2];
+ function clear(){
+  for(const m of [...corps,boss,sage])m.root.visible=false;
+  focus.visible=false;
+ }
+ function reset(){
+  walk=0;woodsman.root.visible=false;clear();pavilion.scale.y=1;pavilion.rotation.z=0;
+  temple.shell.userData.open=0;urn.rotation.z=0;urn.position.y=0;
+  for(let i=0;i<2;i++){
+   const m=statues[i];m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);
+   temple.artShadows[i].position.set(i?4.5:-4.5,.024,2.5);
+  }
+ }
+ function draw(b,p,t){
+  clear();
+  const {stage}=b;
+  for(const a of b.enemies){
+   const y=['duel','line','flank','court','giants'].includes(stage)?9:height(a.x,a.n);
+   const fly=Math.sin(PI*a.fly/.47);
+   if(a===b.lock||stage==='post'){
+    focus.visible=!!a.hp;focus.position.set(a.x,y+.043,-a.n);
+   }
+   if(stage==='court'){
+    const m=b.cast[a.i];
+    Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.86,roll:fly*1.55,yaw:PI/2-a.dir,
+     hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
+   }else if(stage==='giants'){
+    const m=statues[a.i],w=unit((b.time-.3)/1.35),s=a.i?1:-1;
+    const rise=sin(PI*unit(a.swing/.62)),smash=sin(PI*unit((a.swing-.42)/.4));
+    m.arm.rotation.set(-1.28*rise+.48*smash,-.36*smash,0);
+    m.head.rotation.set(.24*w+.19*rise-.17*smash,.17*sin(PI*w),s*a.hurt*.17);
+    m.position.set(s*4.5*(1-w)+(a.n-44)*w,.24*sin(w*PI)-.68*w-.12*smash-3.58*a.down,2.5*(1-w)+(a.x+12.5)*w);
+    m.rotation.set(-.135*rise+.37*smash-.09*a.hurt+.72*a.down,w*(PI/2-a.dir),s*(.06*rise+.36*a.down),'YXZ');
+    temple.artShadows[a.i].position.set(m.position.x,.028,m.position.z);
+   }else if(stage==='duel'){
+    const {root,rod}=boss,v=b.clash||0;
+    root.visible=true;root.position.set(a.x,y+.18*a.down+fly*.8,-a.n);
+    root.rotation.set(-1.48*a.down+fly,PI-a.dir,0,'YXZ');
+    boss.update(t,a.run,0,null,0,{ready:true,contest:v>0,punch:a.swing,combo:a.variant||0,hurt:a.hurt});
+    rod.visible=!b.bare;
+    const q=unit((v-1.56)/.76),arc=sin(PI*a.swing);
+    rod.position.set(.24*arc+q*4,1.23+.47*arc+sin(PI*q)*2.3,.58+.27*arc);
+    rod.rotation.set(arc*1.8,0,PI/2+(v?.05*sin(v*16):.68-arc*1.7)+q*10);
+   }else if(stage!=='drill'&&stage!=='post'){
+    const m=corps[a.i+(['road','reinforce'].includes(stage)?4:0)];
+    m.root.visible=true;m.root.position.set(a.x,y+fly*.94,-a.n);
+    m.root.rotation.set(fly*1.43,PI-a.dir,fly*.47,'YXZ');
+    m.brace(a.distance,a.run,t,a);
+   }
+  }
+ }
+ function wake(t){
+  clear();temple.smoke.visible=false;
+  temple.shell.userData.open=unit(t/1.6);urn.rotation.z=-PI*.5;urn.position.y=.57;
+  sage.root.visible=true;
+  const w=unit((t-.62)/2.9);
+  sage.root.position.set(-34.4+4.62*w,9.04,-44);
+  sage.root.rotation.y=PI/2;
+  sage.brace(w*4.62,w>0&&w<1?.62:0,t);
+ }
+ reset();return {clear,reset,draw,wake,road};
+}

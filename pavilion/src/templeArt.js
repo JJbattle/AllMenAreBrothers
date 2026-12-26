@@ -113,11 +113,16 @@ function sculpture(material,name){
     item.castShadow=item.receiveShadow=true;
     return item;
   }
-  return {vessel,oval,cord,within,medal,mesh};
+  function cut(){
+    const part=mesh();
+    points.length=tints.length=tri.length=uv.length=0;
+    return part;
+  }
+  return {vessel,oval,cord,within,medal,mesh,cut};
 }
 
 function guardian(mat,open){
-  const {vessel,oval,cord,within,medal,mesh}=sculpture(mat,open?'山门 · 张口':'山门 · 亮拳');
+  const {vessel,oval,cord,within,medal,mesh,cut}=sculpture(mat,open?'山门 · 张口':'山门 · 亮拳');
   const skin=open?0x819ea5:0xce7d60,shadow=open?0x587a88:0xa04c37;
   const mail=open?0x46596a:0x70433a,scale=open?0x637d91:0xa55b42;
   const silk=open?0x9e4b3c:0x557e80, lining=open?0xceb384:0xd9a359;
@@ -135,6 +140,7 @@ function guardian(mat,open){
       cord(gold,[[0,.39,.108,.012],[0,.55,.181,.016],[0,.66,.119,.002]],4);
     });
   }
+  const pedestal=cut();
   // Boots, leg bindings, tucked trousers and knees bent away from one another.
   for(const s of [-1,1]){
     within(s*.47,0,s*(open?-.14:.14),0,s*.24,()=>{
@@ -243,6 +249,7 @@ function guardian(mat,open){
     });
     oval(ruby,0,.16,.095,.039,.061,.029);
   });
+  const body=cut();
   // The inside arm comes out of the niche. On the right the palm is open
   // with splayed fingers; on the left the knuckles face the traveller.
   const y=open?2.83:2.565;
@@ -268,6 +275,7 @@ function guardian(mat,open){
     cord(skin,[[.9,y+.051,.867,.09],[.817,y-.042,.976,.087],[.886,y-.12,1.09,.065],
       [1.028,y-.116,1.08,.055]],7);
   }
+  const forearm=cut();
   // Face. Deep orbital shadows, raised brows, narrowed eyes and a moustache
   // are modelled in relief so a low camera can read the expression.
   oval(shadow,0,3.21,.048,.26,.314,.236);
@@ -330,7 +338,15 @@ function guardian(mat,open){
     oval(gold,0,.537,-.057,.158,.067,.148);
     vessel(rim,0,0,-.045,[[.56,.087],[.637,.105],[.744,.009]],9);
   });
-  const statue=mesh();
+  const head=mesh(),statue=new T.Group();
+  statue.name=body.name;
+  function hinge(part,x,y,z){
+    part.geometry.translate(-x,-y,-z);
+    part.position.set(x,y,z);
+    statue.add(part);
+  }
+  statue.add(body);hinge(forearm,.91,2.39,.343);hinge(head,0,3.1,0);
+  statue.arm=forearm;statue.head=head;statue.base=pedestal;
   statue.position.set(open?4.5:-4.5,0,2.5);
   statue.rotation.y=open?-.1:.1;
   if(open)statue.scale.x=-1;
@@ -410,5 +426,9 @@ export function buildTempleArt(){
     color:new T.Color().setScalar(1.12),side:T.DoubleSide});
   const art=new T.Group();
   art.add(guardian(material,false),guardian(material,true),burner(material));
+  for(const m of art.children.slice(0,2)){
+    m.base.position.copy(m.position);m.base.rotation.copy(m.rotation);
+    art.add(m.base);
+  }
   return art;
 }

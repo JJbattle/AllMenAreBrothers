@@ -1,3 +1,5 @@
+import {Boxing,rules} from './boxing.js';
+import {company} from './company.js';
 import {MarketBeat} from './marketBeat.js';
 import {makeStreet} from './market.js';
 import {CourtFight,fighterCount} from './courtFight.js';
@@ -94,11 +96,160 @@ function placeShadow(p,h){
   v.needsUpdate=true;
   prev.set(p.x,h+.018,-p.n);
 }
+let initialCourt,team,boxing=null,finish=0,ending=0,broken=0,saved=null;
+const flags=new Set(),taps=new Set(),buttons={KeyJ:'punch',KeyK:'step',KeyU:'heavy',KeyI:'grab',KeyL:'guard',KeyQ:'lock'};
+const controls=Object.values(buttons);
+function begin(stage){
+  manual();clearInput();say('');finish=0;
+  const p=player,o=field.root.position;
+  const x=o.x,n=-o.z;
+  const spots={
+    drill:[[-5.05,.8]],post:[[-5.05,.8]],road:[[10.55,34.29],[12.34,31.84]],
+    reinforce:[[12,35],[13,34],[14,33]],giants:[[-6.94,41.59],[-6.94,46.41]],
+    court:fight.cast.filter(a=>a.role==='fighter').map(a=>[-a.n-12.5,a.x+44]),
+    line:[-2.4,-.8,.8,2.4].map(z=>[x-5.6,n+z]),
+    flank:[[-3,-5],[2,-5],[-3,5],[2,5]].map(([u,v])=>[x+u,n+v]),
+    duel:[[x-2.85,n]]
+  };
+  const boxes={drill:[-5.6,-3.8,-1.35,-.18],post:[-5.6,-3.8,-1.35,-.18],
+   road:[6,15,28.5,35.64],giants:[-7.65,-2.56,40,48],court:[-31.7,-13.65,35.7,52.3]};
+  const r=stage==='duel'?4.4:7.32;
+  const [l,u,b,t]=boxes[stage==='reinforce'?'road':stage]||[x-r,x+r,n-r,n+r];
+  const limit=a=>{
+    if(a!==player&&['post','drill'].includes(stage))return;
+    a.x=clamp(a.x,l,u);a.n=clamp(a.n,b,t);
+    if(stage==='court'){
+      const d=hypot(a.x+23.5,a.n-41.8);
+      if(d<1.36){a.x=-23.5+(d?(a.x+23.5)/d:1)*1.36;a.n=41.8+(d?(a.n-41.8)/d:0)*1.36}
+    }
+  };
+  if(stage==='road'||stage==='reinforce')patrol.cleared=true;
+  if(stage==='duel')Object.assign(p,{x:x+.9,n,dir:-PI/2});
+  limit(p);
+  saved={stage,x:p.x,n:p.n,dir:p.dir};
+  boxing=new Boxing(stage,spots[stage],limit);
+  if(stage==='court'){
+    boxing.cast=fight.cast.filter(a=>a.role==='fighter');
+    if(flags.has('courtStart'))boxing.enemies.forEach((e,i)=>Object.assign(e,initialCourt[i]));
+    else{initialCourt=boxing.enemies.map(({x,n})=>({x,n}));flags.add('courtStart')}
+  }
+  if(stage==='post')boxing.lock=null;
+  if(stage==='drill'||stage==='post'){yaw=-.14;pitch=.29}
+  if(stage==='giants'||fight.field)yaw=PI/2;
+  if(stage==='road')yaw=-.83;
+  showControls();
+}
+function battleUI(){
+  const a=boxing;
+  document.body.classList.remove('changing');
+  $('title').classList.add('sm');
+  $('title').querySelector('h1').textContent=fight.field?'边疆战场':locationName(player.n,player.x);
+  $('guide').hidden=!a.lost;$('guide').textContent='再战';
+  $('fight').hidden=a.lost||!!finish||!!a.clash;
+  $('joy').classList.toggle('show',touch&&!a.lost&&!finish);
+  $('reset').hidden=false;$('act').hidden=true;
+  $('tally').hidden=false;
+  const alive=a.enemies.filter(e=>e.hp);
+  const info={
+   drill:'点按 J · 连出三招',post:a.lock?'U 重拳 · 震塌亭柱':'Q 锁定亭柱',
+   giants:alive.some(e=>e.open)?'失衡 · 追击': '举拳时用 U 破招',
+   duel:a.clash?'夺棒':a.bare?'徒手':'持棒',
+   line:'踏步切侧 · 擒投破阵',flank:'左右夹攻'
+  };
+  if(touch){
+    info.drill='连点出拳 · 演练长拳';info.post=a.lock?'重拳震亭':'锁定亭柱';
+    info.giants=alive.some(e=>e.open)?'失衡 · 追击':'举拳时重击破招';
+  }
+  $('tally').textContent=a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?'破':a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
+  $('health').hidden=['drill','post'].includes(a.stage);
+  $('blood').style.width=a.hp/12*100+'%';
+  $('enemy').style.width=a.enemies.reduce((s,e)=>s+e.hp,0)/(a.enemies.length*rules[a.stage][1])*100+'%';
+  $('lock').classList.toggle('pressed',!!a.lock);
+}
+function battleTick(dt,moved){
+ const a=boxing,p=player,stage=a?.stage;
+ if(!a)return;
+ const {x,y}=movement();
+ const held=keys.has('KeyJ')||punchPointer!==null;
+ const input={attack:attackBuffer>0,held,guard:keys.has('KeyL')||taps.has('guard'),
+  grab:taps.has('grab'),heavy:taps.has('heavy'),step:stepBuffer>0,lock:taps.has('lock'),
+  move:hypot(x,y)>.1?Math.atan2(x*cos(yaw)-y*sin(yaw),y*cos(yaw)+x*sin(yaw)):null};
+ if(stage==='post'){
+  input.attack=input.grab=false;
+  if(!a.lock)input.heavy=false;
+ }
+ if(stage==='giants'&&a.time<1.62){
+  a.time+=dt;
+  for(const e of a.enemies)e.dir=Math.atan2(p.x-e.x,p.n-e.n);
+  if(!reduced)$('game').style.filter='blur('+Math.max(0,6*sin(PI*a.time/1.62))+'px)';
+ }else if(!finish){
+  if(stage==='giants')$('game').style.filter='';
+  a.tick(dt,p,input);
+  if(a.done)finish=.001;
+ }
+ if(!a.freeze&&(!a.punch||a.punch<.2))for(const k of ['heavy','grab'])taps.delete(k);
+ if(!a.freeze)taps.delete('lock');
+ if(a.consumed)attackBuffer=0;
+ if(a.step)stepBuffer=0;
+ if(a.lost||finish)Object.assign(p,a.still??={x:p.x,n:p.n});
+ for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+1.24;
+ fight.events.push(...a.events);a.events=[];
+ if(finish){
+  finish+=dt;
+  for(const e of a.enemies){
+   e.down=min1(e.down+dt*1.9);
+   e.fly=Math.max(0,e.fly-dt);
+  }
+  a.punch=finish<.23?Math.min(1,a.punch+dt*2.4):0;
+  if(stage==='post'&&!broken)broken=1;
+  if(stage==='giants'&&!reduced)$('game').style.filter='grayscale(1) contrast(1.52)';
+ }
+ team.draw(a,p,time);shadeDirty=true;
+ if(!drag&&time>turning){
+  const foe=a.lock||a.enemies.filter(e=>e.hp).sort((u,v)=>hypot(p.x-u.x,p.n-u.n)-hypot(p.x-v.x,p.n-v.n))[0];
+  let desired=stage==='giants'?PI/2:stage==='road'||stage==='reinforce'?-.83:stage==='duel'?1.04:yaw;
+  if(foe&&(a.lock||stage==='duel'))desired=-Math.atan2(foe.x-p.x,foe.n-p.n)+(stage==='duel'?.65:0);
+  yaw+=Math.atan2(sin(desired-yaw),cos(desired-yaw))*(1-Math.exp(-dt*3));
+  pitch=mix(pitch,stage==='giants'?.20:stage==='duel'?.23:.51,1-Math.exp(-dt*3));
+ }
+ battleUI();
+ if(finish>(stage==='giants'||stage==='duel'?1.46:.64)){
+  flags.add(stage);boxing=null;finish=0;team.clear();clearInput();
+  $('game').style.filter='';$('health').hidden=true;
+  const next={drill:'post',road:'reinforce',line:'flank',flank:'duel'}[stage];
+  if(next){begin(next);return}
+  if(stage==='reinforce'){
+    patrol.release();
+    if(!clear(p.x,p.n))Object.assign(p,{x:10,n:32})
+  }
+  if(stage==='court'){fight.defeated=6;fight.change('smoke')}
+  if(stage==='duel'){enterMarket(true);return}
+  if(stage==='post'){Object.assign(player,standPoint);yaw=.46;pitch=.355}
+  showControls();
+ }
+}
+const min1=x=>Math.min(1,x);
+function awaken(){
+ reset();mode='walk';stand=1;ending=.001;
+ Object.assign(player,{x:-22.21,n:42.3,dir:-1.98});
+ gate.reset(player);fight.cue.court=12;fight.doors=1;
+ for(const [i,a] of fight.cast.entries()){
+  Object.assign(a,{x:(i%4-1.5)*3.15,n:6+Math.floor(i/4)*4.1,down:1,yaw:i*2.17,run:0,distance:0,face:1});
+ }
+ $('call').textContent='智深！';$('call').hidden=false;
+ $('guide').hidden=$('act').hidden=$('fight').hidden=$('health').hidden=$('tally').hidden=true;
+ $('joy').classList.remove('show');$('title').querySelector('h1').textContent='文殊寺';
+ $('title').classList.add('sm');$('reset').hidden=false;
+}
+
 function say(msg,duration=3300){
   clearTimeout(sleeper);$('hint').textContent=msg;$('hint').hidden=!msg;
   if(msg)sleeper=setTimeout(()=>$('hint').hidden=true,duration);
 }
 function showControls(){
+  if(ending)return;
+  if(boxing){battleUI();return}
+  $('health').hidden=true;
   if(beat.on){
     document.body.classList.toggle('changing',beat.phase==='wind');
     $('title').querySelector('h1').textContent='菜市口';
@@ -134,6 +285,7 @@ function manual(){
   if(auto||queue.length){auto=false;queue=[];showControls()}
 }
 function reset(showTown=false){
+  team.reset();boxing=null;flags.clear();patrol.cleared=false;ending=finish=broken=0;
   if(street){street.root.visible=false;street.pause()}
   beat.reset();field.root.visible=false;village.visible=true;scene.fog=dayFog;
   $('call').hidden=true;$('game').style.filter='';impact(1,[]);
@@ -149,7 +301,9 @@ function setView([x,n,angle,elevation,scale,dir]){
   showControls();
 }
 function openView(id=location.hash.slice(1)){
-  if(id==='bazaar')enterMarket(false);
+  if(id==='wake')awaken();
+  else if(id==='duel'){openView('battlefield');begin('duel')}
+  else if(id==='bazaar')enterMarket(false);
   else if(id==='battlefield'){
     setView(viewpoints.entry);field.root.position.set(player.x,9,-player.n);
     fight.change('field');fight.smoke=3.33;showControls();
@@ -158,18 +312,20 @@ function openView(id=location.hash.slice(1)){
   else reset(id==='market');
 }
 function guide(){
+  if(ending){reset();return}
+  if(boxing){if(boxing.lost){Object.assign(player,{x:saved.x,n:saved.n,dir:saved.dir});begin(saved.stage)}return}
   if(beat.on){
-    if(beat.finished)enterMarket(false);
+    if(beat.finished)return;
     else if(beat.act()){clearInput();showControls()}
     return;
   }
-  if(fight.phase==='field'){enterMarket(true);return}
+  if(fight.phase==='field')return;
   if(fight.locked)return;
   if(auto){manual();say('');return}
   if(mode==='sit')standUp();
   say('');
   auto=true;targetMode=leg(player.n,player.x);tour=itinerary(player);
-  if(targetMode==='elbow')patrol.release();
+  if(targetMode==='elbow'&&flags.has('reinforce'))patrol.release();
   queue=[];showControls();
 }
 // Build the field under the last strike, even if the fight ends against
@@ -220,12 +376,23 @@ function updateMarket(dt){
   jolt=impact(dt,beat.events);
   street.tick(beat,clock.value,dt);
   if(beat.moving||(!beat.available&&!beat.finished)||beat.afterHit<.6)shadeDirty=true;
-  const silent=beat.count===3;
-  const tone=silent&&!reduced&&beat.afterHit<.14?'grayscale(.9) contrast(1.52)':'';
+  const silent=beat.finished;
+  const tone=silent&&!reduced?'grayscale(.9) contrast(1.52)':'';
   if($('game').style.filter!==tone)$('game').style.filter=tone;
-  $('call').hidden=!beat.finished||beat.elapsed>3.2;
+  $('call').hidden=!beat.finished;
+  if(beat.finished){$('call').textContent='智深！';$('guide').hidden=true;if(beat.elapsed>.81)awaken()}
 }
 function update(dt){
+  if(ending){
+    ending+=dt;temple.update(player,dt);team.wake(ending);
+    monk.root.position.set(player.x,9,-player.n);monk.root.rotation.y=1.58;
+    monk.update(time,0,0,null,0,{listen:0});placeShadow(player,9);
+    $('call').hidden=ending>2.7;shadeDirty=true;
+    if(ending>4){$('guide').hidden=false;$('guide').textContent='重回半山'}
+    return;
+  }
+  team.road(player,dt);
+  if(broken){broken+=dt;const t=smooth(posture((broken-1)/.83));pavilion.scale.y=1-.88*t;pavilion.rotation.z=.081*t}
   if(beat.on){updateMarket(dt);return}
   const p=player;
   let moved=0,across=0,forward=0;
@@ -236,12 +403,12 @@ function update(dt){
     p.dir=mix(-.52,-.39,smooth(stand));
     if(stand===1){
       mode='walk';arm=5.8;yaw=.46;pitch=.355;zoom=1;showControls();
-      if(!auto)say(touch?'左侧摇杆行走，滑动右侧环顾':'W A S D 行走　·　拖动环顾　·　点地前往',4200);
+      begin('drill');
     }
   }
   if(mode==='walk'&&fight.phase!=='smoke'){
     const x0=p.x,n0=p.n;
-    const {x,y}=movement();
+    const {x,y}=boxing&&(boxing.clash||boxing.lost||finish||boxing.guard)?{x:0,y:0}:movement();
     const f=hypot(x,y);
     let advance=false;
     if(f>.05){
@@ -265,9 +432,12 @@ function update(dt){
         advance=d<ds+.018||hypot(x0-p.x,n0-p.n)<.0001;
       }
     }
-    if(fight.phase==='field'&&p.x<field.root.position.x-5.8){enterMarket(true);return}
+    if(!boxing&&!fight.field){
+      if(!flags.has('reinforce')&&p.n>=30.24&&p.n<36.68&&p.x>2&&p.x<17.1)begin('road');
+      if(!flags.has('giants')&&p.n>39&&p.x<=-3.3&&p.x> -7.85&&!gate.opened)begin('giants');
+    }
     if(!fight.field)patrol.step(dt);
-    if(!fight.field&&patrol.intercept(p,x0,n0,clear)){
+    if(!boxing&&!fight.field&&patrol.intercept(p,x0,n0,clear)){
       manual();
       if(!patrol.notified){
         say('巡山僧拦住去路。点「再上石阶」跳过交手。');
@@ -294,8 +464,13 @@ function update(dt){
   }
   const before=fight.phase,wasField=fight.field,score=fight.defeated,x1=p.x,n1=p.n;
   const held=keys.has('KeyJ')||punchPointer!==null;
-  fight.step(dt,p,gate.opened,{attack:attackBuffer>0||held,held,step:stepBuffer>0,
+  if(!boxing)fight.step(dt,p,gate.opened,{attack:attackBuffer>0||held,held,step:stepBuffer>0,
     moving:moved>.0001,x:across,n:forward});
+  else fight.events=[];
+  if(!boxing&&fight.active)begin('court');
+  if(!boxing&&fight.phase==='field'&&!flags.has('duel'))begin('line');
+  battleTick(dt,moved);
+  if(beat.on)return;
   if(fight.punch)attackBuffer=0;
   if(fight.stepTime)stepBuffer=0;
   attackBuffer=Math.max(0,attackBuffer-dt);stepBuffer=Math.max(0,stepBuffer-dt);
@@ -307,14 +482,14 @@ function update(dt){
     }
     if(fight.active&&before!==fight.phase){
       manual();
-      say(touch?'按住出拳连打，踏步避棍':'按住 J 连打　·　K 踏步避棍',2900);
+      say(touch?'点按出拳接招，踏步避棍':'点按 J 接拳　·　K 踏步避棍',2900);
     }
     if(fight.phase==='smoke'&&before!=='smoke'){
       manual();clearInput();say('');shadeDirty=true;
     }
     showControls();
   }
-  if(fight.ready&&!drag&&time>turning){
+  if(!boxing&&fight.ready&&!drag&&time>turning){
     pitch=mix(pitch,.57,1-Math.exp(-dt*2.2));
   }
   if(fight.phase==='smoke'){
@@ -340,7 +515,7 @@ function update(dt){
   monk.update(animation,speed,sit,(x,z)=>{
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
     return fight.field?0:footHeight(east,north)-h;
-  },shove+.46*stumble,fight.locked?fight.pose:undefined);
+  },shove+.46*stumble,boxing?boxing.pose:fight.locked?fight.pose:undefined);
   // Keep moving shadows with the runners while the player stands still.
   jolt=impact(dt,fight.events);
   if(fight.field!==field.root.visible){
@@ -396,6 +571,12 @@ function cameraClearance(desired){
   return limit;
 }
 function camera(dt) {
+  if(ending){
+    const k=smooth(posture(ending/4));
+    cam.position.set(-18.5+1.8*k,10.65+1.78*k,-43.93);
+    cam.fov=cam.aspect<1?73:52;cam.lookAt(-25,10.1,-43.66);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+    veil(cam,Math.max(0,1.65-ending*1.53));return
+  }
   if(beat.on){
     if(beat.inside)street.frame(cam,beat,yaw,pitch,zoom,reduced?0:jolt);
     veil(cam,beat.wind*1.75,true);
@@ -413,7 +594,7 @@ function camera(dt) {
   const theta=mode==='walk'?yaw:mix(openYaw,.46,a), elev=mode==='rise'?mix(pitch,.355,a):pitch;
   const focus=fight.ready?smooth(posture((fight.clock-4.6)/1.42)):
     fight.phase==='smoke'?1-smooth(posture((fight.since-.19)/.66)):0;
-  const desired=((vertical?6.18:5.7)+focus*1.56)*zoom;
+  const desired=(boxing?.clash?3.3:boxing?.stage==='giants'?6.65:((vertical?6.18:5.7)+focus*1.56))*zoom;
   target.set(player.x,monk.root.position.y+1.20,-player.n);
   // Give the retreating monks space above the player's shoulder.
   const forward=Math.max(0,sin(theta));
@@ -458,6 +639,7 @@ function camera(dt) {
   veil(cam,fight.smoke);
 }
 function clickMove(x,y){
+  if(boxing||ending)return;
   if(fight.phase==='smoke')return;
   const v=new T.Vector2(x/innerWidth*2-1,1-y/innerHeight*2);
   ray.setFromCamera(v,cam);ray.far=60;ray.near=.08;
@@ -497,8 +679,9 @@ function frame(now){
   if(!low&&time>2&&(slow=clamp(slow+(delta>.045?1:-1),0,80))>=50){low=true;resize()}
 }
 function clearInput(){
+  taps.clear();
   attackBuffer=0;stepBuffer=0;punchPointer=null;
-  for(const id of ['punch','step'])$(id).classList.remove('pressed');
+  for(const id of controls)$(id).classList.remove('pressed');
   keys.clear();drag=null;joystick=null;joy={x:0,y:0};$('knob').style.transform=''}
 function pause(v){
   paused=v;clearInput();
@@ -516,12 +699,12 @@ function setupInput(){
   addEventListener('keydown',resumeMarket);
   function combatPress(id){
     if(beat.on){if(id==='punch'&&beat.available)guide();return}
-    if(paused||!fight.ready)return;
+    if(paused||!boxing||boxing.lost||finish)return;
     manual();$(id).classList.add('pressed');
-    if(id==='punch')attackBuffer=.22;
-    else stepBuffer=.18;
+    if(id==='punch')attackBuffer=.32;
+    else if(id==='step')stepBuffer=.18;else taps.add(id);
   }
-  for(const id of ['punch','step']){
+  for(const id of controls){
     const b=$(id);
     b.onpointerdown=e=>{
       if(e.button!==0)return;
@@ -530,7 +713,7 @@ function setupInput(){
       combatPress(id);
     };
     b.onlostpointercapture=e=>{
-      if(e.pointerId===punchPointer)punchPointer=null;
+      if(e.pointerId===punchPointer)punchPointer=null;if(id==='guard')taps.delete(id);
       b.classList.remove('pressed');
     };
     b.onclick=e=>{if(!e.detail){combatPress(id);b.classList.remove('pressed')}};
@@ -540,9 +723,9 @@ function setupInput(){
   document.addEventListener('visibilitychange',()=>pause(document.hidden||$('guidebook').open));
   addEventListener('keydown',e=>{
     if(paused||e.metaKey||e.ctrlKey||e.altKey)return;
-    if(e.code==='KeyJ'||e.code==='KeyK'){
+    if(buttons[e.code]){
       e.preventDefault();keys.add(e.code);
-      if(!e.repeat)combatPress(e.code==='KeyJ'?'punch':'step');
+      if(!e.repeat)combatPress(buttons[e.code]);
     }else if(keyList.includes(e.code)){
       e.preventDefault();keys.add(e.code);standUp();
     }else if(!e.repeat){
@@ -553,7 +736,7 @@ function setupInput(){
     }
   });addEventListener('keyup',e=>{
     keys.delete(e.code);
-    if(e.code==='KeyJ'||e.code==='KeyK')$(e.code==='KeyJ'?'punch':'step').classList.remove('pressed');
+    if(buttons[e.code])$(buttons[e.code]).classList.remove('pressed');if(e.code==='KeyL')taps.delete('guard');
   });
   board.addEventListener('pointerdown',e=>{
     if(paused||beat.on&&!beat.explore||fight.phase==='smoke'||mode==='rise'||drag||e.button!==0)return;
@@ -631,7 +814,7 @@ async function init(){
     if(![sky,sun,sun.target,skyLight,monk.root,shadow].includes(child))village.add(child);
   }
   scene.add(village);
-  field=makeBattlefield(scene);
+  field=makeBattlefield(scene);team=company(scene,temple,pavilion);
   veil=makeVeil(scene);impact=makeImpact(scene);
   scene.updateMatrixWorld(true);
   rocks=cliffs.concat(pavilion.children,temple.stops);
@@ -640,7 +823,7 @@ async function init(){
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);
   });
   setupInput();resize();openView();
-  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
+  if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom,boxing:boxing?.stage,hp:boxing?.hp,foes:boxing?.enemies.map(e=>e.hp),bare:boxing?.bare,ending,phase:fight.phase,stage:beat.phase,hits:beat.count,down:fight.defeated,smoke:fight.smoke,doors:fight.doors,swing:gate.swing,elapsed:gate.elapsed,strike:gate.strike});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
     // Repeatable perspectives for material and silhouette regression tests.
     const views={
