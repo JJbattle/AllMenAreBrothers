@@ -58,7 +58,7 @@ export function stoneCourt(paving,mul,earth,ground,leaves){
     const d=s*between(2.11,2.91);
     const x=court?p.x+p.acrossX*d:(a+b)/2+s*between(1.65,2.05);
     const y=court?p.n+p.acrossN*d:n;
-    if(court&&(x<2.55||x>15.56||y>36.5||y<27.4))continue;
+    if(court&&(x<2.83||x>17.24||y>36.5||y<27.4))continue;
     ground.stain(x,y,between(.24,.66),between(.12,.34),between(.16,.41),'255,0,255',x*.7);
     for(let k=0;k<8;k++){
       const u=x+between(-.29,.29),v=y+between(-.21,.21);
@@ -98,25 +98,25 @@ export function stoneCourt(paving,mul,earth,ground,leaves){
       }
     }
   }
-  ledge((x,y,z)=>[x,35.56+y,z],[
+  ledge((x,y,z)=>[5.41+x*.72,36.06+y+.054*x,z],[
     [-.12,.19,.04,[.57,1.44,2.46,3.14,4.21,4.93]],
     [.12,.32,.09,[.59,1.11,1.9,3.21,3.84,4.66]],
     [.25,.48,0,[.67,2.47,3.91,4.53]]
   ]);
-  ledge((x,y,z)=>[-2.82-y,x,z],[
+  ledge((x,y,z)=>[2.67-y+.153*(x-30),x,z],[
     [-.1,.21,.04,[29.62,30.62,31.27,32.4,33.19,34.1]],
     [.14,.41,0,[29.74,30.17,31.71,33.36,33.95]]
   ]);
 
   // Flakes and pine duff follow the broken foot of the ledge. The two
   // bare patches between them remain wide enough for the fighting poses.
-  for(const [a,b,spread,dir] of [[1.45,35.41,1.1,.12],[4.62,35.5,1.08,-.41],
-    [-2.54,31.17,1.58,1.58],[-1.49,27.76,1.12,-.24],[1.4,27.82,1.32,.22],
-    [-1.89,34.42,1.16,-.91],[2.36,33.82,.82,-.31]]){
+  for(const [a,b,spread,dir] of [[6.45,36.01,1.1,.12],[8.62,35.96,1.08,-.41],
+    [3.15,31.17,1.58,1.48],[14.49,28.05,1.12,-.24],[11.4,27.82,1.32,.22],
+    [3.59,34.42,1.16,-.91],[17.05,33.82,.82,1.28]]){
     for(let i=0;i<42;i++){
       const drift=between(-spread,spread),x=a+drift*Math.cos(dir)+between(-.42,.42);
       const n=b+drift*Math.sin(dir)+between(-.42,.42);
-      if(x< -2.81||n>35.59||n<27.06)continue;
+      if(x<2.41||x>17.73||n>36.63||n<27.06)continue;
       if(i%8===0){grit(x,n,between(.024,.092));continue}
       const t=dir+between(-1.8,1.8),dx=Math.cos(t),dy=Math.sin(t);
       const size=between(.052,.173),width=size*between(.045,.158);

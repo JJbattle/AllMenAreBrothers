@@ -45,7 +45,7 @@ function incenseSmoke(clock){
   return group;
 }
 
-export function mountTemple(scene,pavilion,clock,gate){
+export function mountTemple(scene,pavilion,clock,gate,patrol){
   const temple=new T.Group();
   temple.name='文殊寺';
   temple.position.set(-12.5,9,-44);
@@ -84,7 +84,7 @@ export function mountTemple(scene,pavilion,clock,gate){
     return shadow;
   });
   temple.add(...artShadows);
-  const arrivals=assembly(scene,temple,alphaMap);
+  const arrivals=assembly(scene,temple,alphaMap,patrol);
   function update(p,dt){
     const moving=arrivals.update(p,gate.opened,dt,clock.value);
     const show=p.n>35;

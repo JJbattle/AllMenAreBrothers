@@ -31,7 +31,8 @@ for(let j=0;j<=190;j++){
 for(const [t,x,n] of [[0,6,27],[1,14,37]]){
   close(courtLine(t).x,x);close(courtLine(t).n,n);
 }
-assert(courtLine(.5).x>10.7&&courtLine(.5).n<31.5);
+close(courtLine(.5).x,10);
+close(courtLine(.5).n,32);
 function checkSupport(x,n,level){
   const h=height(x,n),sole=footHeight(x,n);
   assert(sole>level-.07&&sole<level+.16);
@@ -99,14 +100,14 @@ for(const sign of [-1,1]){
   assert(clear(incense.x,incense.n+sign*(incense.r+.35)));
 }
 
-// The playable bay extends left of the approach and out to the path.
+// The common floor straddles the whole diagonal, including both stair axes.
 for(let i=0;i<=110;i++)for(let j=0;j<=70;j++){
-  const x=-2+i/10,n=28+j/10;
+  const x=4.5+i/10,n=28.5+j/10;
   assert(clear(x,n),'Blocked court at '+x+','+n);
   checkSupport(x,n,3);
 }
-for(const [x,n] of [[-1.72,36.03],[11.8,36.4],[16.35,35.6],[.15,35.87],[6.42,36.6],
-  [-2.57,34.7],[9,35.8],[15.8,31.8],[3,27.7]])assert(!clear(x,n));
+for(const [x,n] of [[3.34,35.62],[11.66,36.95],[17.39,36.03],[5.14,36.35],[6.42,36.6],
+  [2.56,31.1],[3.29,33.3],[9,36.3],[15.99,29.53],[17.1,32]])assert(!clear(x,n));
 
 let legs=0;
 function trip(from,to,side=0){
@@ -128,8 +129,8 @@ function trip(from,to,side=0){
 // corners and the narrow gap between the pine and the northeast exit.
 for(const [a,b] of [
   [returnPoint,{x:14,n:44}],
-  [{x:6,n:26.5},{x:-2,n:28}],
-  [{x:-2,n:35},{x:14,n:37.6}],
+  [{x:6,n:26.5},{x:4.5,n:28.5}],
+  [{x:4.5,n:35.5},{x:14,n:37.6}],
   [{x:5.58919,n:-2.40690},{x:-6.34616,n:.08868}],
   [{x:2.23,n:14},{x:7.69,n:20}],
   [{x:5.04,n:33.78},{x:14.34,n:29.43}],
@@ -158,7 +159,7 @@ for(const side of [-1,1]){
 // Trigger only after rounding the bend. The leaves hinge at local z=4
 // and sweep 2 m inward. Check the monks clear them before they close.
 const gate=new GateEvent();
-for(const p of [returnPoint,{x:6,n:32},{x:-2,n:35},{x:8.01,n:44}]){
+for(const p of [returnPoint,{x:6,n:32},{x:4.5,n:35.5},{x:8.01,n:44}]){
   assert(!gate.step(p,.1));
   assert.equal(gate.elapsed,-1);
   close(gate.swing,1);

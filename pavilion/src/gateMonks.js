@@ -59,7 +59,7 @@ export function watchmen(cast=sentries){
     if(actor.robe){
       // A two-handed grip keeps the staff inside the width of a side door.
       // Sleeves, hands, shaft and binding all share the torso draw call.
-      const a=(i%2?-1:1)*(.64+.045*(i%3)),dx=-Math.sin(a),dy=Math.cos(a);
+      const a=actor.stick??(i%2?-1:1)*(.64+.045*(i%3)),dx=-Math.sin(a),dy=Math.cos(a);
       const end=(k)=>[k*dx,.15+k*dy,.382];
       const beam=(color,r,l,k=0)=>add(new T.CylinderGeometry(r,r,l,10),color,...end(k),a);
       beam(0x7a4f2c,.027,2.01);

@@ -3,9 +3,9 @@ import {height} from './route.js';
 import {patrol,defenders,approach,turnToward,EncounterCue} from './encounters.js';
 import {watchmen} from './gateMonks.js';
 
-// Scene blocking only. The player can inspect the whole floor after the
-// entrance; nearby monks give ground instead of locking the walking route.
-export function assembly(scene,temple,alphaMap){
+// Only the mountain patrol contests passage. The inner court remains
+// open for inspecting the four entrances.
+export function assembly(scene,temple,alphaMap,block){
   const cue=new EncounterCue();
   const shadeMat=new T.MeshBasicMaterial({color:0x36231e,alphaMap,opacity:.42,
     transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1});
@@ -26,6 +26,7 @@ export function assembly(scene,temple,alphaMap){
         root.visible=visible&&(!indoors||time>=c.delay);
         if(!root.visible){actor.yaw=null;continue}
         const p=approach(c,time);
+        if(!indoors)block.pose(i,p,x,n,dt);
         if(p.run>0)moving=true;
         const dx=x-p.x,dn=n-p.n;
         const dist=Math.hypot(dx,dn);
@@ -36,7 +37,7 @@ export function assembly(scene,temple,alphaMap){
         root.rotation.y=actor.yaw;
         // Displace in the same plane as the floor, staying well inside the
         // walls. Leave the plinth clear even when the player brushes past.
-        if(dist<1.14&&p.face>0){
+        if((indoors||block.open===1)&&dist<1.14&&p.face>0){
           const off=(1.14-dist)*p.face/Math.max(.08,dist);
           p.x-=dx*off;p.n-=dn*off;
         }

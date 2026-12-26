@@ -3,7 +3,8 @@
 // Profiles wind counter-clockwise in (u, elevation) and overlap behind the lip.
 export function cragDetails({crags,ground,grass,mul,random}){
   const saved=crags.strata;
-  const north=(u,z,d)=>[u,d,z],east=(u,z,d)=>[d+.94,35.1-u,z];
+  // Follow the setback on both sides of the diagonal stone route.
+  const north=(u,z,d)=>[u,d+.54,z],east=(u,z,d)=>[d+2.82-.16*u,35.1-u,z];
   const chalk=0xf5ead8,ash=0xe1e4dc,blue=0xc3d2d5,ochre=0xd8c7b1;
   function plate(project,pigment,vein,depth,outline){
     const count=outline.length;
@@ -106,13 +107,13 @@ export function cragDetails({crags,ground,grass,mul,random}){
     [1.68,1.29,.02],[2.3,1.36,-.04],[2.93,1.79,-.04],[3.23,2.39,-.025],
     [2.73,2.16,.04],[2.38,1.92,.03]]);
 
-  ground.stain(9.11,35.99,2.56,.94,.82);
-  ground.stain(16.61,32.84,.98,2.68,.87);
-  for(const [x,n,h] of [[7.03,35.74,.48],[8.04,35.6,.31],[10.95,35.88,.43],
-    [15.16,33.7,.34],[15.11,32.51,.24],[15.28,31.14,.37]])grass(x,n,2.95,h);
+  ground.stain(9.11,36.53,2.56,.94,.82);
+  ground.stain(18.01,32.84,.98,2.68,.87);
+  for(const [x,n,h] of [[7.03,36.28,.48],[8.04,36.14,.31],[10.95,36.42,.43],
+    [17.58,33.7,.34],[17.32,32.51,.24],[17.07,31.14,.37]])grass(x,n,2.95,h);
   // Needle grass between the foot of the slabs and the dirt.
-  for(const [x,n,h] of [[15.98,33.46,3],[15.99,32.76,3],[16.21,34.87,3],
-    [3.53,20.49,1.5],[7.13,16.92,1.5],[7.56,18.21,1.5],[7.19,35.65,3]]){
+  for(const [x,n,h] of [[17.56,33.46,3],[17.45,32.76,3],[17.81,34.87,3],
+    [3.53,20.49,1.5],[7.13,16.92,1.5],[7.56,18.21,1.5],[7.19,36.19,3]]){
     for(let i=0;i<4;i++)grass(x+random()*.12,n+random()*.21-.12,h-.063,.13+random()*.23);
   }
   // A shallow shelf beneath the right-hand pine at the widened bend.

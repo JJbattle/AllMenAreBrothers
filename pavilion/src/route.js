@@ -52,12 +52,12 @@ for(const x of [.2,3.8])for(const n of [2.2,5.8]){
   const post=atPavilion(x,n);
   objects.push([post.x,post.n,.17]);
 }
-// The pine and lamp move with the west end of the enlarged shelf.
-const fixtures=[[pineSite.x,pineSite.n,pineSite.r],[11.8,36.4,.45],[16.35,35.6,.43],[lampSite.x,lampSite.n,lampSite.r]];
-// Join the two north rocks behind the pine and lantern. The sliver between
-// them is completely enclosed and must not be a click-to-walk target.
-const outcrops=[[-4,-2.76,27,37],[-4,4,27,27.53],[-4,11.8,35.43,37],
-  [15.94,16.8,30.6,35.5],[8.1,16,27,27.52]];
+// On either side of the climb the two banks advance diagonally with
+// the path. Seal the gaps behind the retaining stones and the pines.
+const fixtures=[[pineSite.x,pineSite.n,pineSite.r],[11.66,36.95,.49],[17.39,36.03,.75],[lampSite.x,lampSite.n,lampSite.r]];
+const outcrops=[[1,4.01,27,27.55],[1,2.81,27,37],[1,3.28,31.58,37],[1,3.74,34,37],
+  [1,11.88,35.94,37],[8.09,19,27,27.61],[12.37,19,27,28.02],
+  [15.95,19,27,30.11],[16.84,19,27,31.66],[17.04,19,27,37],[15.99,19,36.06,37]];
 function hitsBox(x,n,boxes){
   for(const [a,b,c,d] of boxes){
     if((x-clamp(x,a,b))**2+(n-clamp(n,c,d))**2<.31**2)return true;
@@ -79,7 +79,7 @@ export function clear(x,n) {
   if(n>=41)return Math.abs(x-14)<=1.18+1e-8;
   if(n>36.68)return Math.abs(x-14)<=flightWidth/2-.32+1e-8;
   if(n>=27.32){
-    if(x< -2.45-1e-8||x>15.68+1e-8||hitsBox(x,n,outcrops))return false;
+    if(x<1.32||x>18.68||hitsBox(x,n,outcrops))return false;
     for(const [u,v,r] of fixtures)if((x-u)**2+(n-v)**2<(r+.31)**2)return false;
     return true;
   }

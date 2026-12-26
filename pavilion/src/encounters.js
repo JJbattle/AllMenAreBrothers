@@ -1,10 +1,74 @@
 // Block the two encounters spatially without starting a fight. Coordinates
 // on the mountain are (east,north). In the temple they are (right,forward)
 // from the inside edge of the arch, so a side lane can be checked in plan.
+import {courtLine} from './pathSurface.js';
+
+// Face downhill across the paving, one staff on either side of the centre.
+const exit=courtLine(1);
+const line=courtLine(.615);
+function onLine(offset){
+  return [line.x+offset*line.acrossX,line.n+offset*line.acrossN];
+}
 export const patrol=[
-  {delay:.1,height:1.03,robe:0x525d68,pace:2.35,route:[[.58,34.88],[1.02,33.95],[1.38,32.99]]},
-  {delay:.52,height:.985,robe:0x816952,pace:2.69,route:[[8.8,34.42],[7.2,33.8],[6.47,33.33]]}
+  {delay:.06,height:1.03,robe:0x525d68,stick:-1.07,pace:2.82,route:[[13.14,36.34],[12.07,35.33],onLine(-1.55)]},
+  {delay:.32,height:.985,robe:0x816952,stick:1.18,pace:3.05,route:[[14.97,36.1],[14.5,34.28],onLine(1.55)]}
 ];
+
+// The two sentries cover the *exit*, even against a diagonal approach.
+// They close ranks when the player feints to either shoulder. No static
+// obstacle on this floor: continuing the tour releases this encounter.
+const rangeToExit=(x,n)=>Math.hypot(x-exit.x,n-exit.n);
+const reach=5.85;
+export class PatrolBlock{
+  constructor(){this.reset()}
+  reset(p){
+    this.open=p&&(p.n>=37||rangeToExit(p.x,p.n)<reach)?1:0;
+    this.released=!!this.open;
+    this.notified=false;
+    this.last=[];
+  }
+  release(){this.released=true}
+  step(dt){
+    if(this.released)this.open=Math.min(1,this.open+dt/.84);
+  }
+  // Retain the tangential component for a sidestep or retreat. The
+  // correction cannot take a player through the edge of the walkable mesh.
+  intercept(p,x0,n0,clear){
+    if(this.released||p.n<27||p.n>=37)return false;
+    const r=rangeToExit(p.x,p.n);
+    if(r>=reach)return false;
+    if(!r){p.x=x0;p.n=n0;return true}
+    const x=exit.x+(p.x-exit.x)*reach/r,n=exit.n+(p.n-exit.n)*reach/r;
+    if(clear(x,n)){p.x=x;p.n=n}
+    else{p.x=x0;p.n=n0}
+    return true;
+  }
+  pose(i,p,x,n,dt){
+    const side=i===0?-1:1;
+    const near=soft((9-rangeToExit(x,n))/3.1)*p.face;
+    // Limit the pair's centre so that the outer man stays inside the
+    // bank and the other keeps a full staff's width even at the wall.
+    const centre=Math.max(-.989,Math.min(.375,Math.atan2(x-exit.x,exit.n-n)));
+    const angle=centre+side*.235;
+    const release=soft(this.open);
+    const u=p.x+near*(exit.x+4.62*Math.sin(angle)-p.x);
+    const v=p.n+near*(exit.n-4.62*Math.cos(angle)-p.n);
+    const [a,b]=onLine(side*2.86);
+    const last=this.last[i];
+    // Freeze the starting position of the parting motion so that a
+    // flank approach does not pull a retreating monk through the player.
+    if(this.released&&last&&!last.from)last.from=[last.x,last.n];
+    const [c,d]=last?.from??[u,v];
+    p.x=c+(a-c)*release;p.n=d+(b-d)*release;
+    if(last){
+      const step=Math.hypot(p.x-last.x,p.n-last.n);
+      p.distance=last.distance+step;
+      p.run=Math.max(p.run*(1-release),Math.min(.72,step/(3*Math.max(.001,dt))));
+    }
+    this.last[i]={x:p.x,n:p.n,distance:p.distance,from:last?.from};
+    return p;
+  }
+}
 const wing=[[13.35,10.5],[10.3,10.5],[8.6,10.5]];
 const passage=[[13.8,19.35],[10.65,17.35],[8.5,16]];
 const entry=(side,path,...last)=>[...path,...last].map(([u,d])=>[side*u,d]);

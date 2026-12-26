@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import * as T from 'three';
-import {approach,defenders,patrol,EncounterCue} from './src/encounters.js';
+import {approach,defenders,patrol,EncounterCue,PatrolBlock} from './src/encounters.js';
+import {courtLine} from './src/pathSurface.js';
+import {itinerary} from './src/guide.js';
 import {clear,incense} from './src/route.js';
 import {watchmen} from './src/gateMonks.js';
 import {buildTempleWood} from './src/templeWood.js';
@@ -26,6 +28,47 @@ assert.equal(cue.court,-1);
 
 assert.equal(patrol.length,2);
 assert.equal(defenders.length,6);
+
+// The same flags guide both the approach and the ascent. A line joining
+// the two guards cuts that route, leaving the stair as their backdrop.
+const halt=itinerary(at(viewpoints.patrol)).at(-1);
+const [left,right]=patrol.map(actor=>approach(actor,3));
+const cross=point=>(right.x-left.x)*(point.n-left.n)-(right.n-left.n)*(point.x-left.x);
+const exit=courtLine(1);
+assert(cross(halt)<0&&cross(exit)>0);
+assert(Math.hypot(halt.x-viewpoints.court[0],halt.n-viewpoints.court[1])<.01);
+assert(itinerary(halt).some(p=>Math.hypot(p.x-(left.x+right.x)/2,p.n-(left.n+right.n)/2)<.01));
+const block=new PatrolBlock();
+let attempts=0;
+for(let j=-140;j<=60;j++){
+  const a=j/100,point=r=>({x:exit.x+r*Math.sin(a),n:exit.n-r*Math.cos(a)});
+  const before=point(6),p=point(5.75);
+  if(!clear(before.x,before.n)||!clear(p.x,p.n))continue;
+  block.reset(at(viewpoints.patrol));
+  assert(block.intercept(p,before.x,before.n,clear));
+  assert(clear(p.x,p.n));
+  const pose=i=>block.pose(i,approach(patrol[i],3),p.x,p.n,1/30);
+  const pair=[pose(0),pose(1)];
+  for(const q of pair)assert(clear(q.x,q.n));
+  assert(Math.hypot(pair[0].x-pair[1].x,pair[0].n-pair[1].n)>2);
+  const distance=Math.min(...pair.map(q=>Math.hypot(p.x-q.x,p.n-q.n)));
+  assert(distance>1&&distance<1.85,'No one covers the player at '+a);
+  assert(!block.intercept(point(6.1),p.x,p.n,clear));
+  block.release();
+  for(let frame=0;frame<30;frame++){
+    block.step(1/30);
+    for(const q of [pose(0),pose(1)])assert(clear(q.x,q.n));
+  }
+  assert.equal(block.open,1);
+  assert(!block.intercept(point(4),p.x,p.n,clear));
+  attempts++;
+}
+assert(attempts>140);
+block.reset(at(viewpoints.turn));
+assert(block.released);
+block.reset();
+assert(!block.released);
+console.log('Both stair mouths, patrol formation,',attempts,'approach angles, retreat and passage OK.');
 for(const cast of [patrol,defenders]){
   const models=watchmen(cast);
   for(let frame=0;frame<=270;frame++){
@@ -54,7 +97,8 @@ for(const cast of [patrol,defenders]){
         brace(p.distance,p.run,t);
         const box=new T.Box3().setFromObject(root,true);
         assert(Math.abs(box.min.y)<.09&&box.max.y>1.5&&box.max.y<2.2);
-        assert(box.min.x>-.86&&box.max.x<.86);
+        const span=cast===patrol?1.12:.86;
+        assert(box.min.x> -span&&box.max.x<span);
       }
     }
   }

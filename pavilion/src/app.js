@@ -1,4 +1,5 @@
 import {mountTemple} from './temple.js';
+import {PatrolBlock} from './encounters.js';
 import {GateEvent} from './gateEvent.js';
 import {leg,labels,arrival,itinerary,guideCamera,locationName} from './guide.js';
 import {standPoint,jarSpot,overlook,viewpoints} from './terrace.js';
@@ -7,7 +8,7 @@ import {terrain,randomStream} from './land.js';
 import {valley} from './valley.js';
 import {makePavilion} from './architecture.js';
 import {makeMonk} from './monk.js';
-import {seat,clamp,height,pathTo,translate,onSteps,footHeight} from './route.js';
+import {seat,clamp,clear,height,pathTo,translate,onSteps,footHeight} from './route.js';
 
 const $=id=>document.getElementById(id);
 const {sin,cos,PI,hypot,abs}=Math, mix=T.MathUtils.lerp;
@@ -16,7 +17,7 @@ const touch=matchMedia('(pointer: coarse)').matches||navigator.maxTouchPoints>0;
 const smooth=x=>x*x*(3-2*x);
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(42,1,.048,150);
 const clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
-const gate=new GateEvent();
+const gate=new GateEvent(),patrol=new PatrolBlock();
 let temple;
 const player={...seat,dir:-.52};
 let sun,skyLight,pickables,renderer,monk,pavilion,rocks,shadow,first=true,paused=false;
@@ -107,7 +108,7 @@ function manual(){
   if(auto||queue.length){auto=false;queue=[];showControls()}
 }
 function reset(showTown=false){
-  gate.reset();temple.reset();shadeDirty=true;previousReach=-1;
+  gate.reset();patrol.reset();temple.reset();shadeDirty=true;previousReach=-1;
   market=showTown;
   mode='sit';stand=0;auto=false;speed=0;queue=[];yaw=overlook.yaw;twist=0;pitch=market?.192:overlook.pitch;zoom=1;arm=5.8;
   Object.assign(player,seat,{dir:-.52});turning=0;targetMode='';clearInput();say('');showControls()
@@ -115,7 +116,7 @@ function reset(showTown=false){
 function setView([x,n,angle,elevation,scale,dir]){
   reset();stand=1;mode='walk';
   yaw=angle;pitch=elevation;zoom=scale;arm=scale*5.7;
-  Object.assign(player,{x,n,dir});gate.reset(player);temple.reset(player);
+  Object.assign(player,{x,n,dir});gate.reset(player);patrol.reset(player);temple.reset(player);
   showControls();
 }
 function openView(){
@@ -128,6 +129,7 @@ function guide(){
   if(mode==='sit')standUp();
   say('');
   auto=true;targetMode=leg(player.n,player.x);tour=itinerary(player);
+  if(targetMode==='elbow')patrol.release();
   queue=[];showControls();
 }
 function update(dt){
@@ -166,6 +168,14 @@ function update(dt){
         const ds=Math.min(d,dt*(auto?(targetMode==='home'?3.45:targetMode==='enter'?3.16:2.24):2.68));
         if(d>.001)translate(p,u*ds/d,v*ds/d);
         advance=d<ds+.018||hypot(x0-p.x,n0-p.n)<.0001;
+      }
+    }
+    patrol.step(dt);
+    if(patrol.intercept(p,x0,n0,clear)){
+      manual();
+      if(!patrol.notified){
+        say('巡山僧拦住去路。点「再上石阶」跳过交手。');
+        patrol.notified=true;
       }
     }
     const wasOpen=gate.opened,before=gate.swing;
@@ -405,7 +415,7 @@ async function init(){
   pavilion=makePavilion();scene.add(pavilion);
   monk=makeMonk();scene.add(monk.root);shadow=shadowDisc();scene.add(jar());
   const [cliffs]=await loading;
-  temple=mountTemple(scene,pavilion,clock,gate);
+  temple=mountTemple(scene,pavilion,clock,gate,patrol);
   scene.updateMatrixWorld(true);
   rocks=cliffs.concat(pavilion.children,temple.stops);
   pickables=temple.stops.slice();
