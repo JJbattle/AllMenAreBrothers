@@ -5,15 +5,19 @@ import {lane, height} from './route.js';
 import {wildflowers} from './undergrowth.js';
 import {surface,groundWash} from './wash.js';
 import {pine} from './pine.js';
+import {terraceSkirt} from './escarpment.js';
+import {stoneRelief} from './relief.js';
 
 const {sin,cos,PI,abs,min,max,pow} = Math;
 export const randomStream = s => ()=> ((s=Math.imul(s,1664525)+1013904223>>>0)/4294967296);
 const mul=(c,b)=>new T.Color(c).multiplyScalar(b);
 class Batch {
   p=[];c=[];idx=[];wear=[];
+  bedding=[];strata=null;
   face(points,tint,flip=false) {
     const start=this.p.length/3;
     points.forEach(([x,n,z],i)=>{
+      if(this.strata)this.bedding.push(...this.strata);
       if(points.length===4)this.wear.push(i===1||i===2?1:0,i>=2?1:0);
       else this.wear.push(.5,.5);
       this.p.push(x,z,-n);this.c.push(...(Array.isArray(tint)?tint[i]:tint).toArray());
@@ -35,6 +39,7 @@ class Batch {
       g.setAttribute('wear',new T.Float32BufferAttribute(this.wear,2));
     }
     if(name==='cliff'){
+      g.setAttribute('bedding',new T.Float32BufferAttribute(this.bedding,3));
       // Partly soften each ridge without losing the chisel-cut rock faces.
       const normals=new Map(),src=g.attributes.normal;
       const k=i=>this.p[3*i]+','+this.p[3*i+1]+','+this.p[3*i+2];
@@ -87,8 +92,9 @@ export async function terrain(scene,clock){
   const crags=new Batch(),paving=new Batch(),earth=new Batch(),leaves=new Batch(), tufts=new Batch();
   const trees=[],colliders=[];
   const herb=randomStream(82),brush=wildflowers(herb);
+  const relief=stoneRelief(), bed=randomStream(54189);
   function plant(x,n,z,size,angle,variant=0){
-    if(!trees[variant])trees[variant]=pine(34+variant*118);
+    if(!trees[variant])trees[variant]=variant===2?pine(34,true):pine(34+variant*118);
     const tree=trees[variant].clone();
     tree.position.set(x,z,-n);tree.rotation.y=angle;tree.scale.setScalar(size);
     if(size<.52)tree.traverse(o=>o.castShadow=false);
@@ -96,6 +102,9 @@ export async function terrain(scene,clock){
   }
   // Layered fractured slabs with a shared bedding direction and chipped edges.
   function block(x,n,base,rx,ry,h,leanX=.22,leanN=.08,tone=1) {
+    // Adjacent rocks have their own slip, tilt and scale. A single transform
+    // spans each block so the ink does not jump at the edges of faces.
+    crags.strata=[bed(),bed(),bed()*.88-.29+.13*sin(n*.63)];
     const floor=height(x,n);
     if(x>-9&&x<12&&n>-8&&n<21&&base<=floor+.1&&base+h>floor-.16&&rx<4) {
       const q=min(1,max(0,(floor-base)/h)),c=x+rx*leanX*q,d=n+ry*leanN*q;
@@ -202,7 +211,7 @@ export async function terrain(scene,clock){
     else x+=.38;
     block(x,n,z-.51,range(.36,.69),range(.42,1.07),range(.61,1.66),x>6?.21:-.22,.12);
   }
-  plant(8.63,3.24,.68,1.42,.405);
+  plant(8.63,3.24,.68,1.42,.405,2);
   plant(-8.12,-1.8,-2.68,.47,-.53);
   plant(-7.64,4.65,-2.13,.45,1.14,1);
   plant(2.86,8,.92,1.08,3.85,1);
@@ -285,8 +294,19 @@ export async function terrain(scene,clock){
     const x=range(.2,7.2),n=range(-6.4,-5.7);
     block(x,n,-1.52,range(.85,1.64),range(1.17,1.69),range(1.44,2.35),.31,-.17,.94);
   }
+  // Keep the rock under the parapet continuous even between the big slabs.
+  crags.strata=[.49,.23,-.1];
+  terraceSkirt(crags,mul,randomStream(941));
+  for(let i=0;i<25;i++){
+    const n=-6.7+i*.645;
+    block(-7.46,n,-3.67,range(.53,.94),range(.65,1.35),range(2.91,3.60),.04,.1,.86);
+  }
+  for(let i=0;i<18;i++){
+    const n=-7.8+i*.86;
+    block(-11.3,n,-8.6,range(1.3,2.23),range(1.1,1.91),range(3.65,5.9),.25,-.3,.89);
+  }
   for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
-    const mesh=batch.mesh(surface(rock,soil,type,shade,clock,ground.map),type);scene.add(mesh);
+    const mesh=batch.mesh(surface(rock,soil,type,shade,clock,ground.map,relief),type);scene.add(mesh);
     if(batch===crags)colliders.push(mesh);
   }
   for(let s of [1,-1])for(let i=0;i<57;i++){
@@ -304,6 +324,11 @@ export async function terrain(scene,clock){
     const x=-6.66+herb()*.21,n=herb()*9.36-4.02;
     brush.add(x,n,.12,herb()*.38+.16,Math.floor(herb()*4));
   }
+  // Little pockets of soil on the three shelves under the old pine.
+  for(const tuft of [[7.83,3.16,.84,.26,3],[7.92,3.28,.82,.19,1],[7.65,3.35,.61,.29,2],
+    [7.71,2.42,.56,.15,3],[7.83,2.35,.59,.24,1],[7.98,2.33,.66,.27,0],
+    [8.14,1.88,.79,.29,2],[8.07,1.81,.75,.19,1],[7.76,1.83,.61,.16,3],
+    [7.87,3.76,.93,.24,3],[7.68,3.79,.77,.32,0]])brush.add(...tuft);
   scene.add(brush.mesh());
   const herbMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   for(const m of [leaves.mesh(herbMat,'Stonecrop'),tufts.mesh(herbMat,'Silver grass')]){m.castShadow=false;scene.add(m)}

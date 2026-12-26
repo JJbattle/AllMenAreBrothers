@@ -47,18 +47,28 @@ export function groundWash(random) {
 
 // Give the rock's broad brush strokes a consistent direction. A second, smaller
 // sample supplies the dry ink that collects in cracks and at the edge of the wash.
-export function surface(rock,soil,kind,shade,clock,ground) {
+export function surface(rock,soil,kind,shade,clock,ground,relief) {
   const mat=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true});
   mat.customProgramCacheKey=()=>kind;
   mat.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{wash:{value:rock},soil:{value:soil},canopy:{value:shade},season:clock,contact:{value:ground}});
-    s.vertexShader='varying vec3 q; varying vec3 slope; varying vec2 joint; attribute vec2 wear;\n'+s.vertexShader.replace('#include <begin_vertex>',`
+    Object.assign(s.uniforms,{wash:{value:rock},soil:{value:soil},canopy:{value:shade},season:clock,contact:{value:ground},relief:{value:relief}});
+    s.vertexShader=`varying vec3 q; varying vec3 slope; varying vec2 joint; attribute vec2 wear;
+      #ifdef CLIFF
+        attribute vec3 bedding; varying vec3 bed;
+      #endif
+    `+s.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       q=position; slope=normal; joint=wear;
+      #ifdef CLIFF
+        bed=bedding;
+      #endif
     `);
     s.fragmentShader=`
       varying vec3 q; varying vec3 slope; varying vec2 joint;
-      uniform sampler2D wash,soil,canopy,contact;
+      uniform sampler2D wash,soil,canopy,contact,relief;
+      #ifdef CLIFF
+        varying vec3 bed;
+      #endif
       uniform float season;
     `+s.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
@@ -81,38 +91,57 @@ export function surface(rock,soil,kind,shade,clock,ground) {
         paint*=mix(vec3(1.),vec3(.58,.60,.44),pool.g);
         paint*=mix(vec3(.65,.735,.84),vec3(1.12,1.09,1.06),screenShade);
       #else
-        // Warping and a crushed middle tone break up the broad marble-like planes.
-        vec2 bend=vec2(colors.r-.73,grain.g-.67)*.035;
-        vec2 u=(q.zy+q.x*vec2(.16,.23))*.164;
-        vec2 v=top*.95;
-        vec2 w=(q.xy+q.z*vec2(.27,.19))*.158;
-        vec3 pigment=texture2D(wash,u+bend).rgb*d.x
-                    +texture2D(wash,v+bend).rgb*d.y
-                    +texture2D(wash,w+bend).rgb*d.z;
-        vec3 fine=texture2D(wash,(q.xy+q.zy*vec2(.67,.21)+q.xz*vec2(.15,.44))*.49).rgb;
-        float flecks=1.-smoothstep(.33,.7,fine.g);
-        float crack=1.-smoothstep(.16,.495,pigment.g);
-        float seam=smoothstep(.10,.59,flecks+.34*crack);
+        // Reorient the relief into world space before perturbing the lit normal.
+        // A taper in the mip chain keeps fine marks from sparkling far away.
+        vec4 nx=texture2D(relief,(q.zy+q.xx*vec2(.22,.18))*.64);
+        vec4 ny=texture2D(relief,q.xz*.69);
+        vec4 nz=texture2D(relief,(q.xy+q.zz*vec2(.19,-.14))*.71);
+        vec4 pit=nx*d.x+ny*d.y+nz*d.z;
+        vec3 bump=vec3(0.,nx.g-.5,nx.r-.5)*d.x+
+                  vec3(ny.r-.5,0.,ny.g-.5)*d.y+
+                  vec3(nz.r-.5,nz.g-.5,0.)*d.z;
+        vec3 lift=bump-slope*dot(bump,slope);
+        float tooth=1.-pit.b;
+        float dry=1.-smoothstep(.14,.74,pit.a);
         #ifdef CLIFF
+          mat2 plane=mat2(1.,bed.z,-bed.z,1.)*(.104+.072*bed.x);
+          vec2 bend=bed.xy+vec2(colors.r-.73,grain.g-.67)*.055;
+          vec3 pigment=texture2D(wash,plane*(q.zy+q.x*vec2(.16,.23))+bend).rgb*d.x
+                      +texture2D(wash,plane*q.xz+bend).rgb*d.y
+                      +texture2D(wash,plane*(q.xy+q.z*vec2(.27,.19))+bend).rgb*d.z;
+          float crack=1.-smoothstep(.10,.50,pigment.g+.10*pit.a);
+          float seam=smoothstep(.30,.62,dry+.16*crack);
           float floorLevel=clamp((-q.z-6.)*.375,0.,1.5);
           float damp=1.-smoothstep(.05,1.32,q.y-floorLevel);
-          float patina=smoothstep(.53,.84,1.-.65*grain.g-.23*fine.g+.125*damp);
-          paint=mix(pigment,vec3(.59,.64,.69),.15);
-          paint*=mix(vec3(.69,.75,.80),vec3(1.03,.998,.97),smoothstep(.35,.8,pigment.g));
-          paint*=mix(vec3(1.),vec3(.46,.56,.46),patina*.86);
-          paint*=1.-.21*flecks-.25*crack-.22*pen*seam;
-          paint*=mix(vec3(1.),vec3(.62,.67,.69),damp*(.35+.65*pool.r));
+          float patina=smoothstep(.31,.72,.38*dry+.24*tooth+.22*damp+.26*pool.r-.12);
+          vec3 slate=mix(vec3(.42,.48,.52),vec3(.79,.761,.69),bed.y);
+          paint=mix(pigment,slate,.36+.17*dry);
+          paint*=mix(vec3(.77,.83,.88),vec3(1.055,1.02,1.),smoothstep(.25,.81,pigment.g));
+          paint*=mix(vec3(1.),vec3(.54,.64,.47),patina*.87);
+          paint*=1.06-.14*dry-.42*tooth-.45*crack-.17*pen*seam;
+          paint*=mix(vec3(1.),vec3(.52,.60,.62),damp*(.22+.78*pool.r));
           paint*=mix(vec3(.64,.72,.79),vec3(1.07,1.04,1.01),screenShade);
         #else
-          paint=mix(colors,pigment,.62)*(.7+.32*grain.g);
+          // Worked stone shows short pick marks with a rubbed walking surface.
+          paint=mix(colors,vec3(.48,.54,.56),.57)*(.78+.32*grain.g);
           paint*=mix(vec3(.69,.735,.84),vec3(1.16,1.13,1.07),screenShade);
-          paint*=1.-.29*flecks-.26*crack-.35*pool.r;
-          // A pale sunlit bevel and an interrupted ink line beneath it.
-          paint*=1.-pen*(.13+.42*seam);
+          paint*=1.08-.20*dry-.39*tooth-.49*pool.r;
+          paint*=1.-pen*(.12+.26*dry);
           paint*=mix(vec3(.71,.735,.76),vec3(1.),d.y);
         #endif
       #endif
-      diffuseColor.rgb*=paint;
+      diffuseColor.rgb*=max(vec3(.015),paint);
+    `).replace('#include <normal_fragment_maps>',`
+      #include <normal_fragment_maps>
+      #ifndef EARTH
+        normal=normalize(normal+mat3(viewMatrix)*lift*(1.04-.42*d.y)*faceDirection);
+      #endif
+    `).replace('#include <opaque_fragment>',`
+      #ifdef CLIFF
+        float mist=smoothstep(4.4,21.,-q.y);
+        outgoingLight=mix(outgoingLight,vec3(.84,.868,.89),mist);
+      #endif
+      #include <opaque_fragment>
     `);
   };
   mat.defines={...mat.defines,[kind.toUpperCase()]:1};

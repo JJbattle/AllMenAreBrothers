@@ -303,6 +303,21 @@ async function init(){
   setupInput();resize();
   if(typeof __INSPECT__!=='undefined'&&__INSPECT__)window.readScene=()=>({...player,mode,auto,yaw,pitch,arm,cost:renderer.info.render,zoom});
   last=performance.now();if(__INSPECT__&&location.search.includes('step')){
+    // Repeatable perspectives for material and silhouette regression tests.
+    const views={
+      terrace:[5.18,1.22,.025,.38,1.04,-2.56],
+      seat:[1.94,3.2,-.84,.395,.7,2.97],
+      sky:[-2,.4,-2.04,-.085,1,-1.15],
+      ledge:[-5.91,-.07,-1.21,.62,1.06,-1.77]
+    };
+    window.inspectView=name=>{
+      if(!Object.hasOwn(views,name))throw new RangeError('Unknown view');
+      const [x,n,angle,elevation,scale,dir]=views[name];
+      reset();time=3;animation=3;stand=1;mode='walk';
+      yaw=angle;pitch=elevation;zoom=scale;arm=scale*5.7;
+      Object.assign(player,{x,n,dir});
+      return window.stepGame();
+    };
     window.stepGame=(n=1)=>{
       for(let i=0;i<n;i++){time+=1/30;update(1/30);if(i===n-1||i%10===0)camera(.033)}
       shadeDirty=true;frame(last+16);return window.readScene();

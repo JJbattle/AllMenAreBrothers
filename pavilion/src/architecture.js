@@ -1,3 +1,4 @@
+import {stoneTexture,createSlab,shadeStone} from './masonry.js';
 // The timber frame and benches share their footprint with Wutai.obj.
 // Local origin below the roof centre. x east, z south, y up, all in metres.
 import * as T from 'three';
@@ -11,11 +12,11 @@ function wash(kind) {
   let seed=283176;
   const r=()=> (seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
   const canvas=document.createElement('canvas');
-  const wood=kind==='wood',stone=kind==='stone',tile=kind==='tiles';
-  const w=canvas.width=stone?1024:tile?256:512;
-  const h=canvas.height=tile?512:kind==='ends'?512:1024;
+  const wood=kind==='wood',tile=kind==='tiles';
+  const w=canvas.width=tile?1024:512;
+  const h=canvas.height=tile?640:kind==='ends'?512:1024;
   const c=canvas.getContext('2d');
-  c.fillStyle=wood?'#e6dad3':stone?'#e8e5e1':tile?'#dfdfdb':'#ffffff';
+  c.fillStyle=wood?'#e6dad3':tile?'#e7e6e2':'#ffffff';
   c.fillRect(0,0,w,h);
   const pick=colors=>colors[Math.floor(colors.length*r())];
   function stroke(x,y,X,Y,ink,weight=1,opacity=.6) {
@@ -71,106 +72,73 @@ function wash(kind) {
       }
       fleck(x,y,a,a*1.85,'#5d493e',.73);
     }
-  }
-  if(stone||tile){
-    // Dilute ink washes and sparse oblique chisel strokes.
-    for(let i=0;i<(stone?340:92);i++){
-      const x=w*r(),y=h*r(),a=3+90*r(),b=a*(.25+.7*r());
-      const shade=pick(['#9c9591','#fcfaf4','#c8bbad','#aeb4be','#ffffff']);
-      for(let n=0;n<3;n++)fleck(x+r()*a*.2,y+r()*b*.2,a,b,shade,.05+.12*r(),-.35);
-    }
-    for(let i=0;i<(stone?1200:520);i++){
-      const x=w*r(),y=h*r(),d=1+15*r()**4;
-      const ink=pick(['#554f53','#918685','#626a72','#fffef3','#fff9ec']);
-      fleck(x,y,d,d*.42,ink,.08+r()*.35,-.51);
-    }
-  }
-  if(stone){
-    // Six slab faces. The unused strips also provide uncluttered UVs for trim.
-    for(let k=0;k<7;k++){
-      const x0=k===6?10:(k%2)*512+10,y0=Math.floor(k/2)*256+10;
-      c.save();c.translate(x0,y0);
-      const W=k===6?1004:492,H=k===6?166:236;
-      if(k===6){
-        for(let i=0;i<780;i++){
-          const x=r()*W, y=r()*H, l=2+12*r();
-          const shade=pick(['#766b65','#fffcef','#fffef9','#aaa295']);
-          stroke(x,y,x+l,y-r()*4,shade,.5+r()*1.6,.09+.33*r());
-          if(i<230)fleck(x,y,2+r()*4,r()*3,shade,.52,-.3);
-        }
-        let x=312, y=0;
-        for(let i=0;i<17;i++){
-          const X=x+26*r()-6,Y=y+r()*10;
-          stroke(x,y,X,Y,'#54494a',1.1+r()*1.2,.74-i*.035);
-          stroke(x,y-2,X,Y-2,'#fffef1',1.7,.62);
-          x=X;y=Y;
-        }
+    // Grain-aligned split lacquer. Small bare streaks break up the wash
+    // only around large strips, leaving continuous clean timber in between.
+    for(let i=0;i<46;i++){
+      const x=r()*w,y=r()*h,length=42+264*r(),width=1+13*r();
+      const tint=pick(['#fff4dd','#ebcfab','#a38874','#7b6557','#fff2d6']);
+      const t=PI*r();
+      for(let j=0;j<24;j++){
+        const off=r(),a=x+4*sin(t+off*1.2)+(r()-.5)*width,b=y+length*off;
+        const l=length*(.02+r()*.21);
+        stroke(a,b,a+.6,b+l,'#594537',1.7,.18);
+        stroke(a+1,b,a+1.4,b+l,tint,.9+2*r(),.18+.44*r());
       }
-      for(let i=0;i<4;i++){
-        c.save();
-        if(i===1){c.translate(W,0);c.rotate(PI/2)}
-        if(i===2){c.translate(W,H);c.rotate(PI)}
-        if(i===3){c.translate(0,H);c.rotate(-PI/2)}
-        const span=i%2?H:W;
-        for(let j=0;j<30;j++){
-          const x=r()*span, y=r()**3*10;
-          stroke(x,y,x+span*.12*r(),y+r()*2,'#766f6a',.4+r()*2.6,.09+r()*.34);
-          stroke(x,y+3,x+span*.15*r(),y+3,'#fffbee',1+r()*2,.54);
-          if(j<7){
-            const a=3+14*r();
-            fleck(x,1,a,a*.8,'#686360',.38+r()*.4,.24);
-            fleck(x,5,a*.8,a*.5,'#fffaf0',.58,.23);
-            for(let k=0;k<8;k++) fleck(x+r()*a*2-a,r()*a,2,1,'#646060',r()*.6);
-          }
-        }
-        if(i<2||r()<.25){
-          let u=r()*span,v=0;
-          for(let j=0;j<13;j++){
-            const U=u+23*r()-6,V=v+r()*7;
-            stroke(u,v,U,V,'#534b4d',.3+r()*1.7,.77-j*.04);
-            stroke(u,v+1.8,U,V+1.8,'#fffef0',1.2,.8-j*.05);
-            u=U;v=V;
-          }
-        }
-        c.restore();
-      }
-      c.restore();
     }
   }
   if(tile){
-    const g=c.createLinearGradient(0,0,w,0);
-    for(const [t,ink] of [[0,'#292832cc'],[.11,'#53525c55'],[.29,'#a09d9f11'],[.6,'#fffef0aa'],[.95,'#51535833'],[1,'#48434a88']]){
-      g.addColorStop(t,ink);
+    // The whole slope uses one painting. Kiln and moss stains span runs
+    // of neighbouring tiles; each small joint has its own broken brush edge.
+    const inks=['#657885','#74767d','#9babae','#606166','#81796b','#faf7e9'];
+    for(let i=0;i<150;i++){
+      const x=w*r(),y=h*r(),a=25+r()*140,b=a*(.18+.76*r());
+      const pigment=pick(inks);
+      for(let j=0;j<4;j++)fleck(x+a*(r()-.5),y+b*(r()-.5),a,b,pigment,.05+.075*r(),-.36);
     }
-    c.globalAlpha=1;c.fillStyle=g;c.fillRect(0,0,w,h);
-    for(let i=1;i<=4;i++) {
-      const y=i*h*.25,edge=c.createLinearGradient(0,y-23,0,y);
-      edge.addColorStop(0,'#796e6700');edge.addColorStop(1,'#47444a');
-      c.globalAlpha=.84;c.fillStyle=edge;c.fillRect(0,y-23,w,23);
-      c.fillStyle='#433f41';c.fillRect(0,y-2.8,w,2.8);
-      c.fillStyle='#fff';c.globalAlpha=.95;c.fillRect(0,y%h,w,5.5);
-      for(let j=0;j<30;j++) {
-        const x=r()*w;
-        fleck(x,y-7*r(),.8+r()*17,r()*6,pick(['#292634','#6b6867','#fff9ee']),.4+r()*.5);
-        stroke(x,y%h,x+2*r(),y%h+r()*40,'#fffceb',2+5*r(),.31);
+    for(let i=0;i<27;i++){
+      const x=i*w/27,y0=h*(.26+.5*r()),n=10+Math.floor(4*r());
+      let edge=0;
+      for(let j=0;j<n;j++){
+        const y=h*(j+1)/n+(j===n-1?0:16*(r()-.5)),dx=w/27;
+        const albedo=pick(inks);
+        c.fillStyle=albedo;c.globalAlpha=.04+.14*r();
+        c.fillRect(x,edge,dx,y-edge);
+        // The cover tiles turn pale on the sun-facing side in patches.
+        const lit=Math.max(0,1-Math.abs(y-y0)/210)*r();
+        for(let k=0;k<7;k++){
+          const u=x+dx*(r()-.5)*.42,v=edge+(y-edge)*r();
+          fleck(u,v,2+6*r(),(y-edge)*.47,'#fffdf4',lit*.61,.13);
+        }
+        const dy=(r()-.5)*3;
+        stroke(x+dx*.05,y,x+dx*.96,y+dy,'#524e4e',2.1,.16+.4*r());
+        stroke(x+dx*.15,y+1,x+dx*.88,y+dy+1,'#fff8e9',1.5,.12+.29*r());
+        for(let k=0;k<9;k++){
+          const u=x+dx*r();
+          fleck(u,y-1+r()*3,2+4*r(),.48+2*r(),pick(['#333840','#425460','#ebe5d4']),.19+.35*r());
+        }
+        edge=y;
       }
+    }
+    for(let j=0;j<3900;j++){
+      const x=w*r(),y=h*r(),d=.5+r()**3*6;
+      fleck(x,y,d,d*(.43+r()),pick(inks),.24+r()*.41,-.18);
     }
   }
   if(kind==='ends'){
     // Lotus relief on the end tiles. The corners are left white for the other trim.
     c.save();c.translate(w/2,h/2);
-    for(const [radius,ink] of [[240,'#414046'],[225,'#a59f97'],[207,'#c6c4be'],[194,'#5f5f61'],[180,'#757376']]){
+    for(const [radius,ink] of [[240,'#414046'],[225,'#7b7875'],[207,'#9d9b94'],[194,'#5f5f61'],[180,'#747473']]){
       c.beginPath();c.fillStyle=ink;c.arc(0,0,radius,0,2*PI);c.fill();
     }
     for(let j=0;j<8;j++){
       c.rotate(PI/4);
       c.beginPath();c.moveTo(0,29);c.bezierCurveTo(-30,47,-61,92,0,163);
-      c.bezierCurveTo(57,104,38,52,0,29);c.fillStyle='#a4a29d';c.fill();
-      c.lineWidth=10;c.strokeStyle='#514e50';c.stroke();
+      c.bezierCurveTo(57,104,38,52,0,29);c.fillStyle='#85847e';c.fill();
+      c.lineWidth=10;c.strokeStyle='#656160';c.stroke();
       stroke(0,55,0,139,'#726b65',12,.77);
       c.globalAlpha=1;
     }
-    c.fillStyle='#bebeb7';c.beginPath();c.arc(0,0,36,0,PI*2);c.fill();
+    c.fillStyle='#999792';c.beginPath();c.arc(0,0,36,0,PI*2);c.fill();
     for(let i=0;i<270;i++)fleck(410*r()-205,410*r()-205,3+r()*15,3+r()*6,pick(['#fff7e6','#484549']),.08+.32*r());
     c.restore();
   }
@@ -195,7 +163,7 @@ export function makePavilion() {
   }
   const wood=batch('朱木梁架',wash('wood'));
   const tile=batch('筒瓦',wash('tiles'));
-  const stone=batch('石座与屋脊',wash('stone'));
+  const stone=batch('石座与屋脊',stoneTexture());
   const trim=batch('梁枋彩线',wash('ends'));
   function vert(b,p,c,u,v,scale=1){
     b.v.push(p.x,p.y,p.z);
@@ -267,39 +235,12 @@ export function makePavilion() {
   const stones=[0xe7dfd3,0xded9d2,0xe1ded5,0xf2e8d8,0xe6ddd1];
   const choose=a=>a[Math.floor(rand()*a.length)];
   const dark=0x664c43, red=0xad7766, pink=0xe3ad88, cinnabar=0xd49472;
-  // UV islands are inset from atlas borders. Edges get short hand-brushed marks.
-  function slab(x,y,z,W,H,L,paint,face){
-    const w=W/2,h=H/2,l=L/2;
-    const bench=W>1.3||L>1.3;
-    const x0=(bench?10:(face%2)*512+10)/1024;
-    const y0=1-(bench?778:Math.floor(face/2)*256+10)/1024;
-    const tint=color(paint);
-    function surface(corners,shade=1,axis=null){
-      const k=stone.v.length/3;
-      corners.forEach(([a,b,d],i)=>{
-        let u=i===1||i===2?1:0,v=i>1?1:0;
-        if(bench&&L>W&&!axis)[u,v]=[v,u];
-        if(bench&&face%2)u=1-u;
-        if(bench&&face>=3)v=1-v;
-        const shortSide=axis&&(axis==='x'?W:L)<1;
-        const U=shortSide?u*184:(bench?1004:492)*u;
-        const Vsize=axis?min(126,H*480):bench?166:236;
-        vert(stone,V(x+a*w,y+b*h,z+d*l),tint,x0+U/1024,y0-v*Vsize/1024,shade);
-      });
-      quad(stone,k,k+1,k+2,k+3);
-    }
-    surface([[-1,1,1],[1,1,1],[1,1,-1],[-1,1,-1]]);
-    surface([[-1,-1,-1],[1,-1,-1],[1,-1,1],[-1,-1,1]],.54);
-    for(const s of signs){
-      surface([[-s,-1,s],[s,-1,s],[s,1,s],[-s,1,s]],.86,'x');
-      surface([[s,-1,s],[s,-1,-s],[s,1,-s],[s,1,s]],.9,'z');
-    }
-  }
+  const slab=createSlab(stone,vert,quad,V,color);
   // One smooth post shaft with faded chalk near its foot and ink beneath the bracket.
   function shaft(x,z){
     const start=wood.v.length/3, n=20, phase=rand();
-    for(const [i,[y,tint]] of [[.246,0x968884],[.396,0xebe4d6],[.726,0xefc3ac],
-                               [1.25,0xf7beab],[2.07,0xd89f8c],[2.44,0xb68674],[2.82,0x77554b]].entries()){
+    for(const [i,[y,tint]] of [[.246,0x8e766b],[.396,0xc8ada0],[.726,0xe5b4a4],
+                               [1.25,0xeca990],[2.07,0xcc9581],[2.44,0xb68674],[2.82,0x77554b]].entries()){
       const radius=.137-.013*((y-.246)/2.574);
       for(let j=0;j<=n;j++){
         const a=j*2*PI/n;
@@ -332,10 +273,7 @@ export function makePavilion() {
       column(stone,X,Z,.145,.36,.138,.113,0xd5cec3);
       box(stone,X,.36,Z,.29,.084,.29,0xb8afa4);
     }
-    box(stone,x,.405,z,w-.04,.045,l-.04,0x938b84);
-    box(trim,x,.407,z,w+.004,.013,l+.004,0x76655a);
-    slab(x,.459,z,w,.1,l,0xccc1b7,Math.floor(rand()*6));
-    slab(x,.511,z,w-.009,.022,l-.009,0xf3eee5,Math.floor(rand()*6));
+    slab(x,.462,z,w,.12,l,0xe1ded5,Math.floor(rand()*6));
   }
   for (const i of signs) for(const j of signs){
     const x=i*1.8,z=j*1.8;
@@ -410,12 +348,14 @@ export function makePavilion() {
     }
     const inner=gable?G:0;
     // v follows the fall of the roof. The corner seam u=v is common to both sides.
+    // Both faces sample the same ten points along the hip to prevent
+    // pinholes when seen from below. The long face adds six rows to the ridge.
     for(const bottom of [0,-.119]){
       const layer=bottom?wood:stone;
       let k=layer.v.length/3;
-      const n=22,m=12;
+      const n=22,m=gable?10:16;
       for(let i=0;i<=m;i++){
-        const v=inner+(A-inner)*i/m;
+        const v=!gable&&i<6 ? G*i/6 : G+(A-G)*(i-(gable?0:6))/10;
         const w=max(v,G);
         for(let j=0;j<=n;j++){
           const u=w*(2*j/n-1);
@@ -426,65 +366,114 @@ export function makePavilion() {
       }
     }
     // Grey ceramic pan tiles, round rolls, terracotta rafters and a broad fascia.
-    const n=26, step=2*A/n;
-    for(let i=0;i<n;i++){
-      const a=-A+i*step,b=a+step;
-      const P=point(a,A,-.062),Q=point(b,A,-.062);
-      // Continuous UV across the curving eave. Hide the joints between beam sections.
-      const base=wood.v.length/3;
-      beam(wood,P,Q,.113,.144,0xbc8878);
-      for(let j=0;j<10;j++){
-        wood.uv[(base+j)*2]=.34+Math.floor(j/2)*.119;
-        wood.uv[(base+j)*2+1]=.45*(j%2?b:a)+.32*side;
+    const n=27, step=2*A/n;
+    // The end caps, flashing and channels share the same upturn. An
+    // unbroken return beneath the tiles closes the eave in a low view.
+    const seams=Array.from({length:n+1},(_,i)=>-A+i*step+((i&&i<n)?(rand()-.5)*.018:0));
+    const sheet=tile.v.length/3, facePaint=color(0x918979);
+    for(let i=0;i<=n;i++){
+      const a=seams[i];
+      for(const [dv,dy] of [[-.01,-.089],[.076,-.034],[.076,.023],[-.023,.026]]){
+        vert(tile,point(a,A+dv,dy),facePaint,i/n,.991);
       }
-      beam(trim,point(a,A+.051,-.137),point(b,A+.051,-.137),.018,.02,dark);
+      if(i)for(let j=0;j<3;j++){
+        const p=sheet+i*4+j;
+        quad(tile,p-4,p-3,p+1,p);
+      }
+    }
+    const palette=[0xa9b5bb,0xbac4c8,0xacb9c2,0xc1c5c4,0xabb6c1];
+    const reverse=gable!==(side>0);
+    const uvX=(i)=>reverse?1-i/n:i/n;
+    const roofLight=(x,v)=>{
+      const mid=.69*v-.64;
+      const d=(x-mid)**2*.41+(v-2.1)**2*.56;
+      const sun=gable&&side>0 ? 1.04 : side>0 ? .26 : .085;
+      return (.88+.17*v/A+sun*Math.exp(-d))*(1-.15*abs(x/A)**6);
+    };
+    for(let i=0;i<n;i++){
+      const a=seams[i],b=seams[i+1];
+      // A bent fascia follows the same seams rather than exposing a
+      // different end-grain cap on every rafter.
+      const base=wood.v.length/3;
+      for(const x of [a,b]){
+        for(const [dv,dy,c] of [[.055,-.139,0x774f44],[.055,-.121,0xd39177],[.055,-.043,0xbb7963],[.055,.009,0x865345],[-.062,.009,0x845342],[-.062,-.139,0x794d3a],[.055,-.139,0x794d3a]]){
+          vert(wood,point(x,A+dv,dy),color(c),.58+dy*.57,.4*x+.31*side);
+        }
+      }
+      for(let j=0;j<6;j++){
+        const k=base+j;
+        quad(wood,k,k+1,k+8,k+7);
+      }
       const u=(a+b)/2;
       const start=max(inner,abs(u)<G&&!gable?0:abs(u));
-      const c=color(choose([0xc0c7d1,0xd4d9df,0xc1c6cf,0xb9c2cd,0x99a0a9]),.8+rand()*.28);
-      const phase=rand()*.18;
-      const sections=max(2,Math.ceil((A-start)*6));
+      const tint=color(choose(palette),.99+rand()*.12);
+      const sections=max(2,Math.ceil((A-start)*5));
+      const endV=A+.08+.013*rand(), lift=(rand()-.5)*.006;
       for(const roll of [true,false]){
         const startHere=roll?max(inner,abs(a)<G&&!gable?0:abs(a)):start;
-        const profile=roll?[[-.046,.004],[-.042,.042],[-.017,.063],[.017,.063],[.042,.042],[.046,.004]]
-                          :[[-step*.5,.043],[-step*.27,.019],[0,.013],[step*.27,.019],[step*.5,.043]];
+        // The rounded cover and lower, broader channel overlap. Flatten the
+        // crown and darken the underlap, leaving no continuous painted glint.
+        const profile=roll?[[-.043,.018,.68],[-.032,.044,.94],[.003,.054,1.05],[.029,.047,.99],[.042,.019,.76]]
+                          :[[-.5,.034,.69],[-.28,.022,.94],[.08,.014,1],[.28,.02,.98],[.50,.035,.67]];
         let k=tile.v.length/3;
         for(let j=0;j<=sections;j++){
-          const v=startHere+(A+.083-startHere)*j/sections;
-          let col=roll?color(0xd1d6df,.9+.28*rand()):c;
+          const v=startHere+(endV-startHere)*j/sections;
+          const sun=roofLight(u,v)*(.959+rand()*.082);
+          const shift=.003*sin(12*v+3*i), lap=lift+.003*cos(19*v+2*i);
           for(let s=0;s<profile.length;s++){
-            const [dx,dy]=profile[s];
-            const x=(roll?a:u)+dx;
+            const [dx,dy,shade]=profile[s];
+            const x=roll?a+dx+shift:u+dx*(b-a);
             const d=max(v,abs(x)<G&&!gable?0:abs(x));
-            const p=point(x,d,dy+(roll?.012:0));
-            vert(tile,p,col,s/(profile.length-1),phase+(A-d)*1.06,(roll?1.14:.95)*(.84+.25*j/sections));
+            const p=point(x,d,dy+lap);
+            vert(tile,p,tint,uvX(i+(x-a)/(b-a)),.01+.98*(endV-d)/(A+.09),
+              shade*sun*(roll?1.045:.98));
             if(j&&s)quad(tile,k-profile.length-1,k-profile.length,k,k-1);
             k++;
           }
         }
       }
-      const u0=min(A-.064,max(start,1.81));
+      const u0=min(A-.094,max(start,1.81));
       beam(wood,point(u,u0,-.132),point(u,A,-.138),.074,.081,0x764b3d);
-      beam(trim,point(u,A-.012,-.138),point(u,A+.02,-.138),.069,.065,0xc88b6b);
-      const y=height(a,A+.077)+.034;
-      rod(stone,at(a,A+.047,y),at(a,A+.111,y),.056,10,0x848385);
-      const end=trim.v.length/3;
-      const pigment=color(0xe9e8ea,.8+rand()*.38);
-      vert(trim,at(a,A+.12,y),pigment,.5,.5);
-      for(let j=0;j<=14;j++){
-        const angle=2*PI*j/14, c=cos(angle), s=sin(angle);
-        vert(trim,at(a+.053*c,A+.116,y+.053*s),pigment,.5+.46*c,.5+.46*s);
-        if(j)trim.idx.push(end,end+j,end+j+1);
+      beam(wood,point(u,A-.012,-.138),point(u,A+.034,-.138),.069,.065,0xb37b60);
+      if(i>0){
+        const y=height(a,endV)+.008+lift, radius=.0415+.004*rand();
+        const center=at(a,endV+.013,y);
+        const pigment=color(0xe8e4d9,.93+rand()*.25);
+        const end=trim.v.length/3;
+        vert(trim,center,pigment,.5,.5);
+        for(let j=0;j<=12;j++){
+          const angle=2*PI*j/12, c=cos(angle), s=sin(angle);
+          const x=a+radius*c;
+          vert(trim,at(x,endV+.012,y+radius*s),pigment,.5+.46*c,.5+.46*s);
+          // Keep a sharp rim between the relief and the cylinder wall;
+          // no radial cut through the lotus motif on the underside.
+          vert(trim,at(x,endV+.012,y+radius*s),color(0x786f67),0,0);
+          vert(trim,at(x,A+.023,y+radius*s-.013),color(0x5c5450),0,0);
+          if(j){
+            const k=end+3*j+1;
+            trim.idx.push(end,k-3,k);
+            quad(trim,k-2,k-1,k+2,k+1);
+          }
+        }
       }
-      // One shallow scallop below each channel, undercut by a shadow.
-      const q=trim.v.length/3;
-      for(const [du,h] of [[-.068,.007],[0,-.013],[.068,.007],[0,-.052]]){
-        vert(trim,point(u+du,A+.095,h),color(h<-.04?0x737174:0xbaafa1),0,0);
+      // A shallow, irregular drip edge is attached to the flashing below
+      // the pans. The central projection is rounded and mostly in shadow.
+      const q=tile.v.length/3;
+      const lip=.018+.009*rand(),baseTint=color(0xb2afaa,.87+rand()*.18);
+      for(const t of [-1,-.68,-.19,0,.19,.68,1]){
+        const x=u+t*.075;
+        const depth=lip*(1-t*t)+.004;
+        vert(tile,point(x,A+.073,.021+t*t*.006),baseTint,uvX(i+.5+t*.36),.022);
+        vert(tile,point(x,A+.081, .007-depth),baseTint,uvX(i+.5+t*.36),.009,.8);
+        const k=tile.v.length/3-2;
+        if(k>q)quad(tile,k-2,k-1,k+1,k);
       }
-      quad(trim,q,q+1,q+2,q+3);
     }
     if(gable) {
       // Triangular infill with king post and decorative gable braces.
       const h0=height(0,G)-.033;
+      // Close the joint inside the gable where the roof bed meets its infill.
+      beam(wood,at(-G-.04,G-.071,h0-.103),at(G+.04,G-.071,h0-.103),.164,.115,0x724a38);
       for(let i=-9;i<=9;i++){
         const x=i*.105;
         const y=height(G,abs(x))-.05;
@@ -510,7 +499,9 @@ export function makePavilion() {
           });
           moulding(stone,chain,r,8,c);
         }
+        // A solid block ties the two curved fascia boards into the hip.
         const y=height(A,A);
+        beam(wood,at(i*(A-.085),A-.085,y-.146),at(i*(A+.078),A+.078,y+.025),.156,.134,0x885440);
         const p=at(i*A,A,y+.083);
         rod(stone,p,at(i*(A+.1),A+.1,y+.225),.115,10,0x8e8577,.08);
         rod(stone,at(i*(A+.095),A+.095,y+.21),at(i*(A+.155),A+.155,y+.418),.083,10,slate,.025);
@@ -547,6 +538,7 @@ export function makePavilion() {
     g.computeVertexNormals();
     g.translate(2,0,-4);
     const m=new T.MeshLambertMaterial({map:b.texture,vertexColors:true,side:T.DoubleSide});
+    if(b===stone)shadeStone(m);
     m.shadowSide=T.DoubleSide;
     const mesh=new T.Mesh(g,m);
     mesh.name=b.name;

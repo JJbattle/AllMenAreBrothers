@@ -21,7 +21,7 @@ button{appearance:none;color:inherit;border:0;background:none;font:inherit;paddi
 button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #c18050;outline-offset:3px}
 button[aria-pressed=true]{color:var(--red);font-weight:bold;box-shadow:inset 0 -2px var(--red)}
 button:hover,a:hover{filter:brightness(.8)}
-.view{--pos:34%;position:relative;aspect-ratio:16/9;background:#dee4db;overflow:hidden;box-shadow:0 2px 9px #34220b18}
+.view{--pos:19%;position:relative;aspect-ratio:16/9;background:#dee4db;overflow:hidden;box-shadow:0 2px 9px #34220b18}
 img,#slide,.rail{position:absolute;inset:0;width:100%;height:100%}
 img{user-select:none;pointer-events:none}
 #past{clip-path:inset(0 calc(100% - var(--pos)) 0 0)}
@@ -38,10 +38,11 @@ p{margin:0;line-height:1.5}
 @media(max-width:950px){header{gap:8px}small{display:none}footer{font-size:15px}.tools{gap:1em}#note{font-size:14px}}
 @media(max-width:680px) and (orientation:portrait){
 main{padding:4vh 0;min-width:0;width:100%}header{flex-wrap:wrap;margin:0 4vw 18px}small{display:inline;font-size:14px}
-nav{order:3;width:100%;margin-top:12px;padding-inline:1vw}
+nav{order:3;width:100%;gap:6px;margin-top:12px;padding-inline:1vw}
 footer{flex-direction:column-reverse;margin:14px 4vw;text-align:center;gap:15px}
 .tools{gap:2.6em}#play{padding:9px 12px}h1{gap:8px}.tag{font-size:13px;top:9px;left:10px}#new{right:10px}
 }
+@media(max-width:365px){small{display:none}nav{font-size:14px}}
 @media(max-height:520px) and (orientation:landscape){
 main{padding:0;width:min(calc(100svh * 16/9),100vw);min-width:0}
 header{position:absolute;bottom:0;left:0;right:0;margin:0;z-index:4;pointer-events:none;justify-content:center}
@@ -56,38 +57,40 @@ footer,h1,#play{display:none}
 <header>
 <h1><span class="seal">醉打<br>山门</span>半山酒亭<small>近景对照</small></h1>
 <nav aria-label="选择机位"></nav>
-<a id="play" href="https://wutai-wine-pavilion-x7.sacred-hinny-5031.chatgpt.site/">进入场景</a>
+<a id="play" href="../dist/index.html">进入场景</a>
 </header>
 <div class="view">
-<img id="now" alt="近景细化版"><img id="past" alt="初版">
-<span class="tag" id="old">初版</span><span class="tag" id="new">细化版</span>
+<img id="now" alt="近景 0.3"><img id="past" alt="0.2">
+<span class="tag" id="old">0.2</span><span class="tag" id="new">0.3</span>
 <div class="rail" aria-hidden="true"><b>‹ ›</b></div>
-<input type="range" min="0" max="100" value="34" id="slide" aria-label="向左拖动看细化版，向右拖动看初版">
+<input type="range" min="0" max="100" value="19" id="slide" aria-label="向左拖动看0.3，向右拖动看0.2">
 </div>
 <footer>
 <p id="note" aria-live="polite"></p>
 <div class="tools">
-<button data-p="100">初版</button><button data-p="34">拖动对照</button><button data-p="0">细化版</button>
+<button data-p="100">0.2</button><button data-p="split">拖动对照</button><button data-p="0">0.3</button>
 </div>
 </footer>
 </main>
 <script>
 const scenes=[
- ['timber','亭前','看柱脚的褪漆、红布封口的酒坛，以及鲁智深腰带下方的衣褶。'],
- ['ascent','登阶','看左边的莲瓣瓦当、台阶的明暗和石缝里生出的草。'],
- ['turn','松下','看老松的转折、树皮的短皴和弯道两边的岩面。'],
- ['return','回亭','看檐下的木构、凳边的磨损和脚下的石板缝。'],
- ['opening','全景','对照开场的远山和石桥，再看近处的岩石与松枝。']
+ ['terrace','亭前','沿着檐口拖动，比较瓦垄的明暗、瓦当的大小，再看松根怎样伸进岩缝。'],
+ ['seat','石凳','看左下角凳面的磨痕、凿过的侧壁，以及石板接缝处积下的暗色。'],
+ ['sky','望山','看人物右侧的山脊，再看左上角的翘檐与瓦当。'],
+ ['ledge','崖边','看脚下矮墙与山体的交接，尤其是画面下沿。'],
+ ['ascent','登阶','看石阶的踏面、迎面与路旁山石之间的区别。'],
+ ['opening','全景','对照河湾、石桥与山脊，再看屋面在远处的明暗。']
 ];
 const $=s=>document.querySelector(s),slider=$('#slide');
 function show(pos){
   slider.value=pos;
   $('.view').style.setProperty('--pos',pos+'%');
   $('#old').hidden=pos<16;$('#new').hidden=pos>84;$('.rail').hidden=pos==0||pos==100;
-  slider.setAttribute('aria-valuetext','初版占 '+pos+'%');
+  slider.setAttribute('aria-valuetext','0.2占 '+pos+'%');
   document.querySelectorAll('[data-p]').forEach(button=>button.setAttribute('aria-pressed',(+button.dataset.p===0?pos==0:+button.dataset.p===100?pos==100:pos>0&&pos<100)));
 }
-let serial=0;
+if(location.protocol!=='file:')$('#play').href='../';
+let serial=0,defaultSplit=19;
 async function scene(index){
   const token=++serial,[id,name,note]=scenes[index];
   const images=['before/'+id+'.webp',id+'.webp'].map(url=>{const img=new Image();img.src=url;return img});
@@ -96,11 +99,17 @@ async function scene(index){
   $('#past').src=images[0].src;$('#now').src=images[1].src;
   $('#note').textContent=note;
   document.querySelectorAll('nav button').forEach((b,i)=>b.setAttribute('aria-pressed',index===i));
-  show(34);
+  defaultSplit=id==="terrace"?19:34;
+  show(defaultSplit);
 }
-scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>scene(i);$('nav').appendChild(b)});
+scenes.forEach((s,i)=>{const b=document.createElement('button');b.textContent=s[1];b.onclick=()=>{
+  if(location.hash==='#'+s[0])scene(i);
+  else location.hash=s[0];
+};$('nav').appendChild(b)});
 slider.oninput=()=>show(+slider.value);
-document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>show(+b.dataset.p));
-scene(0);
+document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>show(b.dataset.p==='split'?defaultSplit:+b.dataset.p));
+function choose(){scene(Math.max(0,scenes.findIndex(s=>s[0]===location.hash.slice(1))))}
+window.addEventListener('hashchange',choose);
+choose();
 </script>
 </body></html>

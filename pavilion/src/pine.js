@@ -137,14 +137,14 @@ function paints(){
   return shared;
 }
 
-export function pine(seed=1){
+export function pine(seed=1,clinging=false){
   const group=new THREE.Group();
   group.name='Old pine';
   const r=randomFor(seed),s=()=>r()*2-1;
   const {wood,foliage,contour}=paints();
   const v=[],ink=[],t=[],tint=[],idx=[];
   const leaves=[],uv=[],colors=[],ids=[];
-  function limb(points,n){
+  function limb(points,n,root=false){
     // The centreline and tapers are splined together. Use most of the
     // available rings at the main trunk, preserving angular twig tips.
     if(n>=6){
@@ -174,7 +174,10 @@ export function pine(seed=1){
       for(let k=0;k<=n;k++){
         const a=(k/n)*tau+trans, radial=side.clone().multiplyScalar(Math.cos(a)).addScaledVector(ortho,Math.sin(a));
         const rad=radius*(1+.083*Math.cos(5*a+i*.12)+.055*Math.sin(a*3+i*.18));
-        const dark=1.00+.30*radial.y-.115*Math.sin(a*3)+s()*.045;
+        let dark=1.00+.30*radial.y-.115*Math.sin(a*3)+s()*.045;
+        // The underside of the exposed roots gets little light from the rock.
+        if(clinging)dark*=.64+.36*THREE.MathUtils.smoothstep(p.y,0,1.45);
+        if(root)dark*=.68+.32*THREE.MathUtils.smoothstep(p.y,-.24,.57);
         const pos=p.clone().addScaledVector(radial,rad);
         v.push(...pos.toArray());
         ink.push(...pos.addScaledVector(radial,Math.min(.006,radius*.17)).toArray());
@@ -264,6 +267,21 @@ export function pine(seed=1){
     const y1=y-.22+r()*.31;
     limb([[x,y,z,.04],[x-.13,y1,z+.21,.027],[x-.34,y1-.04,z+.47,.018],[x-.48,y1+.04,z+.64,.003]],5);
     limb([[x-.32,y1-.04,z+.44,.015],[x-.29,y1+.08,z+.5,.002]],4);
+  }
+  // Only the pine to the right of the pavilion crosses these three shelves.
+  // Taper into the cracks. Append last to preserve the seeded crown above.
+  if(clinging){
+    limb([[-.019,.88,.029,.195],[-.271,.528,.007,.15],[-.432,.352,.005,.124],
+          [-.599,.182,-.033,.094],[-.721,.077,.006,.078],[-.8,-.056,.025,.063],
+          [-.861,-.162,.114,.052],[-.914,-.324,.129,.032],[-.918,-.514,.104,.018]],8,true);
+    limb([[-.674,.134,-.016,.061],[-.732,.113,.114,.047],[-.799,.028,.245,.037],
+          [-.843,-.07,.412,.021]],6,true);
+    limb([[.049,.803,.08,.16],[-.152,.479,.25,.159],[-.351,.218,.346,.144],
+          [-.488,.106,.365,.104],[-.603,.134,.481,.104],[-.698,.162,.585,.084],
+          [-.867,.083,.617,.061],[-1.014,0,.776,.04],[-1.021,-.113,.88,.015]],8,true);
+    limb([[.073,1.106,-.101,.185],[-.095,.627,-.319,.15],[-.126,.415,-.456,.117],
+          [-.225,.246,-.636,.091],[-.251,.147,-.801,.076],[-.308,-.115,-.891,.038],
+          [-.222,-.225,-.984,.02]],8,true);
   }
   function assemble(name,mat,positions,indices,uvs,colors){
     // Smooth variation with height keeps all tips attached and gives

@@ -1,4 +1,4 @@
-# 半山酒亭望云水 · 网页场景试作 0.2
+# 半山酒亭望云水 · 网页场景试作 0.3
 
 [下载离线版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html)　·　[对照原画](../art/approved/半山酒亭望云水.png)　·　[对照平面](../docs/level-layout/sheets/Wutai-01.svg)
 
@@ -6,19 +6,23 @@
 
 这一段先回答一个问题。鲁智深从坐凳上起身，走到崖边再转身上山时，画里的河谷、亭柱和老松还能不能撑住移动镜头？第一次看建议用横屏。先看石桥，再看上山过程中它在哪一级被挡住。
 
-## 近景对照
+## 同机位看 0.2 和 0.3
 
-将仓库下载到本地，打开 [docs/compare.html](./docs/compare.html)。拖动分界线，左边是[第一版](https://github.com/JJbattle/AllMenAreBrothers/commit/2f4d25c5699630f4d6a1d7478ab93740f576f4c5)，右边是本轮试作。两组均用相同的镜头和模拟步数截取。对照页单独加载图片，游戏本身不下载这些截图。
+下载仓库后打开 [docs/compare.html](./docs/compare.html)。从酒亭前开始，拖动分界线，左侧是 [0.2](https://github.com/JJbattle/AllMenAreBrothers/commit/69d871866704495cea1eb2662db3bcbcf635f54f)，右侧是 0.3。前三张反馈截图的视角分别对应「望山」「崖边」「亭前」。对照图只在对照页加载。
 
-| 机位 | 重点 | 初版 | 细化版 |
+| 机位 | 观察重点 | 0.2 | 0.3 |
 | --- | --- | --- | --- |
-| 亭前 | 柱脚的漆色渐变、坛口红布、腰带下方衣褶 | [看初版](docs/before/timber.webp) | [看细化版](docs/timber.webp) |
-| 登阶 | 瓦当纹样、石阶立面、阶边野草和光影 | [看初版](docs/before/ascent.webp) | [看细化版](docs/ascent.webp) |
-| 松下 | 老松的主干转折、树皮、两侧岩壁 | [看初版](docs/before/turn.webp) | [看细化版](docs/turn.webp) |
-| 回亭 | 梁柱、凳沿和脚下的石板 | [看初版](docs/before/return.webp) | [看细化版](docs/return.webp) |
-| 全景 | 核对原有石桥、山脊和亭檐的构图 | [看初版](docs/before/opening.webp) | [看细化版](docs/opening.webp) |
+| 亭前 | 看瓦垄与檐口能否连成一片，再看右侧松根怎么贴住石壁 | [旧](docs/before/terrace.webp) | [新](docs/terrace.webp) |
+| 石凳 | 坐面有磨痕，侧面留凿痕，石板边缘有小缺口 | [旧](docs/before/seat.webp) | [新](docs/seat.webp) |
+| 望山 | 鲁智深右侧的山脊是否连续，翘檐下是否漏光 | [旧](docs/before/sky.webp) | [新](docs/sky.webp) |
+| 崖边 | 矮墙和脚下岩壁的衔接 | [旧](docs/before/ledge.webp) | [新](docs/ledge.webp) |
+| 登阶 | 石阶踏面、立面与天然山石的区别 | [旧](docs/before/ascent.webp) | [新](docs/ascent.webp) |
+| 全景 | 开场的石桥、山脊和亭檐 | [旧](docs/before/opening.webp) | [新](docs/opening.webp) |
+| 朝亭走 | 梁柱的木纹和褪漆 | [旧](docs/before/timber.webp) | [新](docs/timber.webp) |
+| 松下 | 第一弯遮挡与山石的层次 | [旧](docs/before/turn.webp) | [新](docs/turn.webp) |
+| 回亭 | 檐下阴影与青石的落地感 | [旧](docs/before/return.webp) | [新](docs/return.webp) |
 
-这个版本只改近景。远景底画和投影、机位、关卡路线及操作保持原样。新版仍是场景试作，未列入已通过的美术图录。
+本轮沿用河谷底画、开场机位、人物和行走路线。新增内容是网页材质和场景修补试验，未列入美术定稿。
 
 ## 怎么走
 
@@ -37,9 +41,11 @@
 
 | 层次 | 此版实现 | 走动时检查 |
 | --- | --- | --- |
-| 河湾与远山 | [valley.js](./src/valley.js) 从同一幅补绘取样。用相机射线与两个虚拟球面求交，村镇约 136 米，山脊约 1,600 米，在云带里渐变。桥脚、屋群和河岸共用投影。 | 从崖边横移，桥脚应留在岸边，近处松枝先掠过画面，远山移动最小。大角度回看仍需检查画边重复。 |
-| 山石与地面 | [land.js](./src/land.js) 用破面岩体和实阶定轮廓。[wash.js](./src/wash.js) 沿三个轴投射皴纹，将岩缝、阶沿和落地处的暗色分开处理。[undergrowth.js](./src/undergrowth.js) 把山菊和芒草合在一张图集。 | 转入山道后，石阶踏面与立面仍应分清，草和碎石不要盖住路口。 |
-| 酒亭与老松 | [architecture.js](./src/architecture.js) 合批亭柱、斗栱、屋脊和瓦垄。[pine.js](./src/pine.js) 用立体枝干和多层松针片。木纹、瓦面和松针在载入时生成。 | 观察横松在天空上的轮廓，近看木柱是否太光整。转回亭下检查檐口和镜头距离。 |
+| 河湾与远山 | [valley.js](./src/valley.js) 保留村镇约 136 米、山脊约 1,600 米的分层投影。正面保留镇、桥和河湾，侧后方用两个方向交叠采样同一幅画的山脊。 | 沿崖转身检查山脊是否断开，回看河谷时桥脚应落在岸边。 |
+| 崖底与松根 | [escarpment.js](./src/escarpment.js) 围绕平台和下山阶铺连续岩壁。[pine.js](./src/pine.js) 按亭旁三处石面安排外露松根。 | 从崖外向内俯视，矮墙下应有岩体。走近石阶，看松根是否浮在空中。 |
+| 天然山岩 | [land.js](./src/land.js) 给每块山石不同的纹理角度和比例。[relief.js](./src/relief.js) 在启动时生成凹凸和暗部。[wash.js](./src/wash.js) 沿三个方向投射皴纹，按岩面朝向处理受光与积色。 | 近看应保留岩块的转折，避免相邻石块上的黑纹排成一列。 |
+| 亭中青石 | [masonry.js](./src/masonry.js) 用一块石料构成凳面，边沿用几何缺口打断，坐面和侧面分用磨痕与凿点，纹理也参与凹凸着色。 | 低机位看凳沿，上方看坐面。石脚、柱座和石板接触处应有暗部。 |
+| 灰瓦与木构 | [architecture.js](./src/architecture.js) 让屋面共用一片明暗，降低瓦当边缘的对比，补齐翘檐下口。梁柱顺木纹露底，保留褪朱与木钉。 | 远看屋坡，近看瓦垄叠压关系。移到檐下检查是否漏天光。 |
 | 鲁智深与行走 | [monk.js](./src/monk.js) 驱动饮酒、起身、行走姿势。双足分别取踏步高度，反解膝盖。[route.js](./src/route.js) 负责行走边界和点地寻路。[app.js](./src/app.js) 控制绕行、镜头避让、触控和自动走查。 | 脚下踩实，腹部和衣摆不穿凳，收近镜头后仍能看出行走方向。 |
 
 ![登上石阶，身后亭檐退到左侧，通道渐渐收窄](./docs/ascent.webp)
@@ -55,9 +61,9 @@
 
 ## 实测与下一轮
 
-本次以 Chromium 软件 WebGL 2 验证离线启动、起身和上山折返。对照图来自两次 1440 × 810 的调试构建，隐藏了界面。分别检查了桌面、竖屏和横屏的对照页。`npm test` 覆盖八条往返路径、十级台阶和边界碰撞。
+使用 Chromium 软件 WebGL 2 验证离线启动、起身和上山折返。对照图来自 1440 × 810 的调试构建，隐藏了界面。另检查了桌面、竖屏和横屏的对照页。`npm test` 覆盖八条往返路线、十级台阶、边界碰撞、岩面纹理四通道和平台西沿及下山阶下方的 480 条射线。
 
-开场主画面的三角形计数由 289,369 降到 275,281，绘制调用由 79 增至 80。树干和屋瓦减少面数，草丛新增一次绘制。表面着色增加了纹理采样，部分纹理在启动时绘制，需要额外显存和初始化时间。上述结果不能用来推算手机帧率。
+开场主画面的三角形计数由 275,281 增到 282,238，绘制调用维持在 80 次。表面着色增加了纹理采样，部分纹理在启动时绘制，需要额外显存和初始化时间。上述结果不能用来推算手机帧率。
 
 1. **近看仍需复核。** 岩面有些斜纹反复出现，极近仰视可见交叠的松针贴片。人物衣摆和袖口还有穿插风险。手中酒器暂在起身时收掉，后续补搁坛动作。
 2. **再测取景极限。** 沿平台两端和阶梯两侧转动镜头，关雾复查边界。当前河谷外侧用山色和雾收边。若侧视时看出重复，优先补画侧景。若靠崖时仍显扁平，再把镇、桥、河岸整组投到简化地形上。
@@ -73,6 +79,6 @@ npm test
 npm run build
 ```
 
-构建从 `shell.html` 与 `src/app.js` 生成 `dist/index.html`。发布前用常规构建覆盖调试版。`node build.mjs --inspect` 仅供走查调试，打开调试版时加 `?step` 可调用 `window.stepGame(帧数)` 推进模拟。
+构建从 `shell.html` 与 `src/app.js` 生成 `dist/index.html`。发布前用常规构建覆盖调试版。`node build.mjs --inspect` 仅供走查调试，打开调试版时加 `?step` 可调用 `window.stepGame(帧数)` 推进模拟。调用 `window.inspectView("terrace")` 可跳到亭前，其他机位名为 `seat`、`sky`、`ledge`。正式构建不带这些调试接口。
 
 依赖为 Three.js 0.180.0（MIT）与 esbuild 0.25.12。界面使用 Ma Shan Zheng 字体子集，附 [SIL OFL 1.1](./assets/brush-OFL.txt)。离线 HTML 包含 Three.js 和字体许可文本。
