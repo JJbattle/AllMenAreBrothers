@@ -50,7 +50,8 @@ export function assembly(scene,temple,alphaMap,block,fight){
         root.visible=opened&&cue.court>=defenders[i].delay;
         if(!root.visible)continue;
         root.rotation.y=a.yaw;
-        root.position.set(a.x,.004+(a.lift||0),-a.n);root.rotation.x=a.roll||0;
+        root.position.set(a.x,.004+(a.lift||0),-a.n);
+        shade.position.y=.025-(a.lift||0);
         shade.scale.y=1+1.6*a.down;shade.position.z=-.63*a.down;
         brace(a.distance,a.run,phase*1.86+1.9*i,a);
         if(a.run>0||a.hurt||a.swing||a.down>0&&a.down<1)moving=true;

@@ -15,7 +15,7 @@ export function enableSound(){
 }
 function sound(type){
   if(ctx?.state!=='running')return;
-  const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='clay'||type==='down'||type==='stamp'||type==='burst';
+  const drum=type==='drum',wood=type==='doors'||type==='block',heavy=type==='land'||type==='clay'||type==='down'||type==='stamp'||type==='burst';
   const t=ctx.currentTime,len=drum?1.42:wood?.45:heavy?.31:.175;
   function play(node,out,vol,tau){
     const g=ctx.createGain();
@@ -36,7 +36,7 @@ function sound(type){
     chip.connect(band);play(chip,band,.44,.094);
   }
   const o=ctx.createOscillator();
-  o.frequency.setValueAtTime(drum?102:wood?216:155,t);
+  o.frequency.setValueAtTime(type==='land'?86:drum?102:wood?216:155,t);
   o.frequency.exponentialRampToValueAtTime(drum?57:wood?96:51,t+len*.36);
   play(o,o,drum?.52:heavy?.31:.21,len);
 }
@@ -85,8 +85,8 @@ export function makeImpact(scene){
     age+=dt;ripple+=dt;clayAge+=dt;
     for(const hit of events){
       sound(hit.type);
-      if(hit.type==='stamp'||hit.type==='burst'){
-        ripple=0;radius=hit.type==='burst'?2.8:1.69;
+      if(hit.type==='land'||hit.type==='stamp'||hit.type==='burst'){
+        ripple=0;radius=hit.type==='burst'?2.8:hit.type==='land'?1.18:1.69;
         halo.position.set(hit.x,hit.y-(hit.type==='burst'?1.18:0),hit.z);
       }
       if(hit.type==='clay'){

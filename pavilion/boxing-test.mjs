@@ -47,6 +47,10 @@ for(const key of ['attack','heavy','release']){
  for(let j=0;j<36;j++)b.tick(1/60,h,{grab:j===0,holdGrab:true});
  assert(b.grapple===foe&&foe.held&&!foe.swing);
  b.tick(1/60,h,{[key]:true,move:Math.PI/2});
+ if(key!=='release'){
+  assert(b.grapple&&b.windup&&foe.hp===8);
+  for(let j=0;j<20&&b.grapple;j++)b.tick(1/60,h);
+ }
  assert(!b.grapple&&!foe.held);
  assert.equal(foe.hp,key==='heavy'?4:key==='attack'?5:6);
  if(key==='release')assert(foe.fly>0&&foe.x>0);

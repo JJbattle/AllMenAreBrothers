@@ -1,3 +1,4 @@
+import {flight} from './throws.js';
 import {spearMarks} from './spearMarks.js';
 import {drawGuardian,resetGuardian} from './guardians.js';
 import {catchTime,release,resetTime,ramp} from './contest.js';
@@ -46,6 +47,17 @@ function captain(){
 }
 export function company(scene,temple,pavilion){
  const marks=spearMarks(scene);
+ // Two short jade flights mark direction without promising a hit on a
+ // moving target. Keep them near the pair in a narrow portrait view.
+ const arrow=new T.BufferGeometry();
+ const vertices=[];
+ for(const z of [.66,1])for(const s of [-1,1]){
+  vertices.push(0,0,z,.28*s,0,z-.24,0,0,z-.12);
+ }
+ arrow.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+ const aim=new T.Mesh(arrow,new T.MeshBasicMaterial({color:0x93ffdc,side:T.DoubleSide,
+  transparent:true,depthWrite:false,opacity:.94}));
+ aim.name='投向';scene.add(aim);
  const corps=watchmen(Array.from({length:7},(_,i)=>({height:1.045+i*.009,role:'fighter',soldier:i<4,robe:i<4?0x742e22:0x5c635d})));
  const boss=captain(),sage=watchmen([{height:1.08,robe:undefined}])[0];
  const old=sage.root.children[0];
@@ -79,7 +91,7 @@ export function company(scene,temple,pavilion){
  const statues=temple.art.children,urn=statues[2];
  function clear(){
   for(const m of [...corps,boss,sage])m.root.visible=false;
-  focus.visible=false;marks.clear();
+  focus.visible=aim.visible=false;marks.clear();
  }
  function reset(){
   walk=0;woodsman.root.visible=false;clear();pavilion.scale.y=1;pavilion.rotation.z=0;
@@ -106,16 +118,23 @@ export function company(scene,temple,pavilion){
  function draw(b,p,t){
   clear();
   const {stage}=b;
+  if(b.aim&&!b.lost){
+   const {x,n,dir,length}=b.aim;
+   aim.visible=length>.35;
+   aim.position.set(x,(['flank','line','court'].includes(stage)?9:height(x,n))+.066,-n);
+   aim.rotation.y=PI-dir;
+   aim.scale.z=Math.min(length,1.62+.11*sin(9*t));
+  }
   let clay;
   for(const a of b.enemies){
    const y=['duel','line','flank','court','giants'].includes(stage)?9:height(a.x,a.n);
-   const fly=Math.sin(PI*a.fly/.47);
+   const fly=4*(a.fly/flight)*(1-a.fly/flight);
    if(a===b.lock||stage==='post'){
     focus.visible=!!a.hp;focus.position.set(a.x,y+.043,-a.n);
    }
    if(stage==='court'){
     const m=b.cast[a.i];
-    Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.86,roll:fly*1.55,yaw:PI/2-a.dir,
+    Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.89,pull:a.pull,yaw:PI/2-a.dir,
      hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,held:a.held,stun:a.stun,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
    }else if(stage==='giants'){
     const impact=drawGuardian(statues[a.i],temple.artShadows[a.i],a,b,p);
@@ -158,8 +177,8 @@ export function company(scene,temple,pavilion){
     rod.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),axis);
    }else if(stage!=='drill'&&stage!=='post'){
     const m=corps[a.i+(['road','reinforce'].includes(stage)?4:0)];
-    m.root.visible=true;m.root.position.set(a.x,y+fly*.94,-a.n);
-    m.root.rotation.set(fly*1.43,PI-a.dir,fly*.47,'YXZ');
+    m.root.visible=true;m.root.position.set(a.x,y+fly*.89,-a.n);
+    m.root.rotation.set(0,PI-a.dir,0);
     m.brace(a.distance,a.run,t,a);
     if(!b.lost&&(stage==='line'||stage==='flank'))marks.show(a);
    }

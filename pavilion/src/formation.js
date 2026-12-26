@@ -79,8 +79,16 @@ export function frameRanks(b,h,theta,cam,target,dt,manual,desired){
  const half=Math.tan(cam.fov*Math.PI/360)*cam.aspect;
  const across=a=>(a.x-h.x)*cos(theta)+(a.n-h.n)*sin(theta);
  const toward=a=>(a.x-h.x)*sin(theta)-(a.n-h.n)*cos(theta);
+ // Lead the throw. Tracking only the current position can lose a fast
+ // body over the edge of a portrait screen just before it lands.
+ const points=b.enemies.filter(a=>a.hp||a.fly);
+ for(const a of points)if(a.fly&&a.path){
+  const {x,n,dx,dn,length}=a.path;
+  view.landing={x:x+dx*length,n:n+dn*length,life:.32};
+ }
+ if(view.landing&&(view.landing.life-=dt)>0)points.push(view.landing);
  let left=0,right=0;
- for(const a of b.enemies)if(a.hp){
+ for(const a of points){
   left=min(left,across(a));right=max(right,across(a));
  }
  view.offset+=(max(-1.25,min(1.25,(left+right)/2))-view.offset)*k;
@@ -88,7 +96,7 @@ export function frameRanks(b,h,theta,cam,target,dt,manual,desired){
  target.x+=cos(theta)*shift;
  target.z-=sin(theta)*shift;
  let range=desired;
- for(const a of b.enemies)if(a.hp){
+ for(const a of points){
   range=max(range,(Math.abs(across(a)-shift)+.43)/half+toward(a)+.4);
  }
  view.range+=(min(13,range)-view.range)*k;

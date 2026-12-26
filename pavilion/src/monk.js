@@ -542,6 +542,17 @@ export function makeMonk(){
       pelvis.position.z=hit.drive*reach-.046*wind-.042*hurt;
       upper.rotation.set(.084+hit.lean*reach+.21*dash-.34*hurt,
         -.09+twist+.20*hurt,.043*hit.side*(reach-wind)+.095*hurt,'YXZ');
+      if(fight.grip){
+        const load=sin(PI*(fight.close||0));
+        upper.rotation.y-=.34*load;
+        upper.rotation.x+=.13*(1-load);
+        pelvis.position.z+=.047;
+      }
+      if(fight.slam){
+        pelvis.position.y-=.155*fight.slam;
+        upper.rotation.x+=.39*fight.slam;
+        upper.rotation.y=mix(upper.rotation.y,-.34,fight.slam);
+      }
       if(v){
         upper.rotation.x+=brace*(.088+.032*sin(12*v))-.23*recoil;
         upper.rotation.y*=1-brace;
@@ -644,7 +655,13 @@ export function makeMonk(){
       if(fight?.guard)wrist.set(s*.13,.59,.426);
       if(fight?.burst)wrist.set(s*(.27+.49*sin(PI*fight.burst/.42)),.41,.33);
       if(fight?.grab)wrist.lerp(V(s*.19,.39,.68),sin(PI*fight.grab));
-      if(fight?.grip)wrist.set(.14*s,.39,.56);
+      if(fight?.grip){
+        wrist.set(.14*s,.39,.56);
+        if(s<0&&fight.close){
+          const load=sin(PI*fight.close);
+          wrist.set(-.14-.27*load,.39-.11*load,.56-.36*load+.12*fight.close);
+        }
+      }
       if(fight?.slam)wrist.lerp(V(s*.21,-.12,.42),fight.slam);
 
       if(fight?.staff)wrist.copy(fight.staff.grip).addScaledVector(fight.staff.axis,.24*s);

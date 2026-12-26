@@ -21,7 +21,7 @@ function twoHands(staff,arms,angle){
     part.scale.y=fore.length();
     part.quaternion.setFromUnitVectors(vertical,fore.normalize());
   }
-  return (cheer,hurt,fall,attack,t=0)=>{
+  return (cheer,hurt,fall,attack,t=0,pull=0)=>{
     axis.set(-sin(angle)-side*.51*cheer,cos(angle)+.1*cheer,.24*hurt).normalize();
     staff.position.set(0,.15+.356*cheer-.087*hurt,.382-.04*cheer);
     if(t&&attack!=null){
@@ -47,6 +47,10 @@ function twoHands(staff,arms,angle){
       aim.normalize().applyQuaternion(inverse);
       axis.lerp(aim,draw).normalize();
       staff.position.lerp(point,draw);
+    }
+    if(pull){
+      axis.lerp(hand.set(side*.92,.38,-.06),pull).normalize();
+      staff.position.lerp(hand.set(.15*side,.07,.28),pull);
     }
     axis.lerp(hand.set(side,.12,.07),fall).normalize();
     staff.position.lerp(hand.set(.042*side,.14,.312),fall);
@@ -252,7 +256,8 @@ export function watchmen(cast=sentries){
       const stagger=ease(fight.stun||0,0,.32)*(1-hurt);
       const sink=(ready?.039:0)+.056*raise+.046*thrust+.04*hurt+.109*stagger;
       body.position.y-=sink;
-      if(fight.held){body.position.y+=.074;body.rotation.x+=.31;body.rotation.y+=.43}
+      const pull=fight.pull||0;
+      body.position.y+=.074*pull;body.rotation.x+=.31*pull;body.rotation.y+=turn*.43*pull;
       body.rotation.x+=-.22*raise+.26*thrust+.235*follow-.44*hurt-.107*cheer+.38*stagger;
       body.rotation.y+=turn*(-.52*raise-.14*thrust+.4*follow+.29*hurt);
       body.rotation.z+=turn*(.138*raise-.12*thrust+.13*cheer-.153*hurt);
@@ -262,7 +267,7 @@ export function watchmen(cast=sentries){
       body.position.y=mix(.197,body.position.y,cos(bow))+bounce;
       body.rotation.x=mix(body.rotation.x,-1.645,fall);
       body.rotation.y*=1-fall;body.rotation.z*=1-fall;
-      grip(cheer,hurt,fall,fight.variant,t);
+      grip(cheer,hurt,fall,fight.variant,t,pull);
       for(const {s,thigh,shin} of sides){
         thigh.position.y=mix(thigh.position.y+.035-.49*sink,.222,1-cos(bow))+bounce;
         thigh.rotation.x=mix(thigh.rotation.x-2.58*sink+.16*s*turn*thrust,-1.684+.048*s*turn,fall);

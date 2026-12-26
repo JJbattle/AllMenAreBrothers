@@ -1,8 +1,8 @@
+import {aimThrow,launch,advanceThrow} from './throws.js';
+import {contest,ramp} from './contest.js';
 import {drum,muster,prepare,charge,inLane,commit,contact,period} from './formation.js';
-import {contest} from './contest.js';
 // World coordinates in metres: x east, n north. Angles measured from north.
 const {sin,cos,hypot,atan2,min,max,PI}=Math;
-const clamp=(v,a,b)=>max(a,min(v,b));
 const dist=(a,b)=>hypot(a.x-b.x,a.n-b.n);
 const angle=(a,b)=>atan2(b.x-a.x,b.n-a.n);
 function slide(a,r,d){a.x+=sin(r)*d;a.n+=cos(r)*d}
@@ -20,10 +20,10 @@ export class Boxing{
   this.heldAge=0;this.grapple=null;this.volley=1.65;this.volleyCount=0;this.lock=null;
  }
  get pose(){return {ready:true,finish:this.finale,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,hurt:this.hurt,guard:this.guard,
-  grab:this.action==='grab'?this.punch:0,grip:this.grapple!=null,slam:this.slam,burst:this.burst,contest:this.clash||0,shared:this.shared}}
+  grab:this.action==='grab'?this.punch:0,grip:!!this.grapple,close:this.close,slam:this.slam,burst:this.burst,contest:this.clash||0,shared:this.shared}}
  get title(){return this.bare?'鲁达 · 太祖长拳':rules[this.stage][0]}
  emit(type,a){this.events.push({type,x:a.x,z:-a.n})}
- hit(a,h,damage,force){
+ hit(a,h,damage,force,impact){
   if(this.stage==='duel'){
    a.repeat=this.action==='heavy'?(a.repeat||0)+1:0;
    a.readUntil=this.time+1.45;
@@ -38,15 +38,54 @@ export class Boxing{
   }
   a.held=false;a.stun=0;a.hurt=1;a.pending=0;a.rest=a.repeat>=2?.94:.43;a.swing=0;a.dir=angle(a,h);
   a.force=force;a.forceDir=angle(h,a);
-  if(!this.finale)this.emit(a.hp&&!force?'punch':'down',a);
+  if(!this.finale)this.emit(impact||(a.hp&&!force?'punch':'down'),a);
   this.freeze=force?.065:.036;
  }
- // A throw is an independent travelling body. Nobody can strike after being
- // picked up, even if the previous action had a spear hit queued.
- launch(a,h,direction,live){
-  const other=live.find(b=>b!==a&&b.hp);
-  a.fly=.47;a.forceDir=direction??(other?angle(a,other):h.dir);
-  a.force=0;a.struck=new Set();
+ releaseGrip(){
+  this.grapple.held=false;
+  this.grapple.pull=0;
+  this.grapple=this.windup=this.aim=null;
+  this.heldAge=this.close=0;
+ }
+ clinch(dt,h,input,live){
+  const a=this.grapple;
+  this.guard=false;
+  this.heldAge+=dt;
+  a.pull=ramp(this.heldAge,0,.17);
+  a.x=this.catchX+(h.x+.77*sin(h.dir)-this.catchX)*a.pull;
+  a.n=this.catchN+(h.n+.77*cos(h.dir)-this.catchN)*a.pull;
+  a.dir=h.dir+PI;
+  this.limit(a);
+  // Once the button is accepted, releasing the other finger cannot
+  // replace the move. Another opponent can still break the hold.
+  if(!this.windup&&(input.attack||input.heavy)){
+   this.consumed=true;this.aim=null;
+   this.windup={slam:!!input.heavy,time:0};
+  }
+  const w=this.windup;
+  // Two fingers can lift between consecutive frames. Keep the last
+  // displayed bearing if the stick has already returned to centre.
+  const dir=input.move??(!input.holdGrab?this.aim?.dir:null);
+  if(w){
+   const t=(w.time+=dt)/(w.slam?.28:.16);
+   if(w.slam){
+    this.slam=ramp(t,.16,1);
+    a.down=.87*ramp(t,.28,1);
+   }else this.close=Math.min(t,1);
+   if(t<1)return;
+  }else{
+   if(input.holdGrab&&this.heldAge<=1.9){
+    this.aim=aimThrow(this,h,a,dir,live);
+    return;
+   }
+   this.consumed=true;
+  }
+  this.releaseGrip();
+  this.hit(a,h,w?(w.slam?4:3):2,w&&!w.slam?2.8:0,w?.slam?'land':null);
+  this.action=w?'strike':'grab';this.combo=w&&!w.slam?0:2;
+  this.beat=3;this.power=false;this.punch=.47;
+  if(w?.slam){a.grounded=1.1;this.freeze=.075}
+  if(!w)launch(this,h,a,dir,live);
  }
  tick(dt,h,input={}){
   this.events=[];this.consumed=false;
@@ -56,7 +95,16 @@ export class Boxing{
   this.time+=dt;
   const live=enemies.filter(a=>a.hp).sort((a,b)=>dist(a,h)-dist(b,h));
   const first=live[0];
-  if(!first){this.done=true;return}
+  if(!first){
+   // A lethal throw owns the end of this wave until contact with the floor.
+   if(this.punch&&(this.punch+=dt/.55)>=1)this.punch=0;
+   for(const a of enemies)if(a.fly){
+    a.hurt=max(0,a.hurt-dt*3.8);
+    advanceThrow(this,a,dt,live);
+   }
+   this.done=!enemies.some(a=>a.fly);this.landing=!this.done;
+   return;
+  }
   if(dual&&!this.bare&&first.hp===12){
    contest(this,h,first,dt);
    return;
@@ -64,31 +112,17 @@ export class Boxing{
   if(dual&&this.time>first.readUntil)first.repeat=0;
   if(input.lock)this.lock=live.slice().sort((a,b)=>a.i-b.i).find(e=>e.i>(this.lock?.i??-1))??null;
   if(!this.lock?.hp)this.lock=null;
-  const target=this.lock||first;
+  const standing=a=>!a.fly&&!a.grounded;
+  const target=this.lock&&standing(this.lock)?this.lock:live.find(standing)||first;
   for(const k of ['cool','chain','pressure','burst','hurt'])this[k]=max(0,this[k]-dt*(k==='hurt'?3.8:1));
   this.guard=!!input.guard&&!this.punch&&!this.step;
   this.slam=max(0,(this.slam||0)-dt*2.2);
-  if(this.grapple){
-   this.guard=false;
-   const a=this.grapple;
-   this.heldAge+=dt;
-   a.x=h.x+.77*sin(h.dir);a.n=h.n+.77*cos(h.dir);a.dir=h.dir+PI;
-   this.limit(a);
-   if(input.attack||input.heavy||!input.holdGrab||this.heldAge>1.9){
-    this.consumed=true;this.grapple=null;this.heldAge=0;
-    const hand=input.attack||input.heavy;
-    this.hit(a,h,input.heavy?4:input.attack?3:2,hand?2.8:0);
-    this.action=hand?'strike':'grab';this.combo=input.attack?0:2;this.beat=3;this.power=false;
-    this.punch=.47;
-    if(input.heavy){this.slam=1;a.down=.85;a.grounded=1.1}
-    if(!hand)this.launch(a,h,input.move??this.throwDir,live);
-   }
-  }
+  if(this.grapple)this.clinch(dt,h,input,live);
   if(this.guard||this.lock&&!this.punch&&!this.grapple)h.dir=angle(h,target);
   if(this.guard&&this.pressure&&input.attack&&!this.cool){
    this.consumed=true;this.chain=0;this.resume=null;this.burst=.42;this.cool=.74;this.pressure=0;this.hurt=0;
    this.emit('burst',h);
-   for(const a of live)if(dist(h,a)<2.8)this.hit(a,h,1,big?0:10);
+   for(const a of live)if(standing(a)&&dist(h,a)<2.8)this.hit(a,h,1,big?0:10);
   }
   if(input.step&&!this.grapple&&!this.cool&&this.charge){
    this.punch=this.charge=0;this.power=false;this.resume=this.beat;
@@ -101,7 +135,7 @@ export class Boxing{
    if(this.step>=1)this.step=0;
   }else if(!this.grapple&&!this.punch&&!this.burst&&!this.guard&&this.hurt<.5){
    const action=input.grab?'grab':input.heavy?'heavy':input.attack?'jab':'';
-   if(action){
+   if(action&&standing(target)){
     const foe=action==='grab'?live.find(a=>a.swing&&dist(h,a)<2.15)||target:target;
     h.dir=angle(h,foe);
     if(dist(h,foe)>1.43&&input.move==null)approach(h,foe,dt*5,1.12);
@@ -135,12 +169,14 @@ export class Boxing{
      for(const a of [foe,...live.filter(a=>a!==foe)]){
       const counter=a.swing>.08&&a.swing<.74;
       const wide=stamp&&this.power;
-      if(grab&&a!==foe||dist(h,a)>(wide?2.45:big?2.3:grab&&counter?2.18:heavy?1.95:1.56))continue;
+      if(!standing(a)||grab&&a!==foe||dist(h,a)>(wide?2.45:big?2.3:grab&&counter?2.18:heavy?1.95:1.56))continue;
       if(!wide&&cos(angle(h,a)-h.dir)<(this.power&&this.beat===1?-.31:heavy?.28:.58))continue;
       if(grab&&(big||dual&&!counter||stage==='post'||stage==='drill'))continue;
       if(grab&&input.holdGrab&&!dual){
        a.swing=a.pending=a.force=a.fly=a.stun=0;a.held=true;a.run=0;
-       this.grapple=a;this.heldAge=0;this.punch=0;this.chain=0;
+       this.grapple=a;this.catchX=a.x;this.catchN=a.n;
+       this.aim=aimThrow(this,h,a,input.move,live);
+       this.heldAge=0;this.punch=0;this.chain=0;
        this.emit('doors',a);landed=true;break;
       }
       // Two identical heavy hits give the officer a read. He can still
@@ -161,7 +197,7 @@ export class Boxing{
       else if(wide)a.rest=1.3;
       if(counter&&this.action==='heavy')this.resume=3;
       if(grab||this.power&&this.beat===3&&!big&&!dual){
-       this.launch(a,h,grab?this.throwDir:h.dir,live);
+       launch(this,h,a,grab?this.throwDir:h.dir,live);
       }
       if(big&&counter)a.rest=1.85;
       landed=true;if(!heavy||grab||this.power&&this.beat===3)break;
@@ -184,15 +220,9 @@ export class Boxing{
    if(a.held)continue;
    if(a.stun>0){a.stun=max(0,a.stun-dt);a.run=0;continue}
    if(a.grounded&&a.hp){
-    a.grounded=max(0,a.grounded-dt);a.down=min(1,a.grounded*2);continue;
+    a.grounded=max(0,a.grounded-dt);a.down=min(1,a.grounded*2);a.run=0;continue;
    }
-   if(a.fly>0){
-    a.fly=max(0,a.fly-dt);slide(a,a.forceDir,dt*8);
-    for(const b of live)if(b!==a&&b.hp&&!a.struck.has(b)&&dist(a,b)<1.08){
-     a.struck.add(b);this.hit(b,a,2,6);
-    }
-    this.limit(a);continue;
-   }
+   if(a.fly>0){advanceThrow(this,a,dt,live);continue}
    if(a.force){slide(a,a.forceDir,a.force*dt);a.force*=Math.exp(-9*dt)}
    if(!a.hp){a.down=min(1,a.down+dt*1.8);this.limit(a);continue}
    const d=dist(a,h),rank=live.indexOf(a),reach=big?3.6:dual&&!this.bare?2.42:this.bare?1.6:2;
@@ -240,7 +270,8 @@ export class Boxing{
       if(this.guard){this.pressure=.58;this.resume=1}
       if(!this.guard&&!this.grace){
        if(this.grapple){
-        this.grapple.held=false;this.grapple.rest=.38;this.grapple=null;this.heldAge=0;
+        this.grapple.rest=.38;this.grapple.down=0;this.slam=0;
+        this.releaseGrip();
        }
        this.hp=max(0,this.hp-rules[stage][2]);this.hurt=1;this.grace=.43;
        if(!this.hp)this.lost=true;
@@ -250,13 +281,16 @@ export class Boxing{
     if(a.swing>=1){a.swing=0;a.rest=big?1.2:dual?.23:.66}
    }
    if(rules[stage][2]&&!(army&&a.swing>=commit&&a.swing<=contact+.06)){
-    for(const b of live)if(a!==b&&b.hp&&dist(a,b)<.91)slide(a,angle(b,a),.91-dist(a,b));
+    for(const b of live)if(a!==b&&b.hp&&standing(b)&&dist(a,b)<.91)slide(a,angle(b,a),.91-dist(a,b));
     const gap=big?1.42:.91;
     if(dist(h,a)<gap)slide(a,angle(h,a),gap-dist(h,a));
    }
    this.limit(a);a.run=min(1,hypot(a.x-x,a.n-n)/(dt*3));a.distance+=hypot(a.x-x,a.n-n);
   }
   this.grace=max(0,(this.grace||0)-dt);this.limit(h);
-  if(!enemies.some(a=>a.hp))this.done=true;
+  if(!enemies.some(a=>a.hp)){
+   this.landing=enemies.some(a=>a.fly);
+   this.done=!this.landing;
+  }
  }
 }

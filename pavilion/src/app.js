@@ -163,7 +163,7 @@ function battleUI(){
     info.drill='连点出拳 · 演练长拳';info.post=a.lock?'重拳震亭':'锁定亭柱';
     info.giants=alive.some(e=>e.open)?'失衡 · 追击':'举拳时重击破招';
   }
-  $('tally').textContent=a.grapple?(touch?'出拳抓打 · 重拳摔 · 松手投':'J 抓打 · U 摔 · 松 I 投'):a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?(a.finale?.label||'破'):a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
+  $('tally').textContent=a.windup?(a.windup.slam?'摔':'抓打'):a.grapple?(touch?'出拳抓打 · 重拳摔 · 摇杆选向松手投':'J 抓打 · U 摔 · 松 I 投'):a.lost?'力竭 · 再战':a.charge>.23?['','左摆 · 松手横扫','踏步 · 松手震地','冲拳 · 松手击飞'][a.beat]:finish?(a.finale?.label||'破'):a.title+'　'+(info[a.stage]||((a.enemies.length-alive.length)+' / '+a.enemies.length));
   $('health').hidden=['drill','post'].includes(a.stage);
   $('blood').style.width=a.hp/12*100+'%';
   $('enemy').style.width=a.enemies.reduce((s,e)=>s+e.hp,0)/(a.enemies.length*rules[a.stage][1])*100+'%';
@@ -199,17 +199,17 @@ function battleTick(dt,moved){
  if(!a.freeze)taps.delete('lock');
  if(a.consumed){attackBuffer=0;taps.delete('grab');taps.delete('heavy')}
  if(a.step)stepBuffer=0;
- if(a.lost||finish)Object.assign(p,a.still??={x:p.x,n:p.n});
- for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+(e.type==='stamp'?.055:1.24);
+ if(a.lost||a.landing||finish)Object.assign(p,a.still??={x:p.x,n:p.n});
+ for(const e of a.events)e.y=(fight.field?9:height(e.x,-e.z))+(e.type==='stamp'||e.type==='land'?.055:1.24);
  fight.events.push(...a.events);a.events=[];
  if(finish){
   finish+=dt;
+  a.slam=Math.max(0,(a.slam||0)-dt*2.2);
   for(const e of a.enemies){
    if(e!==a.finale?.foe)e.down=min1(e.down+dt*1.9);
-   e.fly=Math.max(0,e.fly-dt);
   }
   if(a.finale)finishGuardians(a,p,finish);
-  else a.punch=finish<.23?Math.min(1,a.punch+dt*2.4):0;
+  else a.punch=a.punch&&finish<.23?Math.min(1,a.punch+dt*2.4):0;
   if(stage==='post'&&!broken)broken=1;
   if(stage==='giants'&&!reduced){
     const ink=smooth(posture(finish/.45))*(1-smooth(posture((finish-1.08)/.38)));
@@ -434,7 +434,7 @@ function update(dt){
   }
   if(mode==='walk'&&fight.phase!=='smoke'){
     const x0=p.x,n0=p.n;
-    const {x,y}=boxing&&(boxing.clash||boxing.lost||finish||boxing.guard||boxing.grapple||boxing.charge)?{x:0,y:0}:movement();
+    const {x,y}=boxing&&(boxing.clash||boxing.lost||boxing.landing||finish||boxing.guard||boxing.grapple||boxing.charge)?{x:0,y:0}:movement();
     const f=hypot(x,y);
     let advance=false;
     if(f>.05){

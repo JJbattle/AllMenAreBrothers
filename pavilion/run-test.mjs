@@ -193,3 +193,84 @@ for(const [w,h] of [[360,840],[844,390]]){
  console.log(w+'x'+h,'red samples',sample,'max |NDC|',max);
  assert(sample.line&&sample.flank&&max.line<.95&&max.flank<.95);
 }
+
+// Real two-finger input through the battlefield HUD. Step until the front
+// rank is within reach, grab, sweep the stick and throw to either side.
+for(const [w,h] of [[360,840],[390,844],[844,390]])for(const direction of [1,-1]){
+ globalThis.innerWidth=w;globalThis.innerHeight=h;listener.resize[0]();
+ location.hash='#battlefield';listener.hashchange[0]();
+ stepGame(1);key('W');stepGame(31);key('W',false);
+ pointer('grab','pointerdown',90);
+ const held=stepGame(16);
+ assert(held.grapple,JSON.stringify(held));
+ let edge=0,sign=0,samples=0,heldRoot,startZ;
+ inspectFrame=(scene,cam)=>{
+  const m=scene.getObjectByName('投向');
+  if(!sign){assert(!m.visible);return}
+  assert(m.visible);
+  scene.traverseVisible(o=>{
+   if(o.name!=='长枪')return;
+   const root=o.parent.parent;
+   if(Math.hypot(root.position.x-m.position.x,root.position.z-m.position.z)<.01){
+    heldRoot=root;startZ=m.position.z;
+   }
+  });
+  const tip=m.localToWorld(m.position.clone().set(0,0,1)).project(cam);
+  const origin=m.position.clone().project(cam);
+  edge=Math.max(edge,Math.abs(tip.x),Math.abs(tip.y));
+  assert(tip.z<1&&sign*(tip.x-origin.x)>.04,JSON.stringify({w,tip,origin,sign}));
+  samples++;
+ };
+ for(sign of [-direction,direction]){
+  pointer('joy',sign===-1?'pointerdown':'pointermove',91,47+sign*38);
+  for(let j=0;j<4;j++){
+   const r=stepGame(1);
+   assert(r.grapple&&held.x===r.x&&held.n===r.n);
+  }
+ }
+ sign=0;
+ assert(heldRoot);
+ pointer('grab','pointerup',90);
+ pointer('joy','pointerup',91);
+ const released=stepGame(1);
+ assert(!released.grapple&&released.foes.includes(1));
+ stepGame(7);
+ assert(direction*(startZ-heldRoot.position.z)>1&&heldRoot.position.y>9.5);
+ let extent=0,landed=false;
+ inspectFrame=(scene,cam)=>{
+  const point=heldRoot.position.clone().project(cam);
+  extent=Math.max(extent,Math.abs(point.x),Math.abs(point.y));
+  if(heldRoot.position.y===9)landed=true;
+  assert(point.z<1);
+ };
+ for(let j=0;j<8;j++)stepGame(2);
+ inspectFrame=null;
+ assert(landed&&extent<.95,JSON.stringify({w,h,direction,extent,landed}));
+ get('reset').onclick();stepGame(1);inspectFrame=null;
+ console.log(w+'x'+h,'throw direction samples',samples,'max |NDC|',edge.toFixed(3),'throw',direction,extent.toFixed(3));
+ assert(samples===8&&edge<.95);
+}
+
+// Lift the grab finger while a second finger commits the follow-up.
+// The actual player and soldier rigs must complete both animations.
+for(const action of ['punch','heavy']){
+ location.hash='#battlefield';listener.hashchange[0]();
+ stepGame(1);key('W');stepGame(31);key('W',false);
+ pointer('grab','pointerdown',110);
+ assert(stepGame(16).grapple);
+ pointer(action,'pointerdown',111);pointer('grab','pointerup',110);
+ const windup=stepGame(2);
+ assert(windup.grapple&&windup.foes.every(hp=>hp===3));
+ pointer(action,'pointerup',111);
+ let frames=2;
+ while(readScene().grapple&&frames<15){stepGame(1);frames++}
+ const result=readScene();
+ assert(!result.grapple&&result.foes.filter(hp=>hp===0).length===1);
+ // Each stepGame call also renders a final 16 ms update.
+ const elapsed=frames/30+.016*(frames-1);
+ const delay=action==='heavy'?.28:.16;
+ assert(elapsed>=delay-.00001&&elapsed<=delay+1/30+.01601);
+ stepGame(13);
+ get('reset').onclick();stepGame(1);
+ console.log(action,'touch follow-up, first sampled hit (s)',elapsed.toFixed(3));
+}
