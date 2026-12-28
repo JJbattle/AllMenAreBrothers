@@ -91,10 +91,12 @@ export function vestment(){
   [-.05,.97,.213],[-.095,1.04,.199],[-.125,1.13,.174],
   [-.135,1.20,.175],[-.143,1.287,.151],[-.115,1.335,.071]
  ].map(v=>new T.Vector3(...v)));
+ const start=pos.length;
  for(let i=0;i<=32;i++){
   const {x,y,z}=cord.getPointAt(i/32);
   bead(x,y,z,i===16?.024:.018,i===16?gold:i%3?0x48221b:0x653429);
  }
+ const end=pos.length;
  const [x,y,z]=wrap(.65,.89,.018);
  strip(22,6,(u,v)=>{
   const a=tau*u,b=tau*v,r=.031+.005*sin(b);
@@ -104,6 +106,13 @@ export function vestment(){
  const geo=new T.BufferGeometry();
  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+ // Collar ends remain sewn down. Only the suspended loop swings.
+ const sway=pos.slice();
+ for(let i=start;i<end;i+=3){
+   const k=T.MathUtils.smoothstep(1.335-pos[i+1],0,.39);
+   sway[i]+=.021*k;sway[i+2]+=.007*k;
+ }
+ geo.morphAttributes.position=[new T.Float32BufferAttribute(sway,3)];
  geo.setIndex(idx);
  geo.computeVertexNormals();
  const mesh=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,fog:false}));

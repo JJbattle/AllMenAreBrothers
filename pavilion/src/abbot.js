@@ -13,7 +13,8 @@ const V=(...v)=>new T.Vector3(...v);
 export function makeAbbot(){
  const root=new T.Group(),body=new T.Group(),head=new T.Group();
  root.name='智真长老';head.name='智真眉间';
- root.add(body);body.add(vestment(),head);
+ const cloth=vestment();
+ root.add(body);body.add(cloth,head);
  const mat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide,fog:false});
  const pieces=[];
  function add(col,g){
@@ -147,6 +148,7 @@ export function makeAbbot(){
  function pose({distance,run,gather},t){
   const breath=sin(t*1.76),settle=ramp(t,4.2,5.22);
   body.position.y=.0035*breath+.021*run*Math.abs(sin(distance*PI/.4));
+  cloth.morphTargetInfluences[0]=run*1.37*sin(distance*PI/.4-.64)+.19*sin(PI*gather);
   head.position.set(0,1.574,.011);
   head.rotation.x=.027+.079*settle+.006*breath;
   for(const {s,shoe,palm,sleeve} of limbs){

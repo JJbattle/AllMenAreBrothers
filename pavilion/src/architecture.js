@@ -547,5 +547,52 @@ export function makePavilion() {
     mesh.castShadow=mesh.receiveShadow=true;
     group.add(mesh);
   }
+  // Keep the stone stools and footings at their surveyed heights. The
+  // struck corner gives first, then the roof drops as a single mass.
+  const pieces=group.children.map(mesh=>{
+    const pos=mesh.geometry.attributes.position;
+    mesh.geometry.computeBoundingSphere();
+    return {mesh,pos,rest:pos.array.slice()};
+  });
+  const chips=new T.InstancedMesh(new T.BoxGeometry(1,1,1),
+    new T.MeshLambertMaterial({color:0xffffff}),48);
+  chips.name='亭前碎瓦';chips.visible=false;chips.frustumCulled=false;
+  chips.castShadow=true;group.add(chips);
+  const debris=Array.from({length:chips.count},(_,i)=>{
+    chips.setColorAt(i,color(i%4?0x615854:0x9b5944,.73+rand()*.46));
+    return {x:.16+rand()*3.72,z:-2.31-rand()*.44,d:rand()*1.18,
+      delay:rand()*.31,r:rand()*6.28,w:.09+rand()*.18};
+  });
+  const bit=new T.Object3D();
+  let last=-1;
+  group.collapse=age=>{
+    const t=Math.min(1.35,Math.max(0,age));
+    if(t===last)return;
+    last=t;chips.visible=t>.1;
+    const q=T.MathUtils.smoothstep(t,.09,.86),kick=sin(PI*T.MathUtils.smoothstep(t,.73,1.09));
+    for(const {mesh,pos,rest} of pieces){
+      for(let i=0;i<rest.length;i+=3){
+        const x=rest[i],y=rest[i+1],z=rest[i+2];
+        if(y<.56)continue;
+        const height=T.MathUtils.clamp((y-.56)/2.46,0,1);
+        const drop=height*(2.34*q+.088*(2-x)*sin(q*PI)+.052*(2-x)*q-.09*kick);
+        pos.array[i]=x+height*(.28*q-.06*kick);
+        pos.array[i+1]=y-drop;
+        pos.array[i+2]=z-height*.17*q;
+      }
+      pos.needsUpdate=true;
+      mesh.geometry.computeBoundingSphere();
+      if(t===0||t===1.35)mesh.geometry.computeVertexNormals();
+    }
+    if(!chips.visible)return;
+    debris.forEach(({x,z,d,delay,r,w},i)=>{
+      const f=T.MathUtils.clamp((t-delay-.1)/.79,0,1);
+      const bounce=.13*sin(PI*T.MathUtils.smoothstep(f,.83,1));
+      bit.position.set(x+.32*f*cos(r),.117+2.95*Math.max(0,1-(f/.83)**2)+bounce,z+d*f);
+      bit.rotation.set(f*PI*2+.086,r+f*2,.093*sin(r));
+      bit.scale.set(w,.038,w*.61);bit.updateMatrix();chips.setMatrixAt(i,bit.matrix);
+    });
+    chips.instanceMatrix.needsUpdate=true;
+  };
   return group;
 }

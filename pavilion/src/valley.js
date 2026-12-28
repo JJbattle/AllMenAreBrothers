@@ -88,7 +88,7 @@ export async function valley(scene,clock) {
       fog=mix(fog,vec3(.94,.949,.96),.22);
 
       ridgeA=mix(fog,ridgeA,smoothstep(.56,.655,a.y));
-      ridgeB=mix(fog,ridgeB,smoothstep(.56,.655,b.y));
+      ridgeB=mix(fog,ridgeB,.90*smoothstep(.56,.655,b.y));
       vec3 peaks=mix(ridgeA,ridgeB,smoothstep(.47,.84,abs(h.x)));
       vec3 col=mix(peaks,mix(fog,valley,smoothstep(-.018,.143,uv.y)),original);
       float cloud=sin(uv.x*20.+time*.18+sin(uv.y*23.))*.5+.5;

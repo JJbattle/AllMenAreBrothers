@@ -262,12 +262,12 @@ export async function terrain(scene,clock,textures={}){
   crags.strata=[.49,.23,-.1];
   terraceSkirt(crags,mul,randomStream(941));
   for(let i=0;i<25;i++){
-    const n=-6.7+i*.645;
-    block(-7.46,n,-3.67,range(.53,.94),range(.65,1.35),range(2.91,3.60),.04,.1,.86);
+    const n=-6.7+i*.645+.107*sin(i*2.34);
+    block(-7.46+.124*sin(i*.8),n,-3.67,range(.53,.94),range(.65,1.35),range(2.91,3.60),.04,.1,.86);
   }
   for(let i=0;i<18;i++){
     const n=-7.8+i*.86;
-    block(-11.3,n,-8.6,range(1.3,2.23),range(1.1,1.91),range(3.65,5.9),.25,-.3,.89);
+    block(-11.3+.37*sin(i*1.3),n,-8.6,range(1.3,2.23),range(1.1,1.91),range(3.65,5.9),.25,-.3,.89);
   }
   lowerBend({...steps,block,grass,range,plant});
   r=randomStream(77822732);bed=randomStream(1479435499);

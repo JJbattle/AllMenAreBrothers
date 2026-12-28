@@ -460,7 +460,12 @@ function updateMarket(dt){
 function update(dt){
   if(ending){updateWake(dt);return}
   team.road(player,dt);
-  if(broken){broken+=dt;const t=smooth(posture((broken-1)/.83));pavilion.scale.y=1-.88*t;pavilion.rotation.z=.081*t}
+  if(broken&&broken<2.35){
+    const before=broken;
+    broken=Math.min(2.35,broken+dt);pavilion.collapse(broken-1);
+    if(before<1.79&&broken>=1.79)impact(0,[{type:'land',x:-4.6,y:.115,z:-.86}]);
+    shadeDirty=true;previousReach=-1;
+  }
   if(beat.on){updateMarket(dt);return}
   const p=player;
   let moved=0,across=0,forward=0;
@@ -819,7 +824,7 @@ function focusVision(){
     }
   }
   const alpha=amount.toFixed(2);
-  if(edge.style.opacity!==alpha && edge.style)edge.style.opacity=alpha;
+  if(edge.style.opacity!==alpha)edge.style.opacity=alpha;
   const game=$('game');
   if(blur>0)game.style.filter='blur('+blur.toFixed(2)+'px)';
   else if(game.style.filter?.startsWith('blur('))game.style.filter='';
@@ -1000,7 +1005,7 @@ async function init(){
   field=makeBattlefield(scene);team=company(scene,temple,pavilion);
   veil=makeVeil(scene);impact=makeImpact(scene);
   scene.updateMatrixWorld(true);
-  rocks=cliffs.concat(pavilion.children,temple.stops);
+  rocks=cliffs.concat(pavilion.children.filter(o=>!o.isInstancedMesh),temple.stops);
   pickables=temple.stops.slice();
   scene.traverse(o=>{
     if(o.isMesh&&['earth','step','cliff'].includes(o.name))pickables.push(o);

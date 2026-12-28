@@ -35,7 +35,7 @@ export class Boxing{
  }
  get pose(){return {ready:true,finish:this.finale,stamp:this.beat===2?this.punch:0,charge:this.charge,combo:this.combo,punch:this.punch,step:this.step,side:this.side,hurt:this.hurt,guard:this.guard,braced:this.braced,
   heavy:this.action==='heavy',miss:this.missed,travel:this.travel||0,
-  big:this.stage==='giants',victim:this.foe,flinch:this.flinch,
+  big:this.stage==='giants',victim:this.action==='strike'?null:this.foe,flinch:this.flinch,
   grab:this.action==='grab'?this.punch:0,grip:!!this.grapple,close:this.close,slam:this.slam,burst:this.burst,contest:this.clash||0,shared:this.shared}}
  get title(){return this.bare?'鲁达 · 太祖长拳':rules[this.stage][0]}
  emit(type,a){this.events.push({type,x:a.x,z:-a.n})}
@@ -171,7 +171,7 @@ export class Boxing{
     const d=dist(h,foe),ahead=cos(angle(h,foe)-h.dir);
     // No pursuit while charging. The lesson has its own short approach.
     this.assist=lesson?.56:input.move!=null||ahead<.12||d>(big?2.52:2.12)?0:
-      action==='grab'?.29:action==='heavy'?.23:.14;
+      action==='grab'?.42:action==='heavy'?.23:.14;
      this.action=action;this.foe=foe;this.punch=.001;
      this.consumed=true;
      this.beat=action==='jab'?(this.resume??(this.chain?(this.beat+1)%4:0)):3;

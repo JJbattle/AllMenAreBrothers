@@ -1,7 +1,7 @@
 import {build} from 'esbuild';
 import {writeFileSync} from 'node:fs';
 import {chromium} from 'playwright';
-const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({channel:process.env.SYSTEM_CHROME?'chrome':undefined,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try{
  const page=await browser.newPage();
  await page.setContent('<body></body>');
