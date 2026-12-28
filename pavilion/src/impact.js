@@ -27,7 +27,8 @@ function sound(type,accent){
     node.start(t);node.stop(t+tau);
   }
   const n=ctx.createBufferSource(),f=ctx.createBiquadFilter();
-  n.buffer=noise;f.type='lowpass';f.frequency.value=wood?1850:drum?530:1100;
+  n.buffer=noise;f.type=air?'bandpass':'lowpass';f.frequency.value=wood?1850:drum?530:heavy?780:air?1900:1320;
+  if(type==='miss')f.frequency.exponentialRampToValueAtTime(460,t+.13);
   if(type==='dodge'){f.type='bandpass';f.frequency.setValueAtTime(2400,t);f.frequency.exponentialRampToValueAtTime(510,t+.18)}
   n.connect(f);play(n,f,drum?.48:air?.16:.63,wood?.35:.21);
   if(air)return;
@@ -46,7 +47,7 @@ function sound(type,accent){
     chip.connect(band);play(chip,band,.44,.094);
   }
   const o=ctx.createOscillator();
-  o.frequency.setValueAtTime(accent==='silk'?122:type==='land'?86:drum?102:wood?216:155,t);
+  o.frequency.setValueAtTime(accent==='silk'?122:type==='land'?86:drum?102:wood?216:heavy?112:155,t);
   o.frequency.exponentialRampToValueAtTime(drum?57:wood?96:51,t+len*.36);
   play(o,o,drum?.52:heavy?.31:.21,len);
 }
@@ -121,7 +122,7 @@ export function makeImpact(scene){
     if(!burst.visible)return 0;
     burst.material.opacity=(1-age/.19)**2;
     burst.scale.setScalar((.79+age*6)*power);
-    return .043*power*burst.material.opacity;
+    return .023*power*burst.material.opacity;
   };
 }
 

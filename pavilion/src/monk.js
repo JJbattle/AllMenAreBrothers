@@ -478,13 +478,21 @@ function fightingPose(fight){
   const {punch:t=0,combo=0,hurt=0,step=0,ready=false}=fight;
   if(!ready&&!t&&!hurt&&!step)return null;
   const hit=punches[combo]||punches[0];
-  const wind=ease(t,0,.2)*(1-ease(t,.2,.435));
-  const reach=ease(t,.19,.46)*(1-ease(t,combo===2?.63:.55,1));
-  const twist=hit.side*(wind*.27-reach*hit.twist);
-  // The belt trails the shoulders as the fist returns to guard.
+  // The street uses measured face and wrist landmarks. Keep that path
+  // independent of the combat pose, including the interrupted punch.
+  const street=!!fight.aim,heavy=fight.heavy&&!street;
+  const load=heavy?.255:.20,hook=combo===1;
+  const wind=ease(t,0,load)*(1-ease(t,load,.42));
+  const drive=ease(t,load-.07,.39)*(1-ease(t,.54,.95));
+  const reach=ease(t,street?.19:heavy?.285:hook?.215:.225,.46)*
+    (1-ease(t,combo===2?.63:.55,1));
   const trail=ease(t,.36,.63)*(1-ease(t,.63,1));
+  const coast=street?0:sin(PI*ease(t,.46,.85))*(fight.miss?1:.38);
+  const hip=street||fight.shared||fight.finish?0:
+    hit.side*(.10*wind-(fight.inner?.115:.176)*drive);
+  const twist=hit.side*(wind*(heavy?.37:.27)-reach*hit.twist-coast*.14);
   const dash=sin(PI*step);
-  return {hit,wind,reach,twist,trail,dash,hurt};
+  return {hit,wind,reach,twist,trail,dash,hurt,hip,drive,coast,street,heavy};
 }
 
 export function makeMonk(){
@@ -516,7 +524,9 @@ export function makeMonk(){
   cords.line(0x74402c,[[0,0,0],[.084,-.093,-.009],[.113,-.152,-.05],[.158,-.249,-.112]],t=>.019-.008*t);
   const belt=cords.mesh(pelvis,materials);
   belt.position.set(.235,.089,.217);
-  let stride=0,last=null;
+  let stride=0,last=null,lastYaw=0,pivot=0,previousWalk=0;
+  const previous=new THREE.Vector3();
+  let forward=1,lateral=0;
   // footY(localX,localZ) optionally samples ground relative to root.position.y.
   function update(time,walk=0,sit=0,footY=null,shove=0,fight=null){
     const stance=fight&&fightingPose(fight);
@@ -533,15 +543,35 @@ export function makeMonk(){
     if(v||fight?.step||fight?.guard||fight?.burst)walk=0;
     if(stance)walk*=1-max(stance.reach,stance.dash,stance.hurt);
     const dt=last===null?0:clamp(time-last,0,.1);
-    last=time; stride+=dt*8.45*clamp(walk*1.65,0,1);
-    const step=cos(stride),breath=sin(2.1*time),drink=.5+.5*sin(1.8*time);
+    // One half cycle per footfall. Travel, including reverse and lateral
+    // movement, advances the phase only once. Teleports do not count.
+    const dx=root.position.x-previous.x,dz=root.position.z-previous.z;
+    const yaw=root.rotation.y,turn=Math.atan2(sin(yaw-lastYaw),cos(yaw-lastYaw));
+    const travel=Math.hypot(dx,dz);
+    const gait=!sit&&!fight?.feet&&!fight?.shared&&!fight?.step&&!fight?.fall;
+    if(gait&&dt&&travel>.00001&&travel<.55&&walk>.01){
+      const k=1-Math.exp(-dt*21);
+      forward=mix(forward,(dz*cos(yaw)+dx*sin(yaw))/travel,k);
+      lateral=mix(lateral,(dx*cos(yaw)-dz*sin(yaw))/travel,k);
+      stride+=travel*PI/.79;
+    }
+    pivot=gait&&dt&&Math.abs(turn)<.95?mix(pivot,clamp(turn/dt,-6,6),1-Math.exp(-dt*16)):0;
+    const adjust=(1-walk)*pivot/6;
+    if(Math.abs(adjust)>.08)stride+=dt*13*Math.abs(adjust);
+    last=time;lastYaw=yaw;previous.copy(root.position);
+    const braking=clamp((previousWalk-walk)/max(dt,.001),-6,6);
+    previousWalk=walk;
+    const step=cos(stride),breath=sin(2.1*time);
+    const drink=ease(.5-.5*cos(time*1.58+.7),.07,.84);
     pelvis.position.set(.027*walk*sin(stride),mix(.92-.042*walk-.038*walk*cos(2*stride),.673,sit),0);
-    upper.rotation.set(.025+.33*shove+.11*walk-.232*sit+.008*breath,
+    const gaitYaw=.099*walk*step*forward;
+    pelvis.rotation.y=gaitYaw+(stance?.hip||0);
+    upper.rotation.set(.025+.33*shove+.086*walk-.232*sit+.008*breath-.011*braking,
       -.114*step*walk-.075*sit-.24*shove,.026*walk*sin(stride)+.016*sit,'XYZ');
     upper.scale.y=1+.007*breath;
     head.position.set(0,.641,.015);
     head.rotation.order='YXZ';
-    head.rotation.set(-.026-.46*sit-.091*drink*sit-.064*walk,-.48*sit+.07*sin(time*.77)-.04*step*walk,.021*breath);
+    head.rotation.set(-.026-.30*sit-.235*drink*sit-.064*walk,-.425*sit-.081*drink*sit+.055*sin(time*.77)-.04*step*walk,.021*breath-.049*drink*sit);
 
     if(fight?.listen&&!stance){head.rotation.y-=1.12*fight.listen;upper.rotation.y-=.42*fight.listen}
     belt.rotation.set(-.23*walk*step-.93*sit,0,.099*sin(time*2)+.21*walk*sin(stride));
@@ -552,9 +582,29 @@ export function makeMonk(){
       pelvis.position.y-=.085*(fight.guard?1:brace);
       pelvis.position.y-=.048+.045*wind+.038*dash+.052*hurt;
       pelvis.position.x+=.034*hit.side*(wind-reach)+.036*hurt;
-      pelvis.position.z=hit.drive*reach-.046*wind-.042*hurt;
-      upper.rotation.set(.084+hit.lean*reach+.21*dash-.34*hurt,
-        -.09+twist+.20*hurt,.043*hit.side*(reach-wind)+.095*hurt,'YXZ');
+      const {drive,coast,street,heavy}=stance;
+      const flinch=fight.flinch||0;
+      const load=heavy?.077:fight.inner?.025:.046;
+      const arc=street?reach:drive*.67+reach*.33;
+      pelvis.position.z=hit.drive*arc-load*wind-.042*hurt+.044*coast;
+      pelvis.position.y-=heavy?.04*wind+.028*trail:0;
+      upper.rotation.set(.084+hit.lean*reach+.21*dash-(flinch<0?-.17:.29)*hurt+
+        (heavy?.076*reach-.09*wind:0)+.107*coast,
+        -.09+twist+(.2+flinch*.29)*hurt-pelvis.rotation.y*.57,
+        .043*hit.side*(reach-wind)+(.095+flinch*.16)*hurt,'YXZ');
+      if(!street){
+        upper.rotation.y-=.11*step*walk;
+        upper.rotation.x+=.067*walk-.006*braking;
+        upper.rotation.z-=.04*adjust;
+      }
+      // The fist stops first. Hips settle as the elbow yields and
+      // the back straightens. Never drive the knuckles beyond the stop.
+      if(fight.check){
+        pelvis.position.y-=.029*fight.check;
+        pelvis.position.z+=.018*fight.check;
+        upper.rotation.x-=.074*fight.check;
+        upper.rotation.y-=.045*fight.check;
+      }
       // Absorb the staff with bent elbows and a loaded rear leg. The
       // outward palm sweep reaches its widest point on the burst tick.
       pelvis.position.y-=.065*block+.14*tuck+.038*push;
@@ -607,14 +657,24 @@ export function makeMonk(){
     const pour=V(-.71,.042+drink*.31,.805).normalize();
     const grip=mouth.clone().addScaledVector(pour,.186).add(V(-.051,-.102,.032));
     for(const {s,shoe} of sides){
-      const phase=stride+(s===1?PI:0),lift=max(0,-sin(phase));
+      const phase=(stride+(s===1?PI:0))%tau,lift=max(0,-sin(phase));
+      const u=phase/PI,pass=u<1?.5-u:ease(u,1,2)-.5;
       const ankle=shoe.position;
-      ankle.set(s*mix(.16+.025*(1-walk),.288,sit),.101+walk*.116*pow(lift,1.54),
-        mix(mix(.04*s,cos(phase)*.335,walk),.448+.034*s,sit));
+      const run=pass*.79*walk;
+      ankle.set(s*mix(.16+.025*(1-walk),.288,sit)+lateral*run*.68,
+        .101+walk*.142*pow(lift,1.54)+Math.abs(adjust)*lift*.086,
+        mix(.04*s*(1-walk)+run*forward,.448+.034*s,sit)+s*.105*adjust);
       if(stance){
         const plant=(1-walk)*(1-relax);
         ankle.x+=s*plant*(.067+.046*stance.dash);
-        ankle.z+=s*plant*(.152+(fight.feet?0:.058*stance.reach)+.095*stance.dash);
+        ankle.z+=s*plant*(.152+.095*stance.dash);
+        if(!fight.feet&&fight.punch&&!fight.finish){
+          const k=s>0?ease(fight.punch,.05,.43):ease(fight.punch,.48,.91);
+          const travel=fight.travel||0;
+          ankle.z+=plant*((s>0?(travel+.065)*k:travel*k)-travel);
+          ankle.y+=plant*(s>0?.067:.043)*sin(PI*k)*min(1,travel*7);
+          if(s>0)ankle.z+=.052*stance.reach-.065*k*ease(fight.punch,.66,1);
+        }
         if(fight.feet){
           // Street punches advance in two steps. Subtract root motion
           // from both ankles so the supporting foot stays planted.
@@ -658,7 +718,7 @@ export function makeMonk(){
     }
     for(const {s,thigh,shin,shoe,upper:a,lower:b,hand} of sides){
       const phase=stride+(s===1?PI:0),ankle=shoe.position;
-      const hipAt=pelvis.position.clone().add(V(.14*s,0,0));
+      const hipAt=pelvis.position.clone().add(V(.14*s,0,0).applyQuaternion(pelvis.quaternion));
       const length=max(1,hipAt.distanceTo(ankle)/.864);
       thigh.scale.y=shin.scale.y=length;
       solve(thigh,shin,hipAt,ankle,V(s*(.13+.29*sit),0,1),.431*length,.433*length);
@@ -667,6 +727,11 @@ export function makeMonk(){
       thigh.scale.x=thigh.scale.z=1-.167*tucked;
       shin.scale.x=shin.scale.z=1-.064*tucked;
       const shoulder=V(s*.285,.521,-.011);
+      if(stance&&!stance.street&&!fight.shared&&!fight.staff&&!fight.finish&&!fight.grip){
+        const weight=s===stance.hit.side?1:-.4;
+        shoulder.z+=weight*(.058*stance.drive-.037*stance.wind);
+        shoulder.y-=.034*stance.wind+.019*stance.trail;
+      }
       const wrist=V(s*(.456+.025*walk),-.069+.085*walk+.012*breath,
         .116-.279*walk*cos(phase));
       const pole=V(.65*s,.02,-.65);
@@ -698,7 +763,29 @@ export function makeMonk(){
           wrist.lerp(V(.427*s,.278,.135),wind);
           const aim=fight.aim||hit;
           wrist.lerp(V(aim.x*s,aim.y,aim.z),reach);
-        }else wrist.lerp(V(.402*s,.232,.211),reach);
+          if(!stance.street&&!fight.finish&&!fight.staff&&!fight.shared){
+            if(s>0){
+              wrist.x+=.172*sin(PI*reach)-.139*reach;
+              wrist.z-=.066*sin(PI*reach);
+            }
+            // Resolve the target on the near side of the chest. Only
+            // correct within the arm's available extension.
+            const foe=fight.victim;
+            if(foe&&reach>0&&!fight.stamp&&!fight.grab&&!fight.grip){
+              const target=V(foe.x,root.position.y+1.32,-foe.n);
+              const gap=Math.hypot(foe.x-root.position.x,foe.n+root.position.z);
+              const inset=fight.big?.71:.32;
+              if(gap>.65&&gap<2.65){
+                target.x+=(root.position.x-target.x)*inset/gap;
+                target.z+=(root.position.z-target.z)*inset/gap;
+                upper.worldToLocal(target);
+                const goal=target.sub(shoulder).clampLength(.42,.652).add(shoulder);
+                wrist.lerp(goal,.95*reach);
+              }
+            }
+          }
+          if(fight.check){wrist.z-=.058*fight.check;wrist.y+=.024*fight.check}
+        }else wrist.lerp(V(.36*s,.341,.235),reach);
         wrist.y-=.054*dash;
         wrist.lerp(V(s*.491,.207,.232),hurt);
         pole.set(.72*s,-1+((lead&&s>0)?.86*reach:0),-.44);
@@ -714,7 +801,7 @@ export function makeMonk(){
         wrist.lerp(V(-.395-.21*wind+.39*flick,.257-.129*wind+.51*flick,.443-.34*wind+.505*flick),present);
         pole.lerp(V(-1,-.48,-.42),present);
       }
-      if(fight?.stamp)wrist.set(.37*s,.17,.18);
+      if(fight?.stamp)wrist.lerp(V(.37*s,.17,.18),ease(fight.stamp,0,.22)*(1-ease(fight.stamp,.57,1)));
       if(fight?.guard||tuck)wrist.lerp(V(s*(.13+.046*block),.59-.075*tuck,
         .426-.096*block-.074*tuck),fight.guard?1:tuck);
       if(push)wrist.lerp(V(.774*s,.416,.31),push);

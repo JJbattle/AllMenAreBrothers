@@ -233,9 +233,9 @@ export function watchmen(cast=sentries){
       grip(0,0,0);
     }
     function brace(distance,run,phase,fight){
-      const stride=i*1.86+distance*3.04;
+      const stride=actor.soldier?distance*3.62:i*1.86+distance*3.93;
       body.position.y=.85+run*.046*Math.abs(Math.sin(stride))+.005*Math.sin(phase);
-      body.rotation.x=.07+run*.157;
+      body.rotation.x=actor.soldier?.034+run*.091:.056+run*.121;
       body.rotation.z=.058*Math.sin(stride)*run+.017*Math.sin(phase);
       body.rotation.y=.09*Math.sin(phase*.62)+.075*Math.cos(stride)*run;
       for(const {s,thigh,shin} of sides){
@@ -254,12 +254,14 @@ export function watchmen(cast=sentries){
       const fall=ease(down,.05,.87),turn=-Math.sign(angle);
       if(!fight){grip(0,0,0);return}
       const stagger=ease(fight.stun||0,0,.32)*(1-hurt);
-      const sink=(ready?.039:0)+.056*raise+.046*thrust+.04*hurt+.109*stagger;
+      const hook=fight.reaction==='hook'?hurt:0;
+      const fold=fight.reaction==='stamp'?hurt:0;
+      const sink=.093*fold+(ready?.039:0)+.056*raise+.046*thrust+.04*hurt+.109*stagger;
       body.position.y-=sink;
       const pull=fight.pull||0;
       body.position.y+=.074*pull;body.rotation.x+=.31*pull;body.rotation.y+=turn*.43*pull;
-      body.rotation.x+=-.22*raise+.26*thrust+.235*follow-.44*hurt-.107*cheer+.38*stagger;
-      body.rotation.y+=turn*(-.52*raise-.14*thrust+.4*follow+.29*hurt);
+      body.rotation.x+=-.22*raise+.26*thrust+.235*follow-.36*hurt+.47*fold+.24*hook-.107*cheer+.38*stagger;
+      body.rotation.y+=turn*(-.52*raise-.14*thrust+.4*follow+.19*hurt+.47*hook);
       body.rotation.z+=turn*(.138*raise-.12*thrust+.13*cheer-.153*hurt);
       // Hips descend in an arc so the knees clear the paving. A small
       // rebound after the shoulders land keeps the final silhouette still.
@@ -281,10 +283,13 @@ export function watchmen(cast=sentries){
       root.rotation.y=(actor.u>0?-1:1)*(.24+turn*(Math.PI-.24));
       const stride=i*2+run*12.6;
       body.position.y=.88+.04*turn*Math.abs(Math.sin(stride));
-      body.rotation.x=turn*.26;
+      body.rotation.x=turn*.17;
+      body.rotation.y=.13*sin(stride)*turn;
+      body.rotation.z=.044*sin(stride*.5)*turn;
       for(const {s,sleeve,thigh,shin} of sides){
         const pace=s*Math.sin(stride),lift=Math.max(0,s*Math.cos(stride));
-        sleeve.rotation.x=-.29+turn*(-.09+.71*pace);
+        sleeve.rotation.x=-.61+turn*(.22+.57*pace);
+        sleeve.rotation.z=s*(.19+.08*sin(t*4+i))*(1-turn);
         thigh.rotation.x=turn*(-.62*pace-.34*lift-.12);
         shin.rotation.x=turn*(.24+lift*1.03);
       }

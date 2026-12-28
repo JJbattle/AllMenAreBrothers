@@ -139,7 +139,7 @@ export function company(scene,temple,pavilion){
    if(stage==='court'){
     const m=b.cast[a.i];
     Object.assign(m,{x:a.n-44,n:-a.x-12.5,lift:fly*.89,pull:a.pull,yaw:PI/2-a.dir,
-     hp:a.hp,variant:a.variant,run:a.run,distance:a.distance,held:a.held,stun:a.stun,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
+     hp:a.hp,reaction:a.reaction,variant:a.variant,run:a.run,distance:a.distance,held:a.held,stun:a.stun,hurt:a.hurt,swing:a.swing,down:a.down,ready:true});
    }else if(stage==='giants'){
     const impact=drawGuardian(statues[a.i],temple.artShadows[a.i],a,b,p);
     if(impact)clay=impact;
@@ -164,6 +164,7 @@ export function company(scene,temple,pavilion){
       grip.z+=.11*drive-.16*wind;
     }else if(variant===1){
       axis.set(1,.16,.63*(wind-drive));grip.x+=.22*(wind-drive);
+      axis.z-=1.65*drive;grip.z+=.10*drive;
     }else{
       grip.y+=.45*wind-.22*drive;axis.set(.9,-.25,.4*drive);
     }
@@ -173,7 +174,7 @@ export function company(scene,temple,pavilion){
     boss.update(t,a.run,0,null,0,{
      staff:b.bare||v>release?null:{grip,axis},ready:true,shared,inner:true,
      guard:a.parry>0||a.repeat>=2&&!a.swing&&!a.hurt,contest:v,
-     punch:b.bare?strike:f,stamp:b.bare&&variant===2?strike:0,
+     flinch:a.reaction==='hook'?1:a.reaction==='stamp'?-1:0,punch:strike,stamp:b.bare&&variant===2?strike:0,
      combo:b.bare?[0,1,0,2][variant]:variant,hurt:a.hurt*(1-drop),fall:drop});
     rod.visible=!b.bare;
     if(shared){

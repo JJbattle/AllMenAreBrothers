@@ -546,7 +546,8 @@ function update(dt){
   if(fight.punch)attackBuffer=0;
   if(fight.stepTime)stepBuffer=0;
   attackBuffer=Math.max(0,attackBuffer-dt);stepBuffer=Math.max(0,stepBuffer-dt);
-  moved+=hypot(x1-p.x,n1-p.n);
+  // A planted punch already compensates for its own step on the rig.
+  if(!boxing?.punch)moved+=hypot(x1-p.x,n1-p.n);
   if(before!==fight.phase||wasField!==fight.field||score!==fight.defeated){
     if(fight.phase==='rush'){
       if(targetMode!=='enter')manual();
@@ -574,7 +575,7 @@ function update(dt){
   }
   walking=moved>.0001;
   speed+=(clamp(moved/Math.max(.001,dt*2.48),0,1)-speed)*(1-Math.exp(-dt*13));
-  animation+=dt*(speed>.01?clamp(moved/(dt*2.5),.2,1.5):1);
+  animation+=dt;
   const sit=1-smooth(posture(stand*1.86)), h=fight.field?9:height(p.x,p.n);
   monk.root.position.set(p.x,h,-p.n);monk.root.rotation.y=mode==='walk'?PI-p.dir:p.dir;
   if(mode==='rise')monk.root.rotation.y=mix(p.dir,-PI+.39,smooth(posture((stand-.56)*2.3)));
@@ -589,6 +590,15 @@ function update(dt){
     return fight.field?0:footHeight(east,north)-h;
   },shove+.46*stumble,boxing?boxing.pose:fight.locked?fight.pose:undefined);
   // Keep moving shadows with the runners while the player stands still.
+  if(boxing?.punch&&!boxing.grapple&&!boxing.finale){
+    const hand=monk.root.getObjectByName(boxing.combo===1?'左手':'右手');
+    const knuckle=hand.localToWorld(new T.Vector3(0,-.089,0));
+    for(const event of fight.events){
+      if(['punch','down'].includes(event.type)&&!boxing.pose.stamp){
+        event.x=knuckle.x;event.y=knuckle.y;event.z=knuckle.z;
+      }
+    }
+  }
   jolt=impact(dt,fight.events);
   if(fight.field!==field.root.visible){
     if(fight.field)field.root.position.set(p.x,9,-p.n);

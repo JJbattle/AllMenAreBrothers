@@ -310,6 +310,9 @@ export function makeButcher(){
       const wrist=wield?V(-.433,.279+.033*breath,.386):V(.358,.257-.019*breath,.39);
       wrist.y-=.123*tired;
       wrist.z-=.087*tired;
+      // The knife hand sags while the empty palm creeps up to shield his face.
+      if(wield)wrist.y-=.115*tired;
+      else wrist.lerp(V(.28,.56,.33),tired*.82);
       wrist.lerp(wield?V(-.692,.114,.204):V(.205,.64,.315),shrug);
       wrist.lerp(V(s*.576,.09,.076),flinch);
       wrist.applyQuaternion(body.quaternion).add(body.position);

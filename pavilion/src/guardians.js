@@ -30,14 +30,16 @@ export function resetGuardian(m){
 
 export function drawGuardian(m,shadow,a,b,p){
  const f=b.finale?.foe===a?b.finale:null;
- const w=ramp(b.time,.34,1.58),s=a.i?1:-1;
- const rise=sin(PI*unit(a.swing/.62)),smash=sin(PI*unit((a.swing-.42)/.4));
+ const w=ramp(b.time,.46,1.58),s=a.i?1:-1;
+ const rise=ramp(a.swing,0,.37)*(1-ramp(a.swing,.38,.62));
+ const smash=ramp(a.swing,.43,.62)*(1-ramp(a.swing,.71,1));
+ const settle=sin(PI*ramp(a.swing,.62,.92));
  const arc=ramp(a.swing,.36,.62)-ramp(a.swing,.68,1);
  const brace=a.open?unit(a.open*2)*(1-unit((a.swing-.15)*3)):0;
  const gait=a.distance*4.6,stride=a.run*sin(gait);
  const k=f?.set||0,hook=f?.kind==='hook',low=f?.kind==='stamp'||f?.kind==='burst';
  const turn=hook?.91:low?.42:.22;
- const crouch=T.MathUtils.lerp(.12*smash+.14*brace,hook?.45:low?.38:.17,k);
+ const crouch=T.MathUtils.lerp(.12*smash+.14*brace+.085*settle,hook?.45:low?.38:.17,k);
  // Anchor the boots at the ground, let the apron cover the compressed knees.
  m.legs.scale.y=1-crouch/1.32;
  for(const [i,boot] of m.boots.entries()){
@@ -51,7 +53,7 @@ export function drawGuardian(m,shadow,a,b,p){
  m.weapon.rotation.set(-.52*rise+1.62*arc+.48*brace+.56*k,.23*rise,
    -.2*rise+(a.i?.07:.48)*arc+.36*k);
  m.arm.rotation.set(-1.28*rise+.48*smash+.64*k,-.36*smash,.12*k);
- m.head.rotation.set(T.MathUtils.lerp(.24*w+.19*rise-.17*smash,hook?-.56:.16,k),
+ m.head.rotation.set(T.MathUtils.lerp(.24*ramp(b.time,.14,1.2)+.19*rise-.17*smash,hook?-.56:.16,k),
    .17*sin(PI*w)+(hook?s*.18*k:0),s*(.17*a.hurt*(1-k)+(hook?.29:0)*k));
  let x=a.x,n=a.n;
  if(f){

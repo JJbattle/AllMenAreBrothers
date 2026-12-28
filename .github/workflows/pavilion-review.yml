@@ -5,6 +5,17 @@ on:
 permissions:
   contents: read
 jobs:
+  regression:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: cd pavilion && npm ci && npm test
   review:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -24,7 +35,7 @@ jobs:
           cp dist/index.html review/
           npm install --no-save --package-lock=false playwright@1.56.1
           npx playwright install chromium --only-shell
-          sudo apt-get install -y fonts-noto-cjk
+          timeout 60 sudo apt-get install -y fonts-noto-cjk || true
           node plates.mjs
           node build.mjs --inspect
           node review.mjs
@@ -33,4 +44,3 @@ jobs:
         with:
           name: pavilion-review
           path: pavilion/review/
-      - run: npm test

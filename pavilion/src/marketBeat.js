@@ -4,7 +4,7 @@ const {min,max,atan2,hypot,sin,cos,PI}=Math;
 const unit=t=>max(0,min(t,1));
 const ease=t=>{t=unit(t);return t*t*(3-2*t)};
 const mix=(a,b,t)=>a+(b-a)*t;
-const times=[.59,.68,.95],hold=[.052,.088];
+const times=[.59,.68,.65],hold=[.052,.088];
 const contact=.46;
 // Zheng Tu lowers his forehead with each impact. Local wrist targets in
 // the monk's rotating chest frame, calibrated at full reach (46%).
@@ -55,6 +55,7 @@ export class MarketBeat{
   }
   get pose(){
     return {aim:aims[this.combo],feet:feet(this.combo,this.punch),ready:!this.finished&&this.duel>0,punch:this.punch,combo:this.combo,
+      check:this.finished?sin(PI*ease(this.elapsed/.39)):0,
       listen:this.finished?ease((this.elapsed-.12)/.64):0,carry:this.toss<.36,throwing:this.toss};
   }
   act(){
