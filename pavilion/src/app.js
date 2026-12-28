@@ -201,7 +201,7 @@ function battleTick(dt,moved){
  if(stage==='giants'&&a.time<1.62){
   a.time+=dt;
   for(const e of a.enemies)e.dir=Math.atan2(p.x-e.x,p.n-e.n);
-  if(!reduced)$('game').style.filter='blur('+Math.max(0,6*sin(PI*a.time/1.62))+'px)';
+
  }else if(!finish){
   if(stage==='giants')$('game').style.filter='';
   const contestBefore=a.clash;
@@ -260,7 +260,8 @@ function battleTick(dt,moved){
   const foe=a.lock||a.enemies.filter(e=>e.hp).sort((u,v)=>hypot(p.x-u.x,p.n-u.n)-hypot(p.x-v.x,p.n-v.n))[0];
   let desired=stage==='giants'?PI/2:stage==='road'||stage==='reinforce'?-.83:stage==='duel'?1.04:yaw;
   if(foe&&(a.lock||stage==='duel'))desired=-Math.atan2(foe.x-p.x,foe.n-p.n)+(stage==='duel'?.65:0);
-  yaw+=Math.atan2(sin(desired-yaw),cos(desired-yaw))*(1-Math.exp(-dt*3));
+  const delta=Math.atan2(sin(desired-yaw),cos(desired-yaw));
+  yaw+=clamp(delta*(1-Math.exp(-dt*3)),-2.25*dt,2.25*dt);
   pitch=mix(pitch,stage==='giants'?.20:stage==='duel'?.23:.51,1-Math.exp(-dt*3));
  }
  battleUI();
@@ -646,9 +647,18 @@ let previousReach=-1,limit=0;
 function cameraClearance(desired){
   if(previousReach!==desired||!previousTarget.equals(target)||!previousOffset.equals(offset)){
     previousReach=desired;previousTarget.copy(target);previousOffset.copy(offset);
-    ray.set(target,offset);ray.near=.11;ray.far=desired+.2;
-    const hit=ray.intersectObjects(rocks,false)[0];
-    limit=hit?clamp(hit.distance-.28,.74,desired):desired;
+    // Check the centre and both sides of the near plane at narrow
+    // passages. The probes stay parallel so side walls do not zoom us
+    // in when we are looking along a wall.
+    const side=new T.Vector3(offset.z,0,-offset.x).normalize();
+    limit=desired;
+    const width=clamp(.065*cam.aspect,.055,.15);
+    for(const w of [0,-width,width]){
+      ray.set(target.clone().addScaledVector(side,w),offset);
+      ray.near=.09;ray.far=limit+.26;
+      const hit=ray.intersectObjects(rocks,false)[0];
+      if(hit)limit=clamp(hit.distance-.24,.48,limit);
+    }
   }
   return limit;
 }
@@ -714,13 +724,29 @@ function camera(dt) {
   if(boxing?.stage==='line'||boxing?.stage==='flank'){
     desired=frameRanks(boxing,player,theta,cam,target,dt,drag||time<turning||boxing.lock,desired);
   }
+  if(boxing&&['road','reinforce','court'].includes(boxing.stage)){
+    const lock=boxing.lock;
+    const near=boxing.enemies.filter(e=>e.hp&&!e.fly&&hypot(e.x-player.x,e.n-player.n)<4.2);
+    const weight=drag||turning>time?0:lock?.29:.21;
+    const group=lock?[lock]:near;
+    const frame=boxing.center??={x:0,z:0};
+    let x=0,z=0;
+    for(const e of group){
+      const w=weight/group.length;
+      x+=clamp(e.x-player.x,-3,3)*w;z+=clamp(player.n-e.n,-3,3)*w;
+    }
+    frame.x=mix(frame.x,x,1-Math.exp(-4*dt));
+    frame.z=mix(frame.z,z,1-Math.exp(-4*dt));
+    target.x+=frame.x;target.z+=frame.z;
+    desired+=narrow*1.08*posture((near.length-1)*.5);
+  }
   offset.set(sin(theta)*cos(elev),sin(elev),cos(theta)*cos(elev));
   const base=new T.Vector3(...overlook.eye);
   if(!closeup)base.addScaledVector(new T.Vector3(sin(overlook.yaw)*cos(overlook.pitch),sin(overlook.pitch),cos(overlook.yaw)*cos(overlook.pitch)),(zoom-1)*14);
   look.copy(base).addScaledVector(offset,-14*zoom);
   if(mode!=='sit'){
     const allowed=fight.field?desired:cameraClearance(desired);
-    arm=allowed<arm?allowed:mix(arm,allowed,1-Math.exp(-6*dt));
+    arm=allowed<arm?allowed:mix(arm,allowed,1-Math.exp(-3.8*dt));
     base.lerp(offset.clone().multiplyScalar(arm).add(target),a);
     look.lerp(target,a);
   }
@@ -770,16 +796,39 @@ function clickMove(x,y){
   manual();queue=pathTo(player,{x:hit.point.x,n:-hit.point.z});
 }
 function resize(){
+  previousReach=-1;
   cam.aspect=innerWidth/innerHeight;
   const budget=low?980000:touch?1570000:2780000;
   renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(budget/(innerWidth*innerHeight)),2));
   renderer.setSize(innerWidth,innerHeight,false);
 }
+function focusVision(){
+  const edge=$('fringe');
+  let amount=0,blur=0;
+  if(!reduced){
+    if(ending){
+      amount=.82*(1-ramp(ending,.14,1.62));
+      blur=2.7*sin(PI*ramp(ending,.11,1.22));
+    }else if(!beat.on&&!fight.field){
+      const climb=ramp(player.n,6,37);
+      amount=mode==='sit'?0:mode==='rise'?.52*ramp(stand,0,.29):
+        .37+.32*climb+.18*ramp(-player.x,4,14)*climb;
+      if(mode==='rise')blur=1.65*sin(PI*ramp(stand,.04,.81));
+      if(boxing?.stage==='giants'&&boxing.time<1.62)blur=4*sin(PI*boxing.time/1.62);
+      if(fight.phase==='smoke')amount*=1-ramp(fight.smoke,.22,1.33);
+    }
+  }
+  const alpha=amount.toFixed(2);
+  if(edge.style.opacity!==alpha && edge.style)edge.style.opacity=alpha;
+  const game=$('game');
+  if(blur>0)game.style.filter='blur('+blur.toFixed(2)+'px)';
+  else if(game.style.filter?.startsWith('blur('))game.style.filter='';
+}
 function frame(now){
   if(paused)return;
   const delta=(now-last)*.001,dt=clamp(delta,.001,.066);
   last=now;time+=dt;clock.value=reduced?0:time;
-  update(dt);camera(dt);
+  update(dt);camera(dt);focusVision();
   if(shadeDirty||walking||mode==='rise'||Math.floor(time*3)!==Math.floor((time-dt)*3)){
     renderer.shadowMap.needsUpdate=true;shadeDirty=false;
   }

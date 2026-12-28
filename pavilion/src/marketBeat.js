@@ -55,7 +55,7 @@ export class MarketBeat{
   }
   get pose(){
     return {aim:aims[this.combo],feet:feet(this.combo,this.punch),ready:!this.finished&&this.duel>0,punch:this.punch,combo:this.combo,
-      check:this.finished?sin(PI*ease(this.elapsed/.39)):0,
+      check:this.finished?.35*sin(PI*ease(this.elapsed/.265)):0,
       listen:this.finished?ease((this.elapsed-.12)/.64):0,carry:this.toss<.36,throwing:this.toss};
   }
   act(){

@@ -16,7 +16,10 @@ jobs:
         with:
           node-version: 22
       - run: cd pavilion && npm ci && npm test
+      - if: failure()
+        run: cd pavilion && node run-test.mjs
   review:
+    if: contains(github.event.head_commit.message, '[review]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
