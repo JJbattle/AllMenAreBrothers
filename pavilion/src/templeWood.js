@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {hipRoof} from './templeRoof.js';
+import {seatedBuddha} from './shrine.js';
 
 // Local origin is the INSIDE sill. Look down -Z, +X points to the
 // blue guardian. The hinge groups stay separate from the stationary frame.
@@ -379,7 +380,8 @@ export function buildTempleWood(pavilion){
       }
       for(const k of sides)for(const Z of [-2.46,-4.24])
         box(wood,k*(jamb-.045),beam*.5,Z,.12,beam,.178,0x503837);
-      for(const z of [-1.29,-2.46,-4.24])box(wood,0,h-.04,z,jamb*2,.093,.198,0x563932);
+      for(const z of [-1.29,-2.46,-4.24])
+        box(wood,0,h-.04,z,jamb*2,.093,.198,main&&z< -2?0x23191b:0x563932);
       for(const x of [-.79,-.56,-.33,-.1,.13,.36,.59,.82])
         box(wood,x,1.368,-depth+.77,.07,1.713,.096,0x503738);
     }else frontDoors(jamb,-1,beam-.065,main);
@@ -486,7 +488,33 @@ export function buildTempleWood(pavilion){
     knocker(wood,-k*(w-.224),rail,.101,.65);
     finish(leaf,frame.name);
   }
+  // Behind the inward swing of the leaves, keep daylight and the outside
+  // fog off the altar. Model all three returns so diagonal views stay dark.
+  const sanctuary=new T.Group();
+  sanctuary.name='前殿内龛';
+  sanctuary.position.z=-24.72;
+  shell.add(sanctuary);
+  const statue=seatedBuddha();
+  statue.position.y=.48;
+  statue.material.color.setScalar(.50);
+  sanctuary.add(statue);
+  begin();
+  box(wood,0,1.48,-1.35,3.18,2.96,.12,0x140f12);
+  box(wood,0,2.878,.01,3.18,.034,3.2,0x161113);
+  for(const side of sides){
+    box(wood,1.44*side,1.41,.10,.08,2.82,2.96,0x1b1417);
+    box(wood,1.29*side,1.41,-.80,.13,2.82,.16,0x281b1a);
+  }
+  box(wood,0,.225,0,2.19,.45,1.22,0x201618);
+  box(wood,0,.44,0,2.30,.08,1.31,0x271c1c);
+  box(wood,0,.36,0,2.21,.012,1.25,0x604331);
+  box(wood,0,.003,-.05,2.86,.014,3.18,0x21191a);
+  finish(sanctuary,'暗龛');
+  const altar=sanctuary.children[1];
+  altar.material=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,fog:false});
+  altar.castShadow=altar.receiveShadow=false;
   function closePassages(t){
+    sanctuary.visible=shell.userData.open>0;
     const p=Math.max(0,Math.min(1,t));
     const swing=(1-p*p*(3-2*p))*PI*.5;
     for(const {frame} of passages)for(const [i,leaf] of frame.children.entries())

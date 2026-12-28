@@ -3,6 +3,7 @@
 import {build} from 'esbuild';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {closeCut} from './src/wake.js';
 const code=(await build({stdin:{contents:readFileSync('src/app.js','utf8')
 .replace('async function init(){','T.TextureLoader.prototype.loadAsync=async()=>new T.Texture(); async function init(){')
 .replace(/renderer=new T.WebGLRenderer.*;/,'renderer=window.nullRenderer;')
@@ -381,45 +382,67 @@ for(const [w,h] of [[320,900],[360,840],[390,844],[844,390],[1280,720]]){
   const t=readScene().ending,hero=scene.getObjectByName('Lu Zhishen');
   const elder=scene.getObjectByName('智真长老'),bronze=scene.getObjectByName('首院 · 铜香炉');
   const gate=scene.getObjectByName('前殿');
+  const shrine=scene.getObjectByName('前殿内龛'),statue=scene.getObjectByName('前殿 · 铜坐佛');
   if(!t){
-   assert(!elder.visible&&!scene.getObjectByName('散香').visible);
+   assert(!elder.visible&&!shrine.visible&&!scene.getObjectByName('散香').visible);
    assert(scene.getObjectByName('线香').visible&&bronze.rotation.x===0);
    cleared=true;return;
   }
   assert(elder.visible&&scene.getObjectByName('散香').visible&&!scene.getObjectByName('线香').visible);
   const swing=Math.abs(gate.children[0].rotation.y);
   assert(swing>=door);door=swing;
-  const face=point(elder.getObjectByName('长老衣领'),0,.635,.146);
+  const face=point(elder.getObjectByName('智真眉间'),0,0,.134);
+  const brow=point(statue,0,1.87,.321);
+  const close=t>=closeCut;
   const hand=point(hero.getObjectByName('右手'));
   if(oldHand)assert(oldHand.distanceTo(hand)<.42);
   oldHand=hand;
-  for(const v of [hand,point(hero.getObjectByName('面部'),0,.14,0),point(bronze,0,.85,0),face]){
+  const refs=close?[face,brow,point(elder,0,.01,0),point(elder,-.38,1,0),point(elder,.38,1,0)]
+    :[hand,point(hero.getObjectByName('面部'),0,.14,0),point(bronze,0,.85,0),face];
+  for(const v of refs){
    edge=Math.max(edge,inFrame(cam,v));
   }
   if(t>=1.46){
    const ray=new T.Raycaster(cam.position,face.clone().sub(cam.position).normalize(),0,face.distanceTo(cam.position)-.025);
-   const candidates=[];let monks=0;
+   const candidates=[];let monks=0,elders=0;
    scene.traverseVisible(m=>{
-    if(m.isSkinnedMesh)monks++;
+    if(m.name==='智真眉间')elders++;
+    if(m.isSkinnedMesh){
+     monks++;
+     assert(point(m.skeleton.bones[0]).y<9.65,'A courtyard monk is standing');
+    }
     if(!m.isMesh||!m.material?.visible||!m.material.depthWrite||m.material.transparent)return;
     for(let a=m;a;a=a.parent)if(a===elder)return;
     candidates.push(m);
    });
-   assert.equal(monks,12);
+   assert.equal(monks,12);assert.equal(elders,1);
    const hit=ray.intersectObjects(candidates,false)[0];
    assert(!hit,JSON.stringify({w,t,obstruction:hit?.object.name,parent:hit?.object.parent.name}));
+   if(close){
+    const local=gate.worldToLocal(elder.position.clone());
+    assert(Math.abs(local.x)<.25&&local.z>0&&local.z<.40);
+    assert(shrine.visible&&brow.y>face.y);
+    // Compare the two projected silhouettes, not a fixed pixel offset.
+    const right=point(elder.getObjectByName('智真眉间'),.16,0,.02).project(cam);
+    const left=point(statue,-.31,1.78,.08).project(cam);
+    assert(left.x>right.x,'The two faces coincide');
+    ray.set(cam.position,brow.clone().sub(cam.position).normalize());
+    ray.far=cam.position.distanceTo(brow)+.16;
+    const first=ray.intersectObjects([...candidates,elder],true)[0];
+    assert(first?.object===statue,'Buddha blocked by '+first?.object.name);
+   }
    visible++;
   }
   if(t>4.8){
    const toward=elder.position.clone().sub(hero.position).setY(0).normalize();
    assert(hero.getWorldDirection(new T.Vector3()).dot(toward)>.99);
-   const palms=['右袖','左袖'].map((n,i)=>point(elder.getObjectByName(n),i ? .056 : -.056,-.303,.229));
+   const palms=['右掌','左掌'].map(n=>point(elder.getObjectByName(n)));
    finalGap=palms[0].distanceTo(palms[1]);
   }
  };
  for(let i=0;i<36;i++)stepGame(4);
  console.log(w+'x'+h,'wake max |NDC|',edge.toFixed(3),'unobstructed samples',visible,'palm spacing',finalGap?.toFixed(3));
- assert(edge<.94&&visible>=25&&door>1.5&&finalGap>.06&&finalGap<.1);
+ assert(edge<.94&&visible>=25&&door>1.5&&finalGap>.045&&finalGap<.05);
  assert(!get('guide').hidden&&get('guide').textContent==='重回半山');
  get('guide').onclick();stepGame(1);inspectFrame=null;
  assert(cleared);

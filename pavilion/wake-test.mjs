@@ -7,7 +7,7 @@ const a={i:0,x:0,n:0,dir:0,hurt:1,run:0,hp:0,swing:0,fly:0,variant:0};
 const b={stage:'duel',bare:true,enemies:[a]};
 const boss=scene.getObjectByName('哨棒').parent.parent.parent;
 import assert from 'node:assert/strict';
-import {frameWake,abbotAt,doorsAt,wakePose,callEnd,clearSmoke,echoSmoke} from './src/wake.js';
+import {frameWake,abbotAt,doorsAt,wakePose,callEnd,clearSmoke,echoSmoke,closeCut,sillX,onThreshold} from './src/wake.js';
 import {stoppedPose} from './src/marketBeat.js';
 
 // Sweep the rendered armour and face, including all four bare-hand stances.
@@ -45,11 +45,16 @@ assert.equal(clearSmoke(1.06),0);
 const cam=new T.PerspectiveCamera(50,.41,.1,120);
 frameWake(cam,0,true);
 const fixed=cam.matrixWorld.clone();
+frameWake(cam,closeCut,true);
+const fixedClose=cam.matrixWorld.clone();
+assert(!fixed.equals(fixedClose));
+assert(onThreshold>sillX&&onThreshold-sillX<.40);
 for(let i=0;i<=500;i++){
  const t=i/100;
- frameWake(cam,t,true);assert(cam.matrixWorld.equals(fixed));
+ frameWake(cam,t,true);assert(cam.matrixWorld.equals(t<closeCut?fixed:fixedClose));
  const {x,run,gather}=abbotAt(t);
  if(x>-34.4)assert(doorsAt(t)>.59);
+ if(t>=closeCut)assert(Math.abs(x-onThreshold)<1e-5&&run===0);
  if(t>=4.72)assert(run===0&&gather===1);
  const pose=wakePose(t,stoppedPose());
  assert(pose.punch<.46);

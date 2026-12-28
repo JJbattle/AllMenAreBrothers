@@ -4,6 +4,7 @@ import {spearMarks} from './spearMarks.js';
 import {drawGuardian,resetGuardian} from './guardians.js';
 import {catchTime,release,resetTime,ramp} from './contest.js';
 import * as T from 'three';
+import {makeAbbot} from './abbot.js';
 import {watchmen} from './gateMonks.js';
 import {makeMonk} from './monk.js';
 import {height,clamp,lane} from './route.js';
@@ -60,8 +61,10 @@ export function company(scene,temple,pavilion){
   transparent:true,depthWrite:false,opacity:.94}));
  aim.name='投向';scene.add(aim);
  const corps=watchmen(Array.from({length:7},(_,i)=>({height:1.045+i*.009,role:'fighter',soldier:i<4,robe:i<4?0x742e22:0x5c635d})));
- const boss=captain(),sage=watchmen([{height:1.08,elder:true}])[0];
- sage.root.name='智真长老';
+ const boss=captain(),sage=makeAbbot();
+ const hemShadow=temple.artShadows[2].clone();
+ hemShadow.scale.set(.96,.75,1);hemShadow.position.y=.008;
+ sage.root.add(hemShadow);
  const focus=mesh(scene,new T.TorusGeometry(.49,.024,6,40),0xffd280,0,0,0);
  focus.rotation.x=PI/2;focus.material.emissive.setHex(0xe57627);
  for(const m of [...corps,boss,sage])scene.add(m.root);
@@ -194,11 +197,11 @@ export function company(scene,temple,pavilion){
   clear();
   temple.shell.userData.open=doorsAt(t);
   if(!fallenShadow.visible){urn.topple(true);fallenShadow.visible=true}
-  const {x,distance,run,gather}=abbotAt(t);
+  const pose=abbotAt(t),{x,distance,gather}=pose;
   sage.root.visible=true;
-  sage.root.position.set(x,9.018+.036*(1-ramp(x,-32.64,-32.24)),-44);
-  sage.root.rotation.y=PI/2-.155*gather;
-  sage.brace(distance,run,t,{gather});
+  sage.root.position.set(x,9.018+.038*Math.sin(Math.PI*ramp(distance,.33,1.20)),-43.85);
+  sage.root.rotation.y=PI/2-.107*gather;
+  sage.pose(pose,t);
  }
  reset();return {clear,reset,draw,wake,road};
 }

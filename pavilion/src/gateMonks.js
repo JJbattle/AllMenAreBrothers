@@ -73,7 +73,7 @@ function twoHands(staff,arms,angle){
 export function watchmen(cast=sentries){
   const material=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   function figure(actor,i){
-    const root=new T.Group(),body=new T.Group(),robe=actor.elder?0xb86b31:actor.robe??fabric[i],sides=[];
+    const root=new T.Group(),body=new T.Group(),robe=actor.robe??fabric[i],sides=[];
     root.add(body);root.scale.setScalar(actor.height);
     const court=actor.role==='fighter'||actor.role==='extra';
     const bones=[],parts=[];
@@ -133,25 +133,6 @@ export function watchmen(cast=sentries){
     }
     oval(skin,0,.598,.152,.022,.026,.025);
     oval(ink,0,.555,.139,.028,.012,.007);
-    if(actor.elder){
-      // Layer the kasaya and pearl-grey beard into the torso batch.
-      const gold=0xe5b86d,russet=0x903d25,white=0xf4e9ca;
-      body.name='长老衣领';
-      tube(russet,0,.195,0,.265,.225,.46,.78);
-      tube(russet,0,-.225,0,.232,.306,.46,.79);
-      tube(gold,0,-.437,0,.304,.309,.023,.79);
-      for(const s of [-1,1]){
-        oval(white,s*.061,.657,.15,.049,.013,.012,-s*.21);
-        oval(white,s*.044,.551,.16,.062,.019,.018,-s*.32);
-        oval(0xc8bfae,s*.046,.435,.176,.055,.146,.048,s*.15);
-        tube(gold,s*.079,.289,.19,.017,.016,.389,.85,-s*.61);
-      }
-      oval(white,0,.409,.196,.065,.185,.042);
-      for(let j=0;j<=16;j++){
-        const u=PI*(j/16-.5);
-        oval(j===8?gold:0x492e20,.187*sin(u),.43-.32*cos(u),.109+.121*cos(u),.027,.028,.027);
-      }
-    }
     if(actor.soldier){
       tube(0x303942,0,.667,.01,.168,.159,.105,1);
       oval(0x394652,0,.739,0,.157,.128,.156);
@@ -228,14 +209,9 @@ export function watchmen(cast=sentries){
         tube(robe,s*.046,-.148,0,.106,.128,.32,1,s*.25);
         tube(hem,s*.078,-.292,0,.126,.126,.024,1);
         oval(robe,s*.071,-.325,.055,.101,.117,.184);
-        if(actor.elder){
-          tube(0x963f26,s*.065,-.258,.01,.14,.166,.245,.94,s*.22);
-          tube(0xe4b669,s*.088,-.354,.01,.164,.168,.022,.94,s*.22);
-          oval(skin,s*.056,-.303,.229,.043,.059,.1);
-        }else oval(skin,s*.056,-.303,.229,.053,.059,.076);
+        oval(skin,s*.056,-.303,.229,.053,.059,.076);
         sleeve=piece(body);
         sleeve.position.set(s*.2,.408,0);
-        if(actor.elder)sleeve.name=s<0?'右袖':'左袖';
       }
       tube(0x575659,0,-.19,0,.088,.115,.4,1);
       const thigh=piece(root);thigh.position.set(.113*s,.89,0);
@@ -269,14 +245,6 @@ export function watchmen(cast=sentries){
         thigh.rotation.z=s*(.164-.11*run);
         shin.rotation.x=run*(.27+lift*.99)+(1-run)*.29;
         shin.rotation.x-=s*(1-run)*.065;
-      }
-      if(actor.elder){
-        const k=fight?.gather||0;
-        body.rotation.x+=.046+.083*k;
-        body.rotation.y*=.36;
-        for(const {s,sleeve} of sides){
-          sleeve.rotation.set(-.09-.68*k+.19*s*sin(stride)*run,0,-s*(.32+.43*k),'XYZ');
-        }
       }
       if(!court)return;
       const {swing:t=0,hurt=0,cheer=0,down=0,ready=false}=fight||{};

@@ -6,15 +6,19 @@ export const callEnd=.81;
 export const echoSmoke=t=>1.49*ramp(t,.44,callEnd);
 export const clearSmoke=t=>1.49*(1-ramp(t,.04,1.06));
 export const doorsAt=t=>ramp(t,.68,2.05);
+// Temple origin X = -12.5. The middle sill is 21.02 m inside the gate.
+export const sillX=-12.5-21.02;
+export const onThreshold=sillX+.32;
+export const closeCut=3.34;
 export function abbotAt(t){
- const progress=ramp(t,1.46,4.52);
- return {x:-34.4+4.62*progress,distance:4.62*progress,
-  run:.76*ramp(t,1.46,2.08)*(1-ramp(t,3.91,4.52)),gather:ramp(t,3.65,4.72)};
+ const distance=1.20*ramp(t,1.46,3.22);
+ return {x:onThreshold-1.20+distance,distance,
+  run:.38*ramp(t,1.46,1.99)*(1-ramp(t,2.72,3.22)),gather:ramp(t,3.46,4.62)};
 }
 export function wakePose(t,stop){
  const pivot=ramp(t,.73,1.73);
  return { ...stop,relax:ramp(t,.52,1.94),listen:1-pivot,
-  pivot,yaw:-1.16-.63*pivot,nod:ramp(t,1.74,2.44)*(1-ramp(t,2.65,3.55)) };
+  pivot,yaw:-1.16-.54*pivot,nod:ramp(t,1.74,2.44)*(1-ramp(t,2.65,3.36)) };
 }
 // Stagger the fallen monks, leaving the threshold, central aisle, censer
 // and the space under the player's feet unoccupied. Temple coordinates.
@@ -25,12 +29,24 @@ export const fallen=[
  [4.66,17.15,1.15],[-2.88,17.91,1.13]
 ];
 export function frameWake(cam,t,reduced){
- const lift=reduced?1:ramp(t,.8,4.48);
+ // Cut on the raised gaze. Moving the camera all the way across the court
+ // would pass straight through the hero, the censer and the fallen monks.
+ if(t>=closeCut){
+  const settle=reduced?1:ramp(t,closeCut,5.28);
+  const phone=Math.max(0,Math.min(1,(1.3-cam.aspect)/.70));
+  cam.position.set(-28.38-.35*settle,10.26,-44.91);
+  cam.fov=36+phone*6+Math.max(0,.57/cam.aspect-1)*25;
+  cam.lookAt(-33.30,10.14,-44.04);
+  cam.updateProjectionMatrix();cam.updateMatrixWorld();
+  return;
+ }
+ const lift=reduced?1:ramp(t,.68,3.26);
  const narrow=Math.max(0,Math.min(1,(1.15-cam.aspect)/.68));
  const retreat=Math.max(0,.46/cam.aspect-1)*5.8;
- cam.position.set(-17.44-.52*lift+retreat,12.35+.35*lift,-45.7+2.85*lift);
+ // Keep the censer clear of the monk's shoulder as he lowers his fist.
+ cam.position.set(-17.44-.20*lift+retreat,12.35+.24*lift,-45.7+(.38+1.23*narrow)*lift);
  cam.fov=49+24*narrow;
- cam.lookAt(-24.06-1.53*lift,9.82+.35*lift,-43.05-.46*lift);
+ cam.lookAt(-24.06-1.53*lift,9.82+.20*lift,-43.05+(.34*narrow-.29)*lift);
  cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }
 
