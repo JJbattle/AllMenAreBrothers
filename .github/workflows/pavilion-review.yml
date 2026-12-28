@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   review:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
       run:
@@ -19,14 +19,13 @@ jobs:
         with:
           node-version: 22
       - run: npm ci && npm run build
-      - run: npm test
-        id: suite
-        continue-on-error: true
       - run: |
           mkdir -p review
           cp dist/index.html review/
           npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install chromium
+          npx playwright install chromium --only-shell
+          sudo apt-get install -y fonts-noto-cjk
+          node plates.mjs
           node build.mjs --inspect
           node review.mjs
       - uses: actions/upload-artifact@v4
@@ -34,5 +33,4 @@ jobs:
         with:
           name: pavilion-review
           path: pavilion/review/
-      - if: steps.suite.outcome == 'failure'
-        run: exit 1
+      - run: npm test
