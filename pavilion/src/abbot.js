@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {vestment} from './vestment.js';
+import {vestment,robe} from './vestment.js';
 import {ramp} from './contest.js';
 
 const {PI,sin,cos}=Math;
@@ -128,7 +128,8 @@ export function makeAbbot(){
     const up=cos(a),side=sin(a),turn=PI*.5*ramp(j,2,6);
     const r=1+pleat*.047;
     v.push(s*(x+w*side*r),y+up*h*r*sin(turn),z+up*h*r*cos(turn)+(.024-.056*up)*sin(turn));
-    const c=new T.Color(j===10?0xb6a99b:j>11?0x353137:j>=9?0x49474a:0x6c7070)
+    const dye=j>11?robe.lining:j===10?robe.gold:j===9||j===11?robe.vermilion:robe.saffron;
+    const c=new T.Color(dye)
      .multiplyScalar((.89+.115*pleat)*(.84+.16*up*sin(turn)));
     colors.push(...c.toArray());
     if(j){const p=j*n+i,q=j*n+(i+1)%n;idx.push(p-n,q-n,p,p,q-n,q)}

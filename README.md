@@ -6,7 +6,7 @@
 
 **《半山酒亭望云水》**　已通过的全局美术基准 · 1672 × 941 · [查看原图与场景说明](./art/approved/README.md)
 
-## 试玩 0.11.9 · 从半山酒亭到殿前酒醒
+## 试玩 0.11.10 · 从半山酒亭到殿前酒醒
 
 [下载单文件网页版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html) · [实现、测试与版本记录](./pavilion/README.md)
 
