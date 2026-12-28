@@ -692,6 +692,10 @@ export function makeMonk(){
         ankle.z+=s*.062*brace;
         ankle.y+=.119*sin(PI*ramp(v,release+(s>0?.29:0),release+(s>0?.68:.32)));
       }
+      if(fight?.bench&&s>0){
+        ankle.y+=.515*fight.bench;
+        ankle.z+=.095*fight.bench;
+      }
       if(fight?.stamp&&s>0){
         ankle.y+=.32*sin(PI*clamp(fight.stamp/.46,0,1));
         ankle.z+=.16*stance.reach;
@@ -728,7 +732,7 @@ export function makeMonk(){
       shin.scale.x=shin.scale.z=1-.064*tucked;
       const shoulder=V(s*.285,.521,-.011);
       if(stance&&!stance.street&&!fight.shared&&!fight.staff&&!fight.finish&&!fight.grip){
-        const weight=s===stance.hit.side?1.0:-.4;
+        const weight=s===stance.hit.side?1:-.4;
         shoulder.z+=weight*(.032*stance.drive-.037*stance.wind);
         shoulder.y-=.034*stance.wind+.019*stance.trail;
       }
@@ -789,6 +793,8 @@ export function makeMonk(){
         wrist.y-=.054*dash;
         wrist.lerp(V(s*.491,.207,.232),hurt);
         pole.set(.72*s,-1+((lead&&s>0)?.86*reach:0),-.44);
+        if(stance.street&&fight.combo===2&&lead)
+          pole.lerp(V(-.86,-.42,-1),reach);
         if(relax){
           wrist.lerp(rest,relax);
           wrist.z-=.12*sin(PI*relax);

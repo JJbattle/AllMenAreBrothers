@@ -16,8 +16,7 @@ jobs:
         with:
           node-version: 22
       - run: cd pavilion && npm ci && npm test
-      - if: failure()
-        run: cd pavilion && node run-test.mjs
+
   motion:
     if: contains(github.event.head_commit.message, '[motion]')
     runs-on: ubuntu-24.04

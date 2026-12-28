@@ -199,7 +199,7 @@ export class Boxing{
      const step=grab?dt*2.9:this.assist*(ramp(end,.06,.43)-ramp(t,.06,.43));
      if(step>0&&cos(angle(h,foe)-h.dir)>.66){
       const x=h.x,n=h.n;
-      approach(h,foe,step,big?1.36:1.02);this.limit(h);
+      approach(h,foe,step,big?1.36:stage==='drill'?1.47:stage==='post'?1.24:1.02);this.limit(h);
       this.travel+=hypot(h.x-x,h.n-n);
      }
     if(this.punch>=.46){

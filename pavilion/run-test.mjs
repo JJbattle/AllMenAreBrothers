@@ -358,10 +358,13 @@ inspectFrame=(scene,cam)=>{
  }
 };
 for(let j=0;j<90&&readScene().boxing==='duel'&&!readScene().finish;j++){
- press(Math.floor(j/4)%3!==2?'U':'J');stepGame(9);
+ // This rehearsal measures the fall and both cuts. Sample the approach
+ // more frequently now that the jab no longer chases a departing target.
+ press(Math.floor(j/4)%3!==2?'U':'J');stepGame(6);
 }
 for(let j=0;j<90&&readScene().stage!=='street';j++)stepGame(2);
-assert(readScene().stage==='street'&&retained>5&&changed>6&&fallSamples>8&&fallEdge<.95);
+assert(readScene().stage==='street'&&retained>5&&changed>6&&fallSamples>8&&fallEdge<.95,
+ JSON.stringify({state:readScene(),retained,changed,fallSamples,fallEdge}));
 for(const [j,label] of ['泼肉末','第一拳','第二拳','第三拳'].entries()){
  assert(!get('guide').hidden&&get('guide').textContent===label);
  get('guide').onclick();assert(get('guide').hidden);
