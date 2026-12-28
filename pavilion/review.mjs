@@ -16,7 +16,7 @@ try {
   const input=(id,key)=>hasTouch?page.tap('#'+id):page.keyboard.press(key);
   async function shot(id){
    const data=await page.screenshot({path:'review/'+width+'-'+id+'.jpg',quality:75});
-   if(['seat','strike0','heavy4','roof','echo','duel','gate','wake','court','line'].includes(id))
+   if(['seat','strike0','strike1','strike2','first','second','stairs','earlyWake','stop','hold','heavy4','roof','echo','duel','gate','wake','court','line'].includes(id))
     for(const part of data.toString('base64').match(/.{1,6000}/g))console.log('PLATE '+width+'-'+id+' '+part);
   }
   await shot('seat');
@@ -24,7 +24,7 @@ try {
   console.log(width,await step(50));
   for(let j=0;j<3;j++){
    await input('punch','j');
-   if(j===0){await step(4);await shot('strike'+j);await step(14)}else await step(18);
+   await step([4,5,6][j]);await shot('strike'+j);await step(18-[4,5,6][j]);
   }
   await step(18);await input('lock','q');await step(3);await input('heavy','u');
   await step(9);await shot('heavy4');
@@ -48,12 +48,19 @@ try {
   const moved=await step(2);
   if(Math.hypot(moved.x-result.x,moved.n-result.n)<.25)throw Error('no movement');
   if(width===960){
-   for(const [hash,id,n] of [['guardians','gate',40],['entry','court',139],['battlefield','line',61],['duel','duel',18],['bazaar','market',1]]){
+   for(const [hash,id,n] of [['stairs','stairs',1],['guardians','gate',40],['entry','court',139],['battlefield','line',61],['duel','duel',18],['bazaar','market',1]]){
     await page.evaluate(h=>location.hash=h,hash);
     await page.waitForTimeout(100);await step(n);await shot(id);
    }
-   for(let j=0;j<3;j++){await page.keyboard.press('j');await step(100)}
-   await page.keyboard.press('j');console.log(await step(14));await shot('echo');await step(144);await shot('wake');
+   await page.keyboard.press('j');await step(100);
+   for(const [name,n] of [['first',8],['second',9]]){
+    await page.keyboard.press('j');await step(n);await shot(name);await step(60);
+   }
+   await page.keyboard.press('j');
+   await step(5);await shot('hold');await step(3);await shot('stop');
+   const echo=await step(6);console.log(echo);await shot('echo');
+   if(echo.hits!==2||echo.stage!=='echo')throw Error('market');
+   await step(54);await shot('earlyWake');await step(90);await shot('wake');
   }
   await page.close();
  }

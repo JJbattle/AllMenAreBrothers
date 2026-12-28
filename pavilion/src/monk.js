@@ -360,15 +360,19 @@ function hem(parent,materials){
   });
   return (time,stride,walk,sit,knees,stance)=>{
     // Blend the two knees' influence continuously across the centre seam.
-    const l=knees[0].shin.position,r=knees[1].shin.position;
+    // The mesh is sewn to the pelvis. Bring both knees into that
+    // rotating space before expanding the cloth around the breeches.
+    const inv=parent.quaternion.clone().invert();
+    const pin=leg=>leg.shin.position.clone().sub(parent.position).applyQuaternion(inv);
+    const l=pin(knees[0]),r=pin(knees[1]);
     const weight=1-clamp(sit*1.65-.49,0,1);
     for(let i=0;i<n;i++){
       const {rows,a,s,c,blend,curve,front,side}=samples[i];
       const moveX=.009*sin(time*2+3*a)+walk*.014*sin(stride);
       const moveZ=walk*(.014*sin(stride*2+a)-.037*s*cos(stride));
-      const drop=max(.07,parent.position.y-mix(l.y,r.y,blend));
-      const kneeX=mix(l.x,r.x,blend)-parent.position.x;
-      const kneeZ=mix(l.z,r.z,blend)-parent.position.z;
+      const drop=max(.07,-mix(l.y,r.y,blend));
+      const kneeX=mix(l.x,r.x,blend);
+      const kneeZ=mix(l.z,r.z,blend);
       const raised=clamp((.30-drop)/.129,0,1)*pow(front,.78)*weight;
       for(let j=0;j<=m;j++){
         const row=rows[j],d=row.d;
@@ -386,6 +390,12 @@ function hem(parent,materials){
           // Clear the leading knee when one foot is a full stair above its mate.
           y+=raised*d*(.145+.101*sin(PI*d));
           z+=raised*d*.075;
+          if(c<0){
+            const opening=max(0,Math.abs(kneeX)-.12);
+            const panel=w*f*pow(-c,.66);
+            z-=panel*(.028+opening*.36);
+            x+=panel*s*(.041+opening*.35);
+          }
         }
         pos.setXYZ(j*(n+1)+i,x,y,z);
         if(i===0)pos.setXYZ(j*(n+1)+n,x,y,z);
@@ -670,7 +680,9 @@ export function makeMonk(){
         ankle.z+=s*plant*(.152+.095*stance.dash);
         if(!fight.feet&&fight.punch&&!fight.finish){
           const k=s>0?ease(fight.punch,.05,.43):ease(fight.punch,.48,.91);
-          const travel=fight.travel||0;
+          // A longer teaching step needs the rear heel to release before
+          // the supporting knee reaches full extension.
+          const travel=min(.235,fight.travel||0);
           ankle.z+=plant*((s>0?(travel+.065)*k:travel*k)-travel);
           ankle.y+=plant*(s>0?.067:.043)*sin(PI*k)*min(1,travel*7);
           if(s>0)ankle.z+=.052*stance.reach-.065*k*ease(fight.punch,.66,1);
@@ -794,7 +806,7 @@ export function makeMonk(){
         wrist.lerp(V(s*.491,.207,.232),hurt);
         pole.set(.72*s,-1+((lead&&s>0)?.86*reach:0),-.44);
         if(stance.street&&fight.combo===2&&lead)
-          pole.lerp(V(-.86,-.42,-1),reach);
+          pole.lerp(V(-.82,-.79,-.79),reach);
         if(relax){
           wrist.lerp(rest,relax);
           wrist.z-=.12*sin(PI*relax);

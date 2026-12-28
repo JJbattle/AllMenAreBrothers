@@ -286,7 +286,7 @@ function battleTick(dt,moved){
   }
   if(stage==='court'){fight.defeated=6;fight.change('smoke')}
   if(stage==='duel'){enterMarket(true);return}
-  if(stage==='post')Object.assign(player,standPoint)
+  if(stage==='post')Object.assign(player,standPoint);
   showControls();
  }
 }
@@ -533,7 +533,10 @@ function update(dt){
     const held=!fight.field&&gate.step(p,dt);
     if(advance&&!held)queue.shift();
     if(gate.swing!==before){shadeDirty=true;previousReach=-1}
-    if(wasOpen!==gate.opened)showControls();
+    if(wasOpen!==gate.opened){
+      showControls();
+      if(gate.opened)impact(0,[{type:'tide'}]);
+    }
     if(held)p.dir=-PI*.5;
     moved=hypot(x0-p.x,n0-p.n);
     if(moved>.0001){
@@ -598,16 +601,21 @@ function update(dt){
   if(stumble>0&&!reduced)monk.root.rotation.y+=.13*stumble;
   if(shove>0){monk.root.position.x-=.31*shove;monk.root.rotation.y-=.31*shove}
   const a=monk.root.rotation.y;
+  const pose=boxing?boxing.pose:fight.locked?fight.pose:undefined;
+  if(boxing?.stage==='post'){
+    const up=finish?1:ramp(boxing.punch,.05,.43);
+    pose.bench=up*(1-ramp(finish,.19,.64));
+  }
   monk.update(animation,speed,sit,(x,z)=>{
     const east=p.x+x*cos(a)+z*sin(a), north=p.n+x*sin(a)-z*cos(a);
     return fight.field?0:footHeight(east,north)-h;
-  },shove+.46*stumble,boxing?{...boxing.pose,bench:boxing.stage==='post'?(finish?1:ramp(boxing.punch,.05,.43))*(1-ramp(finish,.19,.64)):0}:fight.locked?fight.pose:undefined);
+  },shove+.46*stumble,pose);
   // Keep moving shadows with the runners while the player stands still.
   if(boxing?.punch&&!boxing.grapple&&!boxing.finale){
     const hand=monk.root.getObjectByName(boxing.combo===1?'左手':'右手');
     const knuckle=hand.localToWorld(new T.Vector3(0,-.089,0));
     for(const event of fight.events){
-      if(['punch','down'].includes(event.type)&&!boxing.pose.stamp){
+      if(['punch','down'].includes(event.type)&&!pose.stamp){
         event.x=knuckle.x;event.y=knuckle.y;event.z=knuckle.z;
       }
     }

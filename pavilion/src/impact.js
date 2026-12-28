@@ -27,6 +27,18 @@ function sound(type,accent){
     node.start(t);node.stop(t+tau);
   }
   const n=ctx.createBufferSource(),f=ctx.createBiquadFilter();
+  if(type==='tide'){
+    // A single swell of filtered surf when the leaves give way.
+    const g=ctx.createGain();
+    n.buffer=noise;n.loop=true;n.playbackRate.value=.64;
+    f.type='lowpass';f.frequency.setValueAtTime(240,t);
+    f.frequency.exponentialRampToValueAtTime(1940,t+.67);
+    f.frequency.exponentialRampToValueAtTime(340,t+2.75);
+    g.gain.setValueAtTime(.0001,t);g.gain.linearRampToValueAtTime(.31,t+.51);
+    g.gain.exponentialRampToValueAtTime(.0001,t+3.06);
+    n.connect(f);f.connect(g);g.connect(ctx.destination);
+    n.start(t);n.stop(t+3.1);return;
+  }
   n.buffer=noise;f.type=air?'bandpass':'lowpass';f.frequency.value=wood?1850:drum?530:heavy?780:air?1900:1320;
   if(type==='miss')f.frequency.exponentialRampToValueAtTime(460,t+.13);
   if(type==='dodge'){f.type='bandpass';f.frequency.setValueAtTime(2400,t);f.frequency.exponentialRampToValueAtTime(510,t+.18)}

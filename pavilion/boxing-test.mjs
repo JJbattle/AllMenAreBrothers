@@ -1,5 +1,32 @@
 import assert from 'node:assert/strict';
 import {Boxing} from './src/boxing.js';
+
+// A punch cannot tow the player across the yard. Freeze the practice
+// partner so its own advance cannot be mistaken for movement assistance.
+for(const rate of [16,30,60,120]){
+ for(const [action,d,cap] of [['attack',1.47,.14],['heavy',1.74,.23],['heavy',5,0]]){
+  const h={x:0,n:0,dir:0},b=new Boxing('road',[[0,d]],()=>{});
+  const a=b.enemies[0];a.rest=100;
+  let impact=false;
+  for(let i=0;i<rate;i++){
+   a.x=0;a.n=d;
+   b.tick(1/rate,h,{[action]:!i});
+   assert(h.n<=cap+.00001);
+   if(b.events.some(e=>e.type==='punch'||e.type==='down')){
+    assert.equal(b.punch,.46);impact=true;
+   }
+  }
+  assert.equal(impact,d<2);assert.equal(b.missed,!impact);
+ }
+ const b=new Boxing('road',[[0,-1],[.06,1.27]],()=>{});
+ const h={x:0,n:0,dir:0};
+ b.tick(1/rate,h,{heavy:true});
+ assert.equal(b.foe.i,1);
+ const c=new Boxing('road',[[-1.2,0]],()=>{});
+ c.tick(1/rate,h,{heavy:true});
+ assert(Math.abs(h.dir)<.6);
+}
+console.log('Attack assistance caps, target direction, misses and contact frames verified.');
 for(const rate of [16,30,60,120]){
  const dt=1/rate,h={x:0,n:0,dir:0},free=()=>{};
  function advance(b,t,input){for(let i=0;i<t*rate;i++)b.tick(dt,h,input)}

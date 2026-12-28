@@ -78,7 +78,19 @@ export function makeStreet(scene,pavilion,monk,shadow,soil,reduced){
     horn.volume=.78;voices.volume=wind?0:.42;
     for(const a of [horn,voices])a.currentTime=0;
   }
-  let fear=0;
+  let fear=0,called=false;
+  // Use only locally installed Mandarin voices. A missing voice is not
+  // a reason to hold the cut, issue network requests or replay the call.
+  function call(){
+    const synth=window.speechSynthesis;
+    if(!synth||synth.speaking||synth.pending||!window.SpeechSynthesisUtterance)return;
+    const voice=synth.getVoices().find(v=>v.localService&&/^zh[-_](CN|Hans)/i.test(v.lang)
+      &&/Kangkang|Yunxi|Yunjian|Li-mu|Li Mu|Binbin|康康|云希|云健|李慕|斌斌/i.test(v.name));
+    if(!voice)return;
+    const cue=new SpeechSynthesisUtterance('智深！');
+    cue.voice=voice;cue.lang=voice.lang;cue.rate=.94;cue.pitch=.79;
+    synth.speak(cue);
+  }
   function tick(b,time,dt){
     lane(time);
     fear=b.alarm?min(1,fear+dt*3.4):0;
@@ -88,6 +100,8 @@ export function makeStreet(scene,pavilion,monk,shadow,soil,reduced){
     contact.position.set(b.bx+.21*b.down,.012,b.bz-.70*b.down);
     contact.scale.y=1+1.58*b.down;
     food(b);ink(b);
+    if(!b.finished)called=false;
+    else if(!called){called=true;call()}
     const quiet=b.finished?0:1;
     horn.volume=.78*quiet;
     voices.volume=(.42-fear*.25)*ease(b.wind,.77,1.72)*quiet;
