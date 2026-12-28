@@ -38,6 +38,5 @@ try{
   const seq=action==='walk'?[0,.08,.16,.24,.32,.40]:action==='drink'?[0,.5,1,1.5,2,2.5]:[0,.2,.34,.46,.62,.81];
   const data=await page.evaluate(([a,s])=>trace(a,s),[action,seq]);
   writeFileSync('review/'+action+'.jpg',Buffer.from(data,'base64'));
-  for(const part of data.match(/.{1,6000}/g))console.log('PLATE '+action+' '+part);
  }
 }finally{await browser.close()}

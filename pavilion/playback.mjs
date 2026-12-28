@@ -8,7 +8,7 @@ import * as T from 'three';
 import {makeMonk} from './src/monk.js';
 const scene=new T.Scene(),m=makeMonk(),cam=new T.OrthographicCamera(-1.36,1.36,1.28,-1.28,.1,12);
 const stage=document.querySelector('canvas'),r=new T.WebGLRenderer({canvas:stage,antialias:true});
-r.setSize(960,300,false);
+r.setSize(960,300,false);r.setScissorTest(true);
 const sun=new T.DirectionalLight(0xffeed6,2.2);
 sun.position.set(-2,4,3);
 scene.add(m.root,new T.GridHelper(10,40,0xa99981,0xcbbda9),sun,new T.HemisphereLight(0xfffaff,0xcbb18e,1.89));
@@ -27,7 +27,7 @@ function draw(t){
    const z=m.root.position.z;
    cam.position.set(5*Math.sin(angle),1.42,z+5*Math.cos(angle));
    cam.lookAt(0,.94,z);
-   r.setViewport(j*320,0,320,300);r.render(scene,cam);
+   r.setViewport(j*320,0,320,300);r.setScissor(j*320,0,320,300);r.render(scene,cam);
  }
  form.elements.frame.value=p*100;
  document.querySelector('output').value=Math.round(p*duration*1000)+' ms';
@@ -72,8 +72,18 @@ try{
   for(let i=0;i<5;i++){
    await page.waitForTimeout(110/+speed);
    const name='replay'+speed.replace('.','')+'-'+i;
-   const shot=await page.screenshot({path:'review/'+name+'.jpg',quality:72});
-   for(const part of shot.toString('base64').match(/.{1,6000}/g))console.log('PLATE '+name+' '+part);
+   await page.screenshot({path:'review/'+name+'.jpg',quality:72});
+   const counts=await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>{
+     const gl=document.querySelector('canvas').getContext('webgl2');
+     const data=new Uint8Array(320*190*4);
+     resolve([0,1,2].map(i=>{
+       gl.readPixels(i*320,75,320,190,gl.RGBA,gl.UNSIGNED_BYTE,data);
+       let n=0;for(let j=0;j<data.length;j+=4)if(data[j+1]<135)n++;
+       return n;
+     }));
+   })));
+   if(counts.some(n=>n<1000))throw Error('Missing camera '+counts);
+   console.log(name,counts);
   }
  }
 }finally{await browser.close()}

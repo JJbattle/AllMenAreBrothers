@@ -15,9 +15,7 @@ try {
   const step=n=>page.evaluate(n=>stepGame(n),n);
   const input=(id,key)=>hasTouch?page.tap('#'+id):page.keyboard.press(key);
   async function shot(id){
-   const data=await page.screenshot({path:'review/'+width+'-'+id+'.jpg',quality:75});
-   if(['seat','strike0','strike1','strike2','first','second','stairs','earlyWake','stop','hold','heavy4','roof','echo','duel','gate','wake','court','line'].includes(id))
-    for(const part of data.toString('base64').match(/.{1,6000}/g))console.log('PLATE '+width+'-'+id+' '+part);
+   await page.screenshot({path:'review/'+width+'-'+id+'.jpg',quality:75});
   }
   await shot('seat');
   if(hasTouch)await page.tap('#act');else await page.click('#act');

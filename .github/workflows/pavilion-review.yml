@@ -17,29 +17,9 @@ jobs:
           node-version: 22
       - run: cd pavilion && npm ci && npm test
 
-  bundle:
+  camera-test:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: |
-          cd pavilion
-          npm ci && npm run build
-          echo "OFFLINE-HTML $(git hash-object dist/index.html)"
-          base64 -w 6000 dist/index.html | sed 's/^/BUNDLE /'
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wutai-offline
-          path: pavilion/dist/index.html
-  motion:
-    if: contains(github.event.head_commit.message, '[motion]')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 6
+    timeout-minutes: 8
     defaults:
       run:
         working-directory: pavilion
@@ -51,44 +31,4 @@ jobs:
         with:
           node-version: 22
       - run: npm ci && npm install --no-save --package-lock=false playwright@1.56.1
-      - run: sudo apt-get install -y fonts-noto-cjk || true
-      - run: mkdir review && node plates.mjs && node playback.mjs
-        env:
-          SYSTEM_CHROME: "1"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: motion
-          path: pavilion/review/
-  review:
-    if: contains(github.event.head_commit.message, '[review]')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        width: [960,390,844]
-    env:
-      WIDTH: ${{ matrix.width }}
-    defaults:
-      run:
-        working-directory: pavilion
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-      - run: npm ci && npm run build
-      - run: |
-          mkdir -p review
-          cp dist/index.html review/
-          npm install --no-save --package-lock=false playwright@1.56.1
-          timeout 60 sudo apt-get install -y fonts-noto-cjk || true
-          node build.mjs --inspect
-          node review.mjs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: pavilion-review-${{ matrix.width }}
-          path: pavilion/review/
+      - run: node playback.mjs
