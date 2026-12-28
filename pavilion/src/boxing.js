@@ -170,8 +170,8 @@ export class Boxing{
     const lesson=stage==='drill'||stage==='post';
     const d=dist(h,foe),ahead=cos(angle(h,foe)-h.dir);
     // No pursuit while charging. The lesson has its own short approach.
-    this.assist=lesson?.56:input.move!=null||ahead<.12||d>(big?2.52:2.12)?0:
-      action==='grab'?.42:action==='heavy'?.23:.14;
+    this.assist=action==='grab'?0:lesson?.56:input.move!=null||ahead<.12||d>(big?2.52:2.12)?0:
+      action==='heavy'?.23:.14;
      this.action=action;this.foe=foe;this.punch=.001;
      this.consumed=true;
      this.beat=action==='jab'?(this.resume??(this.chain?(this.beat+1)%4:0)):3;
@@ -195,7 +195,8 @@ export class Boxing{
    if(t<.46&&foe.hp){
      const end=min(.46,this.punch);
      turnTo(h,foe,(end-t)*(this.lock?6.4:input.move!=null?5.4:3.85));
-     const step=this.assist*(ramp(end,.06,.43)-ramp(t,.06,.43));
+     // A catch retains its existing reach during an incoming spear thrust.
+     const step=grab?dt*2.9:this.assist*(ramp(end,.06,.43)-ramp(t,.06,.43));
      if(step>0&&cos(angle(h,foe)-h.dir)>.66){
       const x=h.x,n=h.n;
       approach(h,foe,step,big?1.36:1.02);this.limit(h);

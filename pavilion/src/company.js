@@ -98,7 +98,7 @@ export function company(scene,temple,pavilion){
   focus.visible=aim.visible=false;marks.clear();
  }
  function reset(){
-  walk=0;woodsman.root.visible=false;clear();pavilion.collapse(0);
+  walk=0;woodsman.root.visible=false;clear();pavilion.collapse?.(0);
   temple.shell.userData.open=0;urn.topple(false);fallenShadow.visible=false;
   for(let i=0;i<2;i++){
    const m=statues[i];resetGuardian(m);temple.artShadows[i].visible=true;m.weapon.rotation.set(0,0,0);m.arm.rotation.set(0,0,0);m.head.rotation.set(0,0,0);m.position.set(i?4.5:-4.5,0,2.5);m.rotation.set(0,i?-.1:.1,0);

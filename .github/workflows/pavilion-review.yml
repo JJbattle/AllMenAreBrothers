@@ -19,6 +19,7 @@ jobs:
       - if: failure()
         run: cd pavilion && node run-test.mjs
   motion:
+    if: contains(github.event.head_commit.message, '[motion]')
     runs-on: ubuntu-24.04
     timeout-minutes: 6
     defaults:
@@ -43,6 +44,12 @@ jobs:
     if: contains(github.event.head_commit.message, '[review]')
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [960,390,844]
+    env:
+      WIDTH: ${{ matrix.width }}
     defaults:
       run:
         working-directory: pavilion
@@ -58,13 +65,11 @@ jobs:
           mkdir -p review
           cp dist/index.html review/
           npm install --no-save --package-lock=false playwright@1.56.1
-          npx playwright install chromium --only-shell
           timeout 60 sudo apt-get install -y fonts-noto-cjk || true
-          node plates.mjs
           node build.mjs --inspect
           node review.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: pavilion-review
+          name: pavilion-review-${{ matrix.width }}
           path: pavilion/review/

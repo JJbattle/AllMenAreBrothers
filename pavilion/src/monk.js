@@ -584,7 +584,7 @@ export function makeMonk(){
       pelvis.position.x+=.034*hit.side*(wind-reach)+.036*hurt;
       const {drive,coast,street,heavy}=stance;
       const flinch=fight.flinch||0;
-      const load=heavy?.077:fight.inner?.025:.046;
+      const load=heavy?.088:fight.inner?.025:.046;
       const arc=street?reach:drive*.67+reach*.33;
       pelvis.position.z=hit.drive*arc-load*wind-.042*hurt+.044*coast;
       pelvis.position.y-=heavy?.04*wind+.028*trail:0;
@@ -728,13 +728,13 @@ export function makeMonk(){
       shin.scale.x=shin.scale.z=1-.064*tucked;
       const shoulder=V(s*.285,.521,-.011);
       if(stance&&!stance.street&&!fight.shared&&!fight.staff&&!fight.finish&&!fight.grip){
-        const weight=s===stance.hit.side?1:-.4;
-        shoulder.z+=weight*(.058*stance.drive-.037*stance.wind);
+        const weight=s===stance.hit.side?1.0:-.4;
+        shoulder.z+=weight*(.032*stance.drive-.037*stance.wind);
         shoulder.y-=.034*stance.wind+.019*stance.trail;
       }
-      const wrist=V(s*(.456+.025*walk),-.069+.085*walk+.012*breath,
+      const wrist=V(s*(.456+.025*walk),-.069+.061*walk+.012*breath,
         .116-.279*walk*cos(phase));
-      const pole=V(.65*s,.02,-.65);
+      const pole=V((.58-.29*walk)*s,-.21,-.81);
       if(s<0){
         wrist.lerp(grip,sit);
         wrist.z+=.219*sin(PI*sit);

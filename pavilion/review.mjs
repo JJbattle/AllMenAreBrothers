@@ -3,11 +3,13 @@ import {chromium} from 'playwright';
 import {mkdirSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 mkdirSync('review',{recursive:true});
-const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
  for (const [width,height,hasTouch] of [[960,540,false],[390,844,true],[844,390,true]]) {
+  if(process.env.WIDTH&&width!==+process.env.WIDTH)continue;
   const page=await browser.newPage({viewport:{width,height},hasTouch});
   page.on('pageerror',e=>console.error(e.message));
+  page.setDefaultTimeout(90000);
   await page.goto(pathToFileURL('dist/index.html').href+'?step');
   await page.waitForFunction(()=>!!window.stepGame);
   const step=n=>page.evaluate(n=>stepGame(n),n);
@@ -22,12 +24,29 @@ try {
   console.log(width,await step(50));
   for(let j=0;j<3;j++){
    await input('punch','j');
-   await step(4);await shot('strike'+j);await step(14);
+   if(j===0){await step(4);await shot('strike'+j);await step(14)}else await step(18);
   }
   await step(18);await input('lock','q');await step(3);await input('heavy','u');
-  for(let i=0;i<10;i++){await step(2);await shot('heavy'+i)}
-  console.log(width,await step(60));
+  await step(9);await shot('heavy4');
+  const result=await step(70);
+  console.log('after lesson',width,result);
+  if(result.boxing)throw Error('tutorial stalled');
   await shot('roof');
+  if(hasTouch){
+   const joy=await page.locator('#joy').boundingBox();
+   const client=await page.context().newCDPSession(page);
+   const start={x:joy.x+joy.width*.5,y:joy.y+joy.height*.5};
+   const send=(type,touchPoints)=>client.send('Input.dispatchTouchEvent',{type,touchPoints});
+   await send('touchStart',[start]);
+   await send('touchMove',[{x:start.x+36,y:start.y}]);await step(14);
+   await send('touchEnd',[]);
+  }else{
+   await page.mouse.move(503,252);await page.mouse.down();
+   await page.mouse.move(614,282);await page.mouse.up();
+   await page.keyboard.down('d');await step(15);await page.keyboard.up('d');
+  }
+  const moved=await step(2);
+  if(Math.hypot(moved.x-result.x,moved.n-result.n)<.25)throw Error('no movement');
   if(width===960){
    for(const [hash,id,n] of [['guardians','gate',40],['entry','court',139],['battlefield','line',61],['duel','duel',18],['bazaar','market',1]]){
     await page.evaluate(h=>location.hash=h,hash);

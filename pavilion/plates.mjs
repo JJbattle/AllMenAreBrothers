@@ -10,7 +10,7 @@ try{
  import {makeMonk} from './src/monk.js';
  const r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
  r.setSize(224,256);
- const scene=new T.Scene(),cam=new T.OrthographicCamera(-1,1,1.143,-1.143,.01,10);
+ const scene=new T.Scene(),cam=new T.OrthographicCamera(-1.28,1.28,1.463,-1.463,.01,10);
  scene.background=new T.Color(0xe6e2d7);
  const key=new T.DirectionalLight(0xffecd4,2.1);key.position.set(-2,4,3);
  scene.add(key,new T.HemisphereLight(0xfffaff,0xcbb18e,1.89));
