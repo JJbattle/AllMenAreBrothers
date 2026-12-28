@@ -6,11 +6,13 @@
 
 **《半山酒亭望云水》**　已通过的全局美术基准 · 1672 × 941 · [查看原图与场景说明](./art/approved/README.md)
 
-## 试玩 0.11.10 · 从半山酒亭到殿前酒醒
+## 体验分支 0.11.11 · 从半山酒亭到殿前酒醒
 
-[下载单文件网页版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html) · [实现、测试与版本记录](./pavilion/README.md)
+[下载单文件网页版](https://github.com/JJbattle/AllMenAreBrothers/actions/runs/52303823296/artifacts/18053826196) · [实现、测试与版本记录](./pavilion/README.md)
 
-用支持 WebGL 2 的浏览器打开 HTML。饮罢起身，点按 J 练拳，Q 锁定亭柱，U 重拳震亭。按右下角路引分段上山，石台和山门都要先交手。书册可直达山门、首院、边疆、鲁达、菜市和酒醒。
+[专项对照与遗留问题](./pavilion/docs/v01111/README.md)
+
+请登录 GitHub 下载并解压测试附件，分支 dist 仍为旧版。用支持 WebGL 2 的浏览器打开 HTML。饮罢起身，点按 J 练拳，Q 锁定亭柱，U 重拳震亭。按右下角路引分段上山，石台和山门都要先交手。书册可直达山门、首院、边疆、鲁达、菜市和酒醒。
 
 - WASD 移动，拖动环顾。J 逐段出拳，第二至四段可按住蓄力、松手终结，U 重拳，K 踏步，Q 切换锁定。手机用摇杆与同名按钮。
 - 按住 L 硬架。架住后继续按住 L 点 J 迸发，或松开 L 点 J 接左摆。用 K 闪过来招接踏击，用 U 抢断起手接冲拳。看出拳键的金边和招名，及时按下。

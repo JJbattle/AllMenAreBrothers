@@ -1,10 +1,16 @@
-# 从半山酒亭到殿前酒醒 · 网页原型 0.11.10
+# 从半山酒亭到殿前酒醒 · 网页原型 0.11.11
 
-[下载离线版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html)　·　[对照原画](../art/approved/半山酒亭望云水.png)　·　[对照平面](../docs/level-layout/sheets/Wutai-01.svg)
+[下载离线版](https://github.com/JJbattle/AllMenAreBrothers/actions/runs/52303823296/artifacts/18053826196)　·　[对照原画](../art/approved/半山酒亭望云水.png)　·　[对照平面](../docs/level-layout/sheets/Wutai-01.svg)
 
 ![半山亭靠西崖，来路从左下接入，练拳空地直接通往右侧上山阶](./docs/v05/opening.webp)
 
 在左下方，来路贴着石壁转入半山亭。鲁智深坐在临崖的短凳上，能看见山下大街、溪桥和远处的田地。起身后穿过空地，右侧就是上山石阶。
+
+## 0.11.11 · 酒亭与动作试排
+
+先看饮酒、起身、连续出拳和重拳打柱。注意后脚蹬地、髋肩先后转动、空挥收势和倒亭后的石凳。用书册选「菜市口」复查三次输入与停拳。沿途醉意从四角向内加深，进入战场后消退。追身距离和跟随镜头仍在试调。
+
+[专项对照与遗留问题](./docs/v01111/README.md) 收录动作连续帧、横竖屏截图、回归范围和复查方法。本分支使用 GitHub 测试附件，登录下载后解压。跟踪的 dist/index.html 仍是 0.11.10。附件过期后可执行 `npm ci` 和 `npm run build` 重新生成。
 
 ## 0.11.10 · 方丈袈裟
 
