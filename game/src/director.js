@@ -14,7 +14,7 @@ export function director(camera, model){
  let lens=40,previous='',impact=0,epoch=0,orbit=west,activeThrow,throwAngle
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
  function event(e){
-  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:.077,block:.047,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.125,drum:.042,blow:.094,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
+  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:.077,block:.047,knock:.086,chip:.13,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.125,drum:.042,blow:0,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
   if(strength&&!reduce){impact=strength;epoch=0}
   if(!reduce&&['clasp','brace','staffLand'].includes(e.type)){
    impact=e.type==='clasp'?.064:e.type==='brace'?.045:.024;epoch=0
@@ -25,7 +25,8 @@ export function director(camera, model){
   // Let the kicked man's weight leave the ground before looking for the
   // next threat. On the final blow this also delays the cut to the escape.
   if(p==='wake'||p==='end'){
-    frameWake(camera,p==='end'?6.7:t,reduce)
+    // Cut back to the wounded men once the elder is in the doorway.
+    frameWake(camera,p==='end'||t>=4.38?3.26:t,reduce)
     previous='temple'
     return previous
   }
@@ -143,14 +144,17 @@ export function director(camera, model){
    eye=P(h,1.75+.38*rise).add(V(3.84,0,.5))
    aim=V(-9.3,mix(11.9,11.18,rise),-44);angle=49+4*rise
   }else if(p==='awaken'){
-   if(t<1.98){
-    shot='challenge'
-    const q=smooth((t-.44)/1.32)
-    eye=move(head,1.97-.56*q,-.49+.17*q,-1.21+.13*q)
-    aim=head.clone().add(V(-.24,-.24+.15*q,0));angle=44-7*q
+   if(t<2.85){
+    shot='knocking';eye=V(-5.72,10.5,-40.6);aim=P(h,1.23);angle=42
+   }else if(t<3.78){
+    shot='statue';eye=V(-6.36,11.74,-46.8);aim=V(-10,12.8,-48.5);angle=(camera.aspect<1?39:28)-5*(t-2.85)
+   }else if(t<4.35){
+    closeFace('challenge',.6,0)
+   }else if(t<7.2){
+    shot='parry';eye=V(-4.16,11.07,-49.42);aim=V(-8.33,10.97,-47.23);angle=camera.aspect<1?72:49
    }else{
     shot='leap'
-    const k=smooth((t-2.29)/.81)
+    const k=smooth((t-7.69)/.81)
     eye=V(-.92+1.26*k,10.41-.35*k,-44)
     aim=V(-8.6,11.35+.28*Math.sin(Math.PI*k)-.38*k,-44);angle=51+5*k
    }
@@ -196,6 +200,7 @@ export function director(camera, model){
    angle=52+3*pass;speed=11
   }else if(p==='drums'&&t>.45){
    closeFace('search',smooth((t-.45)/1.8),mix(-.27,.27,t/2.3))
+   aim.y+=7*smooth((t-1.77)/1.39)
   }else if(s.environment==='temple'&&flight?.flight?.crash&&(!carrying||h.t>.38)){
    // Cut on the turn of the hips. Stay on this side of the throw until
    // the vessel rings, including the first drum before the close-up.
@@ -213,7 +218,7 @@ export function director(camera, model){
    const k=smooth(t/2)
    shot='line'
    eye=P(h,1.83+k*.42).add(V(4.38,0,.59))
-   aim=P(h,1.34).add(V(-4.25,0,0));angle=41
+   aim=P(h,1.34).add(V(-4.25,17*(1-smooth(t/1.12)),0));angle=41
   }else if(p==='rival'){
    const q=smooth(t/3.3)
    if(t<2.88){shot='emerge';eye=V(-20.5,10.24,-44.8);aim=P(s.rival,1.27);angle=25+8*q}
@@ -246,10 +251,23 @@ export function director(camera, model){
    eye=aim.clone().addScaledVector(side,4.06-.53*w)
    eye.y=h.y+1.57+.48*w
    angle=42;speed=11
-  }else if(p==='seize'||p==='fist'&&t<.24){
-   const lean=smooth((p==='seize'?t:1.04+t)/1.28)
+  }else if(p==='seize'){
+   const lean=smooth(t/1.04)
    shot='seize';eye=move(P(h),1.58-.17*lean,1.48+.15*lean,2.74-.68*lean)
    aim=move(P(h),.74,.92-.18*lean);angle=43
+  }else if(p==='daze'||p==='accuse'){
+   const dazed=p==='daze',u=smooth(t/1.34)
+   shot=dazed?'drunk':'accusation'
+   aim=head.clone().add(V(0,-.019,0))
+   eye=move(aim,dazed?.73-.17*u:.88-.1*u,dazed?-.49+.07*u:-.52,dazed?-.16+.13*u:-.28)
+   angle=dazed?28:32
+  }else if(p==='recognize'){
+   const u=smooth(t/1.27)
+   shot='butcher'
+   aim=s.rival.facePoint?.clone()||move(P(h),.56,.51)
+   aim.y-=.018
+   eye=move(aim,.20-.055*u,.60-.064*u,-.071)
+   angle=35;speed=22
   }else if(p==='fist'||p==='final'&&s.punches===3||p==='halt'&&t<.11){
    const hand=model.point('right')
    const falling=p!=='fist'
@@ -258,11 +276,11 @@ export function director(camera, model){
    // beneath the hand only in the last few frames before the call.
    eye=falling?move(hand,.47,.63,-.19):move(hand,.51,.48,-.32)
    aim=hand.clone().add(V(0,falling?-.055:-.03,0));angle=falling?31:30;speed=74
-  }else if(p==='recognize'||p==='final'){
-   const pull=p==='recognize'?1-smooth(t/1.45):0
+  }else if(p==='final'){
+   const pull=.38*(1-smooth(t/.58))
    const hit=h.action==='slam'?smooth(h.t/.26)*(1-smooth((h.t-.34)/.16)):0
    shot='street';eye=move(P(h),1.63+.28*pull+.49*hit,1.4+.95*hit,-2.82-.56*pull+.94*hit)
-   aim=move(P(h),.6+.11*hit,.96-.22*hit)
+   aim=move(P(h),.6+.11*hit,.96-.32*hit)
    angle=42+3*pull;speed=14
   }else if(p==='halt'){
    if(t<1.63)closeFace('shock',smooth(t),-.16)
@@ -378,7 +396,7 @@ export function director(camera, model){
     eye.x=clamp(eye.x,-31.6,-13.1);eye.z=clamp(eye.z,-52,-36)
   }
   if(p==='ink'){eye.x=Math.max(eye.x,-7.82);eye.z=clamp(eye.z,-49.2,-38.8);impact=0}
-  const hardCut=shot!==previous||dt===0
+  const hardCut=shot!==previous||dt===0||p==='final'&&s.hitAge===0
   const alpha=hardCut||p==='ink'?1:s.lag>0?0:1-Math.exp(-speed*dt)
   position.lerp(eye,alpha);focus.lerp(aim,alpha);lens=mix(lens,angle,alpha)
   previous=shot
@@ -387,7 +405,10 @@ export function director(camera, model){
   camera.position.y+=impact*Math.cos(epoch*94)
   camera.position.x+=impact*Math.sin(epoch*77)
   camera.fov=lens-impact*9
-  camera.lookAt(focus);camera.updateProjectionMatrix()
+  camera.lookAt(focus)
+  if(!reduce&&p==='daze')camera.rotateZ(.036*Math.sin(t*3.7)*smooth(t/.52))
+  if(!reduce&&p==='recognize')camera.rotateZ(-.046*(1-smooth(t/.97)))
+  camera.updateProjectionMatrix()
   return shot
  }
  return {event,update}

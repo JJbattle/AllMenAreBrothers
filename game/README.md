@@ -11,6 +11,17 @@
 
 第 25 版按最新参考改为一人高的三檐塔式香炉。第 24 版宽腹炉保留在提交 `4f5802a`。同站 `/ink-review/` 收录正式游戏实机截图。第 23 版引入 C 版场景，可从提交 `1dd70d0` 恢复。第 22 版首页为原始灰衣版，公开源码可从提交 `9d88c82` 恢复。皴染试验保存在分支 `archive/ink-study-0.12.0`，对应提交 `ae1543f`。
 
+## R2 本地候选版
+
+R2 从第 26 版 `470855e` 开始，保留三檐香炉、逐招教学、亭塌落稳再起歌、就近招架和两次撞炉。站点发布记录仍见 [baseline.json](./baseline.json)。本分支用 [candidate.json](./candidate.json) 核验构建物，运行 `node game/verify.mjs --candidate`，也可在最后附上离线 HTML 路径。
+
+- **叫门**　敲两下门，鲁智深扭头骂金刚。等刀劈下时按 K 或点「蹬」，架偏刀锋后两将才跳下。观战会代按。
+- **入院**　列阵时响钟。第三名败者撞炉，炉身摇晃。第六名败者撞倒炉子，第一声鼓响。切到鲁智深寻声的脸时潮声进来，镜头再随目光上仰。
+- **认人**　按倒军官后先看鲁提辖的脸。醉眼失焦，眨眼，再从他的视角看清郑屠。切回鲁提辖喝出「是你这厮！」后才给拳头特写。三次分别按住 J 或「拳」蓄力，松手挥拳。前两拳在接触时定格，人物与街市转为水墨，油酱和锦帛留彩。第三拳被「智深！」叫停。效果由 [memory.js](./src/memory.js) 按实时画面和打点绘制。
+- **酒醒**　智真走到门口合掌，先听一声喘息，再看见全院。六名倒地僧人错开八次反应，呻吟跟着各自的动作和左右位置走。
+
+[foley](./foley/) 是单声道 22050 Hz 有符号 16 位小端 PCM。中文短句及「哎呦、嘿呦、哎呀」由原有 Windows 康康朗读，预先录入以便离线播放和叠声。court.pcm 是 Sound 生成的无台词群演音效。游戏和录制均由 Web Audio 混为立体声。
+
 ## 练拳与攻防
 
 第 26 版合入逐招练拳、巡山僧攻防、败退与两次撞炉，保留第 25 版的三檐香炉。练拳时四招分别用时 0.86、0.96、1.02 和 1.08 秒。蓄势、送劲和收步延长，实战时序独立。
@@ -23,7 +34,7 @@
 
 用 `node game/verify.mjs game/dist/index.html` 校验正式发布文件。运行 `node game/test.mjs` 检查 30、60、120 帧的流程、过早输入、按距离交接招架、反击、破防与两次撞炉。已安装 Playwright 和 Chromium 时，用 `node game/combat-check.cjs` 测试键盘，再设置环境变量 `MOBILE=1` 测试模拟触屏。可用 `NODE_PATH` 和 `CHROME_BIN` 指向已有的模块和浏览器。此检查先实际输入教学再切换至观战，保存逐段截图和关节坐标。
 
-另可用 `node game/live-keys.cjs` 打开普通离线入口，按真实时钟连续点按、长按和松开，直至山道两僧接敌。命令可选两个位置参数指定 HTML 和最终截图路径。使用 `node game/record.cjs` 录制无界面全关试演，需同样的 Playwright 环境和 FFmpeg，可指定 `FFMPEG` 路径。默认输出在 `game/dist/recording/`，录入游戏内山歌与音效，系统朗读不录入。
+另可用 `node game/live-keys.cjs` 打开普通离线入口，按真实时钟连续点按、长按和松开，直至山道两僧接敌。命令可选两个位置参数指定 HTML 和最终截图路径。使用 `node game/record.cjs` 录制无界面全关试演，需同样的 Playwright 环境和 FFmpeg，可指定 `FFMPEG` 路径。默认输出在 `game/dist/recording/`，录入游戏内山歌、音效和预录的系统朗读。
 
 ## 还原和测试
 
@@ -45,7 +56,7 @@ npm ci
 npm run import-assets -- /tmp/wutai-grey-original.html
 npm test
 npm run build
-npm run verify
+npm run verify -- --candidate
 ```
 
 - 首次导入先校验整个原包，只读出灰衣 GLB 和樵夫山歌，保存在 `private/`。模型和歌曲原件随原始离线包及私有站点源码保存，不在公开 Git 仓库中单独分发。

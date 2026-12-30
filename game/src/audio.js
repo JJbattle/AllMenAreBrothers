@@ -1,8 +1,16 @@
+import court from '../foley/court.pcm'
+import gate from '../foley/gate.pcm'
+import accuse from '../foley/accuse.pcm'
+import call from '../foley/call.pcm'
+import ouch from '../foley/ouch.pcm'
+import aiya from '../foley/aiya.pcm'
+import heiyo from '../foley/heiyo.pcm'
+
 // Offline Foley. Each cue is excited by the simulation, including the three
 // drum strokes and the cut to silence before the interrupted third punch.
 export function createAudio(offline=null) {
   let ctx, master, space, echoes, noise, breeze, surf, grit;
-  let enabled=true, paused=false, phase='intro', ownSpeech=null, surge=false;
+  let enabled=true, paused=false, phase='intro', surge=false;
   let boots=-1, lastContact=-1, cue=0, lastStep=-1, planted=null;
   const clamp=x=>Math.max(0,Math.min(1,x));
   const now=()=>offline?offline.time:ctx.currentTime;
@@ -61,43 +69,60 @@ export function createAudio(offline=null) {
       breeze=air(432,.59,.89);
       surf=air(128,.63,.65);
       grit=air(1840,.83,1.13);
-      // Allow the OS voice list to populate before the two late story cues.
-      if(!offline)globalThis.speechSynthesis?.getVoices();
     }
     if(!offline&&ctx.state==='suspended')ctx.resume().catch(()=>{});
   }
-  function cancelSpeech() {
-    if(ownSpeech)globalThis.speechSynthesis?.cancel();
-    ownSpeech=null;
-  }
   function mute() {
-    if(!enabled||paused)cancelSpeech();
+    if(!enabled||paused)stopVoices();
     if(ctx)glide(master.gain,enabled&&!paused?.76:0,.015);
   }
   function setEnabled(value){ enabled=!!value; if(enabled)unlock(); mute(); }
   function pause(value){ paused=!!value; if(!paused)unlock(); mute(); }
 
-  // Require both an installed local voice and an explicit male voice name.
-  // Never send lines to a remote provider or fall back to another language.
-  function speak(line,elder) {
-    if(offline)return;
-    const synth=globalThis.speechSynthesis;
-    if(!synth||!globalThis.SpeechSynthesisUtterance||synth.speaking||synth.pending)return;
-    const voice=synth.getVoices().find(v=>v.localService&&/^(zh(?:[-_](?:cn|hans))?|cmn)(?:$|[-_])/i.test(v.lang)
-      && !/[-_](tw|hk|mo)/i.test(v.lang)
-      && /kangkang|yun(?:xi|hao|yang|jian|feng|bo|ze|xia|ye|kai)|\bmale\b|康康|男声|男音|云希|云扬/i.test(v.name));
-    if(!voice)return;
-    const lineOut=new SpeechSynthesisUtterance(line);
-    lineOut.voice=voice;
-    lineOut.lang=voice.lang;
-    lineOut.pitch=elder?.92:.83;
-    lineOut.rate=elder?.76:.94;
-    lineOut.volume=elder?.72:.86;
-    ownSpeech=lineOut;
-    lineOut.onend=lineOut.onerror=()=>{ if(ownSpeech===lineOut)ownSpeech=null; };
-    try { synth.speak(lineOut); } catch { ownSpeech=null; }
+  // The same installed Mandarin reader as the original, rendered once so
+  // the short interjections can overlap without cancelling one another.
+  const clips={court,gate,accuse,call,ouch,aiya,heiyo}
+  const voices=new Set(),cache={}
+  const beds={
+    breath:['court',4.86,.71,.96,.92],
+    ouch:['ouch',0,.59,.96,.47],
+    strain:['court',1.89,1.48,.9,.95],
+    aiya:['aiya',0,.61,1.09,.32],
+    sigh:['court',6.09,1.26,1.03,1.34],
+    heiyo:['heiyo',0,.638,.84,.43],
+    wince:['court',.07,1.21,.82,.44],
+    settle:['court',4.07,.79,1.05,.48]
   }
-
+  function stopVoices(){
+    for(const source of voices)source.stop()
+    voices.clear()
+  }
+  function vocal(name,offset,length,rate,gain,pan=0,delay=0){
+    if(!cache[name]){
+      const b=clips[name],samples=new Int16Array(b.buffer,b.byteOffset,b.length/2)
+      const clip=ctx.createBuffer(1,samples.length,22050)
+      const channel=clip.getChannelData(0)
+      for(let i=0;i<samples.length;i++)channel[i]=samples[i]/32768
+      cache[name]=clip
+    }
+    const source=ctx.createBufferSource(),out=gainNode(0,master),stereo=ctx.createStereoPanner()
+    source.buffer=cache[name]
+    const start=at()+delay,len=Math.min(length,source.buffer.duration-offset)/rate
+    source.playbackRate.setValueAtTime(rate,start)
+    if(pan!==0)source.playbackRate.linearRampToValueAtTime(rate*.87,start+len)
+    stereo.pan.value=pan
+    source.connect(stereo).connect(out)
+    out.gain.setValueAtTime(0,start)
+    out.gain.linearRampToValueAtTime(gain,start+.018)
+    out.gain.setValueAtTime(gain,start+len*.82)
+    out.gain.linearRampToValueAtTime(0,start+len)
+    const echo=ctx.createDelay(.22)
+    echo.delayTime.value=.093+Math.abs(pan)*.042
+    out.connect(echo).connect(gainNode(.12,master))
+    voices.add(source)
+    source.onended=()=>voices.delete(source)
+    source.start(start,offset);source.stop(start+len)
+  }
   function envelope(volume,duration,attack,start,wet) {
     const out=gainNode(0,space);
     if(wet)out.connect(echoes);
@@ -375,6 +400,7 @@ export function createAudio(offline=null) {
         glide(space.gain,phase==='halt'||phase==='wake'||phase==='end'?.014:
           phase==='recognize'?.33:1,phase==='halt'?.009:.095);
         if(phase==='struggle')rustle(183,1027,.22,.92,.051,.23);
+        if(phase==='daze')rustle(113,62,.25,1.54,.04,.34);
         if(phase==='fist')rustle(215,750,.152,.56,.036,.215);
         if(phase==='front')rustle(88,334,.37,1.68,.001,.39,.82,true);
         break;
@@ -500,6 +526,12 @@ export function createAudio(offline=null) {
         step(.93,false,.222);
         break;
       case 'bronze': bronze();break;
+      case 'knock': gateImpact(false);break;
+      case 'taunt': vocal('gate',0,2,1.03,.68);break;
+      case 'chip': slam(.87);rustle(1300,154,.28,.64,.08);break;
+      case 'bell':
+        for(const [hz,amp] of [[132,.14],[268,.08],[407,.045],[716,.025]])mode(hz,hz*.995,amp,2.8,.009)
+        break;
       case 'drum': drum();break;
       case 'shut':
         rustle(307,118,.34,.618,0,.136,.85,true);
@@ -576,23 +608,23 @@ export function createAudio(offline=null) {
           rustle(2610,451,.29*(1-i*2.3),.12,i);
         }
         break;
-      case 'recognize': speak('是你这厮！',false);break;
-      case 'call': speak('智深。',true);break;
+      case 'recognize': vocal('accuse',0,1,.84,.95);break;
+      case 'groan':
+        vocal(...beds[e.sound],e.pan)
+        if(e.sound==='ouch')vocal('court',4.12,.79,.81,.44,e.pan,.32)
+        if(e.sound==='heiyo')vocal('court',4.87,.87,.9,.85,e.pan,.43)
+        break;
+      case 'call': vocal('call',0,.64,.77,.93);break;
     }
   }
   function update(state,dt,foot) {
     if(!enabled||paused||!ctx||!state?.hero)return;
     const h=state.hero,t=state.time,war=state.environment==='battle';
     const quiet=['intro','wake','halt','end','defeat','recognize','final'].includes(state.phase);
-    const tide=state.environment==='temple'||state.phase==='ram'||war;
+    const tide=(state.phase==='drums'&&surge)||war;
     const w=1+.198*Math.sin(t*.93)+.095*Math.sin(t*1.72);
-    // The deep swell arrives through the crack first. Higher surf follows
-    // as the leaves swing clear and fades only after crossing the threshold.
-    const inside=surge?clamp((-h.x-7.24)/9.36):0;
-    const gap=surge?1-clamp(state.door??0):0;
-    const crest=clamp(1-4.45*Math.abs(inside-.195));
-    const undertow=clamp(1-3.67*Math.abs(inside-.67));
-    const wave=gap*(.16+.83*crest+.39*undertow)*(.94+.12*Math.sin(t*4.7));
+    const gap=surge?1:0
+    const wave=gap*(.16+.45*Math.exp(-Math.abs(state.elapsed-.92)*1.4))
     const wash=tide?(.071+.064*state.smoke+.142*state.dust)*w:.019;
     glide(breeze,quiet?0:w*(war?.086:state.phase==='drink'?.032:.052)+wave*.237,surge?.14:.35);
     glide(surf,quiet?0:wash+wave*.56,surge?.085:.21);
@@ -646,5 +678,5 @@ export function createAudio(offline=null) {
       if(state.elapsed-time<=Math.max(.06,dt))play();
     }
   }
-  return {unlock,setEnabled,event,update,pause,get context(){return ctx}};
+  return {unlock,setEnabled,event,update,pause,stopVoices,get context(){return ctx}};
 }

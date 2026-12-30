@@ -9,6 +9,7 @@ import {createFX} from 'app/fx.js'
 import {createAudio} from 'app/audio.js'
 import {createSong} from 'app/song.js'
 import {makeEntrances} from 'app/entrances.js'
+import {createMemory} from 'app/memory.js'
 import {director} from 'app/director.js'
 
 const $=id=>document.getElementById(id)
@@ -18,7 +19,7 @@ const coarse=matchMedia('(pointer:coarse)').matches||uri.searchParams.has('touch
 const canvas=$('view')
 const renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance',preserveDrawingBuffer:testing})
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(41,1,.038,172)
-const offline=testing&&uri.searchParams.has('record')?{time:0,context:new OfflineAudioContext(1,48000*180,48000)}:null
+const offline=testing&&uri.searchParams.has('record')?{time:0,context:new OfflineAudioContext(2,48000*180,48000)}:null
 const audio=createAudio(offline)
 const song=createSong(assets.woodsong,offline)
 delete assets.woodsong
@@ -29,6 +30,7 @@ const [world,source]=await Promise.all([loading,new GLTFLoader().parseAsync(byte
 if(offline)await song.ready
 const hero=createHero(source);scene.add(hero.root)
 const fit=fitStrike(hero)
+const memory=createMemory(renderer,scene,camera,hero)
 const film=director(camera,hero),fx=createFX(scene,hero)
 const stage=new Stage()
 const entrances=makeEntrances()
@@ -110,6 +112,7 @@ function updateActors(dt){
   }
   const pose=entrances.pose(s,a)
   render.root.visible=true;render.update(onSurface(pose),dt)
+  if(a.kind==='zheng')a.facePoint=render.point('face')
   groundFeet(render,pose,false)
   if(a.kind==='soldier'&&a.flag==='enemy')a.tip=render.point('spearTip')
   if(a.kind==='luda'&&a.unarmed){
@@ -141,7 +144,7 @@ function pause(set){
  hud()
 }
 function reset(){
- song.reset()
+ audio.stopVoices();song.reset()
  paused=auto=false;audio.pause(false);Object.assign(stage,new Stage());clearMovement();short=flash=stone=0
  advance(0);paint()
 }
@@ -227,10 +230,12 @@ function lessonHint(s){
 }
 function hud(){
  const s=stage,p=s.phase,h=s.hero,t=s.elapsed,r=rooms[p],a=s.target
- const terminal=p==='end'||p==='defeat',intro=p==='intro',playing=!!r&&!s.duelFinish||p==='final'||p==='gate'
+ const terminal=p==='end'||p==='defeat',intro=p==='intro',playing=p==='awaken'||!!r&&!s.duelFinish||p==='final'||p==='gate'
  $('cover').hidden=!intro;$('hud').hidden=!r||paused||!!s.duelFinish||p==='ascent'&&t<.18
  $('pad').hidden=!coarse||paused||!playing||auto||p==='final'&&h.action!=='raise'
  $('pad').classList.toggle('final',p==='final')
+ $('pad').classList.toggle('parry',p==='awaken')
+ if(p==='awaken'&&(t<5.3||s.braced))$('pad').hidden=true
  $('pad').classList.toggle('practice',p==='learn')
  $('pad').classList.toggle('climb',tracks.includes(p))
  $('skip').hidden=auto||paused||!(p==='drink'||p==='learn'&&s.beat<6)
@@ -272,8 +277,12 @@ function hud(){
  if(p==='duel'&&a?.action==='guard')hint=coarse?'蹬开哨棒':'K 蹬开哨棒'
  else if(p==='duel'&&s.disarmed&&t<3.5)hint=coarse?'架住来拳，等他收势':'按住 L 接拳，等他收势'
  if(s.fighting&&h.action==='charge'&&h.charge>.9)hint=(coarse?'松手':'松开 J ')+['抡拳','抡拳','踏地','冲拳'][h.combo]
- if(auto)hint=playing&&!['final','gate','ascent'].includes(p)&&t<1.7?(coarse?'轻触画面接手':'按拳键接手'):''
- if(p==='recognize'&&t>.09)line='是你这厮！'
+ if(auto)hint=p!=='awaken'&&playing&&!['final','gate','ascent'].includes(p)&&t<1.7?(coarse?'轻触画面接手':'按拳键接手'):''
+ if(p==='awaken'){
+   if(t>=3.75&&t<5.31)line='连你也敢取笑俺！'
+   if(t>=5.3&&!s.braced)hint=coarse?'按「蹬」架开劈刀':'按 K　架开劈刀'
+ }
+ if(p==='accuse'&&t>.03)line='是你这厮！'
  if(p==='final'&&h.action==='raise'){
   hint=['第一拳','第二拳','第三拳'][s.punches]+'　'+(s.chargeHeld&&s.heldFor>=.24?'松开出拳':short>0?'再蓄一刻，等拳收紧':coarse?'按住「拳」蓄力':'按住 J 蓄力')
  }
@@ -282,12 +291,14 @@ function hud(){
  $('charging').hidden=!s.chargeHeld||paused
  $('charging').style.setProperty('--pct',h.charge)
  $('flash').style.background=hitTint;$('flash').style.opacity=flash
- const blink=p==='awaken'?smooth((t-1.75)/.19)*(1-smooth((t-2.01)/.18)):0
- $('blink').style.opacity=blink
+ const dust=p==='drums'?smooth((t-2.41)/.8):p==='front'?1-smooth(t/.74):0
+ $('blink').style.background=dust?'#b6a187':''
+ $('blink').style.opacity=dust
  const ink=p==='ink'?smooth(t/.2)*(1-smooth((t-.9)/.46)):0
- canvas.style.filter=blink?`blur(${blink*5.3}px)`:ink?`grayscale(${ink}) contrast(${1+ink*.36})`:stone>0?'contrast(1.16)':''
+ canvas.style.filter=ink?`grayscale(${ink}) contrast(${1+ink*.36})`:stone>0?'contrast(1.16)':''
 }
 function demo(s){
+ if(s.phase==='awaken'&&s.elapsed>=5.74&&!s.braced)s.press('kick')
  const h=s.hero
  if(s.phase==='learn'){
    if(h.action==='idle'&&s.elapsed>.31&&(!h.lessonHold||h.t>.32)){
@@ -365,11 +376,87 @@ resize()
 addEventListener('resize',()=>{resize();shot=film.update(stage,0);paint()})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause(true)})
 canvas.addEventListener('webglcontextrestored',()=>location.reload())
+
+// Transparent pigment pass. The scene and the HUD keep independent colour.
+function brushwork(){
+ const layer=document.createElement('canvas'),c=layer.getContext('2d')
+ layer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none'
+ canvas.after(layer)
+ const {sin,cos,PI}=Math,rand=i=>.5+.5*sin(i*173.451+1.97)
+ const hand={punch:'right',swing:'left',hook:'left',drive:'right',stamp:'stamp',kick:'foot'}
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+ let time=0,hit,trace=[],dirty=false
+ function event(e){
+   if(e.type==='phase'){
+     trace=[];hit=null
+   }
+   if(e.type==='hit')hit={...e,start:time}
+ }
+ function step(dt){
+   if(paused)return
+   time+=dt
+   const h=stage.hero,side=hand[h.action]
+   if(stage.phase==='intro'){hit=null;trace=[]}
+   trace=trace.filter(v=>time-v.start<.155)
+   if(side&&h.t/h.duration<.63&&stage.phase!=='awaken'){
+     const p=hero.point(side)
+     if(!trace.length||trace.at(-1).p.distanceTo(p)>.022)trace.push({p,start:time})
+   }
+ }
+ function draw(){
+   const h=stage.hero,charge=h.action==='charge'&&h.combo!==2
+   if(!charge&&!trace.length&&(!hit||time-hit.start>.33)){
+     if(dirty)c.clearRect(0,0,layer.width,layer.height)
+     dirty=false;return
+   }
+   const W=canvas.width,H=canvas.height
+   if(layer.width!==W||layer.height!==H){layer.width=W;layer.height=H}
+   dirty=true;c.clearRect(0,0,W,H)
+   const project=p=>{
+     const q=p.clone().project(camera)
+     return [(1+q.x)*W/2,(1-q.y)*H/2]
+   }
+   const unit=p=>H/(2*Math.tan(camera.fov*PI/360)*Math.max(.5,p.distanceTo(camera.position)))
+   function stroke(points,width,col,opacity){
+     c.beginPath();for(const [x,y] of points)c.lineTo(x,y)
+     c.lineWidth=width;c.strokeStyle=col;c.globalAlpha=clamp(opacity);c.stroke()
+   }
+   c.save();c.lineCap='round';c.lineJoin='round'
+   if(charge){
+     const fist=hero.point(h.combo===3?'right':'left'),[x,y]=project(fist),u=unit(fist)
+     for(let i=0;i<19;i++){
+       const k=(time*1.75+i*.385)%1,a=i*2.4+time*2.8,r=u*(.09+.31*(1-k))
+       const pts=Array.from({length:9},(_,j)=>[x+r*(1-j*.052)*cos(a+j*.092),y+.71*r*(1-j*.052)*sin(a+j*.092)])
+       stroke(pts,u*.027,i%3?'#203b40':'#fff6d8',.28*h.charge*sin(k*PI))
+       stroke(pts,u*.006,'#fffce7',.53*h.charge*sin(k*PI))
+     }
+   }
+   if(trace.length>1){
+     const points=trace.map(o=>project(o.p)),u=unit(trace.at(-1).p)
+     for(let i=0;i<12;i++){
+       const pts=points.map(([x,y],j)=>[x+u*.061*cos(i+j*.31),y+u*(i-6)*.016])
+       stroke(pts,u*(.012+rand(i)*.035),i%3?'#27464c':'#f9f2de',.13*(1-(time-trace.at(-1).start)/.155))
+     }
+   }
+   if(hit&&time-hit.start<.33){
+     const p=new T.Vector3(hit.x,hit.y,hit.z),[x,y]=project(p),u=unit(p),t=(time-hit.start)/.33
+     for(let i=0;i<16;i++){
+       const a=i*2.4,r=u*(.082+.48*Math.sqrt(t))*(.62+.6*rand(i))
+       const pts=Array.from({length:8},(_,j)=>[x+r*cos(a+j*.073),y+.78*r*sin(a+j*.073)])
+       stroke(pts,u*(.014+.043*rand(i)),i%2?'#fcf6dd':'#343f3d',.25*(1-t))
+     }
+   }
+   c.restore()
+ }
+ return {draw,event,step}
+}
+const pigment=brushwork()
+
 function events(){
  for(const e of stage.events){
-  film.event(e);fx.event(e);audio.event(e);song.event(e,stage)
+  pigment.event(e);film.event(e);fx.event(e);audio.event(e);song.event(e,stage)
   if(e.type==='short')short=1.33
-  if(['hit','blow','hurt','crack','breakGuard'].includes(e.type)){
+  if(['hit','hurt','crack','breakGuard'].includes(e.type)){
    stone=.075;flash=e.type==='hurt'?.32:.104;hitTint=e.type==='hurt'?'radial-gradient(transparent 30%,#b52616)':'#ffedc8'
   }
   if(testing&&e.type==='phase')historyLog.push(e.phase)
@@ -384,10 +471,14 @@ function advance(dt,controls){
  const delta=clamp(stage.time-clock,0,dt)
  updateActors(delta);shot=film.update(stage,dt)
  fx.update(stage,delta,camera);audio.update(stage,delta,hero.trailFoot)
- song.update(stage,delta)
+ song.update(stage,delta);pigment.step(dt)
  short=Math.max(0,short-dt);stone=Math.max(0,stone-dt);flash=Math.max(0,flash-2.85*dt)
 }
-function paint(){world.update(stage,camera,shot);hud();renderer.render(scene,camera)}
+function paint(){
+ world.update(stage,camera,shot);hud()
+ if(!memory.draw(stage,pots.get('zheng0')))renderer.render(scene,camera)
+ pigment.draw()
+}
 const historyLog=[]
 let then=performance.now()
 function tick(now){
@@ -407,8 +498,12 @@ if(testing){
    .map(([key,m])=>[key,...m.root.position.toArray()])},
   async pcm(){
     const recording=await offline.context.startRendering()
-    const channels=recording.getChannelData(0).subarray(0,Math.ceil(offline.time*48000))
-    const pcm=Int16Array.from(channels,v=>Math.round(clamp(v,-1,1)*32767))
+    const frames=Math.min(recording.length,Math.ceil(offline.time*recording.sampleRate))
+    const pcm=new Int16Array(2*frames)
+    for(let c=0;c<2;c++){
+      const channel=recording.getChannelData(c)
+      for(let i=0;i<frames;i++)pcm[2*i+c]=Math.round(clamp(channel[i],-1,1)*32767)
+    }
     let result=''
     const data=new Uint8Array(pcm.buffer)
     for(let i=0;i<data.length;i+=24576)result+=btoa(String.fromCharCode(...data.subarray(i,i+24576)))

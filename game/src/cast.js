@@ -520,22 +520,28 @@ function carveLimbs(g,p){
 }
 
 function carveWeapon(g,p) {
-  const {on,loft,oval,band}=g;
+  const {on,loft,oval,band,stroke}=g;
   const {deity,blue,red,officer,soldier,monk}=p;
   if(!deity&&!monk&&!officer&&!soldier)return;
   on('weapon');
   const base=deity?-.274:officer?-1.04:monk?-.86:-.65;
-  const end=red?.88:blue?.53:officer?1.122:monk?.95:1.39;
+  const end=red?.88:blue?.323:officer?1.122:monk?.95:1.39;
   const w=deity?.034:officer?.026:.021;
   loft(monk?0x986c43:0x573622,[[base-.01,.001],[base,w],[end,w],[end+.008,.001]],10);
   for(const y of [base,base+.05,end-.076,end-.028])band(monk?0x745234:brass,y,w,w,.021);
   if(deity){
     oval(brass,0,base,0,.06,.054,.06);
-    for(const y of [-.14,.22,.35,end-.11])band(brass,y,.045,.045,.025);
+    for(const y of blue?[-.14,.22,.29]:[-.14,.22,.35,end-.11])band(brass,y,.045,.045,.025);
     if(blue){
-      loft(0x7d6652,[[end-.02,.067],[end+.043,.136],[end+.245,.136],[end+.32,.073],[end+.321,.001]],8);
-      loft(brass,[[end+.039,.14],[end+.054,.14]],8);
-      loft(brass,[[end+.229,.14],[end+.244,.14]],8);
+      // One blade for the plinth, leap, fight and fall. Its belly at .68
+      // follows the original striking point, with the tip still at .85.
+      loft(brass,[[.302,.047,.048],[.32,.136,.079],[.348,.139,.081],[.361,.061,.043]],12);
+      loft(0x90a2a2,[[.346,.071,.019],[.41,.083,.021],[.64,.096,.019,0,.01],
+        [.727,.102,.016,0,.004],[.791,.075,.013,0,-.024],[.851,.002,.002,0,-.091]],8);
+      stroke(0xf1ead2,[[.071,.352,0],[.083,.41,0],[.106,.64,0],[.106,.727,0],
+        [.051,.791,0],[-.091,.851,0]],[.004,.006,.008,.007,.005,.001]);
+      for(const s of sides)stroke(0x596568,[[-.038,.37,.018*s],[-.036,.66,.017*s],[-.04,.78,.013*s]],
+        [.004,.004,.001]);
     }else{
       const rows=[];
       for(let j=0;j<=12;j++)rows.push([end+.166-.185*cos(j*PI/12),.006+.164*sin(j*PI/12)]);
@@ -1985,12 +1991,34 @@ function rivalFall(bones,w){
   return {capture,sample};
 }
 
+// A single blend shape lifts one corner of the clay mouth, pulls up the
+// matching cheek and narrows the eyes. Each instance owns its own weight.
+function sculptSmirk(geo){
+  const {position,skinIndex}=geo.attributes;
+  const shift=new T.BufferAttribute(new Float32Array(position.count*3),3);
+  const head=joints.indexOf('head');
+  for(let i=0;i<position.count;i++){
+    if(skinIndex.getX(i)!==head)continue;
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i);
+    const side=Math.abs(x),front=smooth(z,.068,.098);
+    const corner=smooth(side,.007,.041)*(1-smooth(side,.043,.083));
+    const cheek=corner*(1-smooth(Math.abs(y+.067),.01,.044))*front;
+    const eye=(1-smooth(Math.abs(y-.005),.006,.017))*smooth(side,.023,.04)*front;
+    shift.setXYZ(i,.009*Math.sign(x)*cheek,
+      cheek*(x>0?.023:.013)-eye*(y-.005)*.53,.004*cheek);
+  }
+  geo.morphTargetsRelative=true;
+  geo.morphAttributes.position=[shift];
+}
+
 export function createActor(kind,variant=0) {
   const p=costume(kind);
   if(!shapes.has(kind)) {
     const g=sculpt();
     carveHead(g,p); carveBody(g,p); carveLimbs(g,p); carveWeapon(g,p);
-    shapes.set(kind,g.result());
+    const geometry=g.result();
+    if(p.blue)sculptSmirk(geometry);
+    shapes.set(kind,geometry);
   }
   const root=new T.Group(), bones={};
   const mesh=new T.SkinnedMesh(shapes.get(kind),(p.monk||p.soldier)?shades[Math.abs(variant)%4]:paint);
@@ -2025,10 +2053,15 @@ export function createActor(kind,variant=0) {
   const scramble=monk?mountainMonk(mesh,bones,variant):null;
   const guardian=deity?guardianPose(bones,red,w,offset):null;
   let lying=null,lastActor,lastMove;
+  const floorNormal=new V();
   function pose(a,dt) {
     root.position.set(a.x??0,a.y??0,a.z??0);
     root.rotation.y=a.yaw??0;
     const action=a.action||'idle', t=a.t||0, u=sat(t/(a.duration||1));
+    if(blue){
+      const q=a.challenge||0;
+      mesh.morphTargetInfluences[0]=smooth(q,2.89,3.27)-smooth(q,3.8,4.38);
+    }
     if(scramble?.(a,u))return;
     if(carried?.(a,u))return;
     if(guardian?.(a,u))return;
@@ -2063,6 +2096,12 @@ export function createActor(kind,variant=0) {
     const quiet=roll&&(a.settled||t>2.49);
     const breath=statue||held?0:sin(t*2.65+offset)*(quiet?(a.slot===2||a.slot===3?.51:0):1);
     const panic=roll&&monk?turnOver(a,offset):roll?sin(t*5.1+offset):sin(offset)*landing;
+    // Keep the final tableau choreographed. During combat the last contact
+    // determines which area the fallen monk protects on the paving.
+    const struck=monk&&roll?({swing:2,hook:5,kick:1,drive:3,punch:5,stamp:4})[a.lastStrike]:null
+    const injury=a.rest??struck??(variant%6),still=a.rest!=null&&(injury===0||injury>=4)
+    const ache=a.rest!=null?(a.wince||0)*(still?.46:1):Math.pow(Math.max(0,sin(t*(1.94+.17*injury)+offset)),4)
+    const sideRest=[.04,-.61,.42,-.28,.12,.64][injury]
     const step=run?.327:elder?.106:.21;
     const baseY=(bare?.836/scale:firm?.807:.862)-(deity?.038:0)-(guard?.051:0)-(run?.088:walk&&!elder?.034:0);
     const lyingY=held?.14:deity?.307:officer?.198:.169;
@@ -2107,6 +2146,24 @@ export function createActor(kind,variant=0) {
     head.position.set(0,.698,.023);
     head.rotation.set(held?mix(.055,-.19,pull)-(second?.332:.169)*recoil:statue?.168:breath*.031-.54*body.rotation.x+impact*-.23+.24*panic,
       -.68*body.rotation.y+(statue?0:.037*breath)+(second?.37:.47)*twist,-.46*body.rotation.z-.15*twist);
+    if(roll){
+      body.rotation.x=.045+(injury===1?.33:injury===2?.2:.05)+ache*.09
+      head.rotation.x=.09+ache*.17;head.rotation.y=-.36*sideRest
+    }
+    if(wood){
+      body.rotation.x=.29+.039*cos(time*2);body.rotation.z=.07*stride-.16*(a.yielding||0)
+      head.rotation.y+=.45*(a.yielding||0)
+    }
+    if(a.challenge){
+      const q=a.challenge
+      head.rotation.x+=.16*sin(q*13)*(smooth(q,2.83,3.08)-smooth(q,3.58,3.98))
+      head.rotation.z-=.15*(smooth(q,2.83,3.25)-smooth(q,3.58,3.98))
+    }
+    if(butcher&&held){
+      const fright=a.read||0
+      head.rotation.y+=.17*(1-fright)-.054*fright
+      head.rotation.x+=.062*fright
+    }
     if(lapel)lapel(pull,a.palm);
     if(firm){
       head.position.y=bare?.699:.673;
@@ -2136,6 +2193,14 @@ export function createActor(kind,variant=0) {
         .333+.073*bind+.016*stride-.117*wind+.12*strike);
       axis.lerp(pole.set(.847,-.471+.151*heave,.268),bind).normalize();
     }
+    if(a.challenge){
+      const q=a.challenge, lift=smooth(q,4.63,5.43),cut=smooth(q,5.68,6.04),deflect=smooth(q,6.056,6.34)
+      const hold=1-smooth(q,6.57,7.39)
+      const v=lift*hold
+      weapon.position.lerp(pole.set(-.02+.08*cut+.13*deflect,.77-.657*cut-.16*deflect,.45+.079*cut-.19*deflect),v)
+      axis.lerp(pole.set(.075+1.22*deflect,.96-1.32*cut-.84*deflect,.24+.68*cut-.62*deflect).normalize(),v).normalize()
+      body.rotation.x+=.21*cut*hold
+    }
     weapon.quaternion.setFromUnitVectors(up,axis);
     weapon.scale.setScalar(equip?1:.00001);
     if(firm&&equip)weapon.scale.y=.949;
@@ -2143,12 +2208,15 @@ export function createActor(kind,variant=0) {
       const legLift=move?Math.max(0,s*cos(time)):0;
       const side=s*(deity?.238:firm?.26/scale:guard?.216:elder?.096:.162);
       base.set(s*.098*w,0,0);
-      const knee=limp*(.03+.045*(1+s*panic));
+      const knee=roll?(s===(injury%2?1:-1)?.055:.012)+ache*.05:limp*(.03+.045*(1+s*panic));
       target.set(side+s*.043*wind, mix(.081-hipY+legLift*(run?.22:.115),-.758+knee,limp),
         mix((move?stride*s*step:s*(guard?.133:.057))+s*.135*strike,.046+s*.047*panic,limp));
       if(roll&&monk){
         const bend=(s*panic>0?.14:.034)*Math.abs(panic);
         target.y+=bend;target.z+=.44*bend;
+        // Keep the heels on the paving while one knee folds up.
+        floorNormal.copy(up).applyQuaternion(inverse.copy(hip.quaternion).invert());
+        target.addScaledVector(floorNormal,(.102-hip.position.y-target.dot(floorNormal))*smooth(t,0,.35));
       }
       if(firm) {
         target.x=side-hip.position.x;
@@ -2190,16 +2258,17 @@ export function createActor(kind,variant=0) {
       base.set(s*.207*w,.479,0);
       if(equip)target.copy(weapon.position).addScaledVector(axis,s*wide);
       else if(held)target.set(s*(.318+.052*recoil),.144+.051*s+.06*twist*s,.066+.052*s+.071*recoil);
-      else if(roll&&monk){
-        const cover=a.lastStrike==='swing'||a.lastStrike==='hook';
-        const belly=a.lastStrike==='kick'||a.lastStrike==='stamp';
-        // One palm on the jaw, ribs or abdomen. The lower arm takes the
-        // weight instead of circling above the head on every frame.
-        if(s*panic<=0){
-          target.set(s*(cover?.099:.062),cover?.691:belly?.098:.303,cover?.163:.234);
-        }else target.set(s*.135,.189,.258);
+      else if(wood&&s>0)target.set(.156,.366,.129)
+      else if(roll){
+        if(injury===1||injury===3&&s>0)target.set(.077*s,.15+.06*s,.238)
+        else if(injury===2||injury===5&&s<0)target.set(.096*s,.626-.045*ache,.194)
+        else if(injury===3||injury===4)target.set(.43*s,.21,-.05)
+        else target.set(s*.54,.37+.22*s,-.045)
+        target.lerp(pole.set(s*.198,.256+.119*s,.205+.1*sin(offset)*s),1-smooth(t,.04,.46));
+        floorNormal.applyQuaternion(inverse.copy(body.quaternion).invert());
+        target.addScaledVector(floorNormal,Math.max(0,.074-hip.position.y-target.dot(floorNormal)));
       }
-      else if(roll||downed)target.set(s*.198,.256+.119*s,.205+.1*panic*s);
+      else if(downed)target.set(s*.198,.256+.119*s,.205+.1*panic*s);
       else if(fly||fall)target.set(s*mix(.593,.198,landing),mix(.388+.164*s,.256+.119*s,landing),.17+.035*landing);
       else if(rise)target.set(s*.34,.036,.255+.049*s);
       else if(elder)target.set(s*.043,.245+.026*s,.277);
@@ -2212,6 +2281,13 @@ export function createActor(kind,variant=0) {
       else pole.set(s*.78,-.71,-.57);
       const palm=bones['palm'+s];
       solve(bones['arm'+s],bones['wrist'+s],palm,base,target,pole,.318,.303);
+      if(roll){
+        const depth=.074-hip.position.y-bones['wrist'+s].position.dot(floorNormal);
+        if(depth>0){
+          pole.addScaledVector(floorNormal,depth*5.2);
+          solve(bones['arm'+s],bones['wrist'+s],palm,base,target,pole,.318,.303);
+        }
+      }
       if(equip)palm.quaternion.copy(weapon.quaternion);
       else palm.rotation.set(-.14,s*.7,s*.21);
     }

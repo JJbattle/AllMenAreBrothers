@@ -58,6 +58,7 @@ function play(skip,hz=60){
           assert.equal(count('monk','enemy'),3)
           break
         case 'drums':assert.equal(s.throws,2);assert.equal(s.defeated.length,6);break
+        case 'front':assert.ok(s.fallen,'The second collision should topple the censer');break
         case 'duel':
           assert.equal(s.environment,'battle')
           assert.equal(s.rival.kind,'luda')
@@ -71,6 +72,7 @@ function play(skip,hz=60){
           assert.equal(s.fallen,true)
           assert.equal(s.thrown.length,2)
           assert.equal(s.defeated.length,6)
+          assert.equal(new Set(s.defeated.map(a=>a.rest)).size,6)
           for(const a of s.defeated){
             const d=Math.hypot(a.x-furnace.x,a.z-(furnace.z-2))
             assert.ok(d>1.91,'A monk is under the fallen burner')
@@ -93,6 +95,10 @@ function play(skip,hz=60){
       assert.equal(s.beat,6,'Skipping must still require locking the post')
       assert.equal(s.lock,null)
     }
+    if(s.phase==='final'&&s.lag>0){
+      assert.equal(s.hero.t,.275)
+      assert.equal(s.hitHold,s.punches===1?.4:.53)
+    }
     if(s.phase==='scouts'&&s.foes.length===2)assert.notEqual(s.foes[1].action,'attack')
     s.step(1/hz,demo(s)||{x:0,z:0,forward:true})
     for(const event of s.events){
@@ -113,6 +119,18 @@ function play(skip,hz=60){
   assert.deepEqual(lessons,skip==='drink'?[]:skip==='learn'?moves.slice(0,2):moves)
   assert.equal(events.filter(e=>e.type==='postLock').length,1)
   if(!skip){
+    const order=events.filter(e=>['daze','recognize','accuse','fist','final','halt','wake'].includes(e.phase)||['recognize','groan','blow','call'].includes(e.type))
+    assert.deepEqual(order.map(e=>e.phase??e.type),[
+      'daze','recognize','accuse','recognize','fist','final','blow','blow','halt','call','wake',...Array(8).fill('groan')
+    ])
+    const pain=events.filter(e=>e.type==='groan')
+    const wakesAt=events.find(e=>e.phase==='wake').time
+    assert.ok(pain.every(e=>e.time>wakesAt+3.22))
+    assert.equal(new Set(pain.map(e=>e.index)).size,6)
+    assert.ok(pain.some(e=>e.pan<0)&&pain.some(e=>e.pan>0))
+    assert.deepEqual(pain.filter(e=>['ouch','heiyo','aiya'].includes(e.sound)).map(e=>e.sound),['ouch','aiya','heiyo'])
+    assert.equal(events.filter(e=>e.type==='tide').length,1)
+    assert.equal(events.filter(e=>e.type==='drum').length,3)
     const hill=events.slice(events.findIndex(e=>e.phase==='scouts'),events.findIndex(e=>e.phase==='help'))
     const defense=hill.filter(e=>e.targetKind==='monk'&&['block','counter','breakGuard'].includes(e.type))
     assert.deepEqual(defense.map(e=>e.type+' '+e.kind),
@@ -217,7 +235,19 @@ for(const hz of [30,60,120]){
 play('drink')
 play('learn')
 const {phases,events}=play()
-const route='drink learn break trail scouts help bend gate awaken gods ram enter court1 court2 drums front army1 army2 duel struggle duel recognize final halt wake end'
+assert.deepEqual(events.filter(e=>['knock','taunt','chip','bell'].includes(e.type)).map(e=>e.type),['knock','knock','taunt','chip','bell'])
+for(const rate of [12,30,60]){
+  const scene=new Stage()
+  scene.statues();scene.go('awaken')
+  const run=n=>{for(let i=0;i<n*rate;i++)scene.step(1/rate,{})}
+  scene.press('kick');run(9);scene.press('attack');run(1)
+  assert.equal(scene.elapsed,5.9)
+  assert.equal(scene.phase,'awaken')
+  scene.press('kick');run(4)
+  assert.equal(scene.phase,'gods')
+  assert.equal(scene.events.filter(e=>e.type==='block').length,1)
+}
+const route='drink learn break trail scouts help bend gate awaken gods ram enter court1 court2 drums front army1 army2 duel struggle duel seize daze recognize accuse fist final halt wake end'
 let cursor=0
 for(const phase of route.split(' ')){
   const index=phases.indexOf(phase,cursor)

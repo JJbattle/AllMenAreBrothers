@@ -24,11 +24,11 @@ const imports={
   [utils]:utilsURI,
   'three/addons/utils/BufferGeometryUtils.js':utilsURI
 }
-for(const name of ['simulation','world','hero','impact','cast','fx','audio','director','song','entrances']){
+for(const name of ['simulation','world','hero','impact','cast','fx','audio','director','song','entrances','memory']){
   const entry='src/'+name+'.js'
   const result=await build({
     absWorkingDir:fileURLToPath(local('.')),entryPoints:[entry],format:'esm',target:'es2022',
-    bundle:true,write:false,external:['app/*','three','three/*'],loader:{'.webp':'dataurl'},
+    bundle:true,write:false,external:['app/*','three','three/*'],loader:{'.webp':'dataurl','.pcm':'binary'},
     minify:true,metafile:true,legalComments:'inline'
   })
   const sources=Object.keys(result.metafile.inputs)

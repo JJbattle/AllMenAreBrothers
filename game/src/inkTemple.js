@@ -1,3 +1,4 @@
+import {pine} from '../../pavilion/src/pine.js'
 import * as T from 'three'
 import {buildTempleWood} from '../../pavilion/src/templeWood.js'
 import {buildTempleArt} from '../../pavilion/src/templeArt.js'
@@ -17,6 +18,11 @@ export function buildTemple(scene,pavilion,clock){
   const art=buildTempleArt({pedestalOnly:true})
   const smoke=incenseSmoke(clock)
   temple.add(shell,art,...doors)
+  // Side courts are only seen above the flank walls.
+  for(const [x,z,scale] of [[13,-10,1.75],[-14,-15,1.86],[14,-19,1.42]]){
+    const tree=pine(42+x,false,true)
+    tree.position.set(x,0,z);tree.scale.setScalar(scale);temple.add(tree)
+  }
   scene.add(temple)
   const burner=art.getObjectByName('首院 · 炉台')
   const ring=censerMotion(burner,smoke)
@@ -49,7 +55,7 @@ export function buildTemple(scene,pavilion,clock){
     closePassages(closing)
     ring(state)
     fallenShade.visible=state.fallen
-    smoke.visible=!state.fallen&&hero.x< -6
+    smoke.visible=!state.fallen&&hero.x< -6&&!(phase==='drums'&&elapsed>.14)
   }
   return {temple,art,shell,smoke,doors,update}
 }
@@ -65,6 +71,30 @@ function censerMotion(burner,smoke){
   burner.add(pivot)
   const vertices=bronze.geometry.attributes.position
   const sole=bronze.geometry.boundingBox.min.y
+  // Read the exact wake pose from the casting. Both the return and the
+  // last throw must leave the feet, handles and rim in the same place.
+  burner.topple(true)
+  const rest=bronze.position.clone(),fallen=bronze.quaternion.clone()
+  burner.topple(false)
+  const plinth=burner.getObjectByName('香炉石座').geometry
+  plinth.computeBoundingBox()
+  const radius=plinth.boundingBox.max.x,point=new T.Vector3()
+  function tip(t){
+    const u=t*(.54+.46*t)
+    pivot.quaternion.slerp(fallen,u)
+    pivot.position.copy(rest).multiplyScalar(u)
+    // The fixed stone supports the near foot first. Once the feet clear
+    // the edge the bronze lands on the paving, including the roof tips.
+    let height=-Infinity
+    for(let i=0;i<vertices.count;i++){
+      point.fromBufferAttribute(vertices,i).applyQuaternion(pivot.quaternion)
+      const x=point.x+pivot.position.x,z=point.z+pivot.position.z
+      const ground=x*x+z*z<radius*radius?sole:.013
+      height=Math.max(height,ground-point.y)
+    }
+    pivot.position.y=height
+    sticks.visible=t<.68
+  }
   const feet=[]
   for(let i=0;i<vertices.count;i++){
     if(vertices.getY(i)<sole+.001)feet.push([vertices.getX(i),vertices.getZ(i)])
@@ -82,7 +112,12 @@ function censerMotion(burner,smoke){
     if(state.fallen||!state.ring||state.environment!=='temple')return
     const hit=state.ring,t=state.time-hit.time
     if(t<0||t>=.67)return
-    const angle=(state.throws>=6?1.13:1)*
+    if(hit.tip!=null){
+      tip(hit.tip)
+      bronze.material.emissive.setRGB(.28,.14,.04).multiplyScalar(Math.exp(-14*t))
+      return
+    }
+    const angle=(state.throws>=2?1.13:1)*
       (arc(t,.28,.093)-arc(t-.28,.185,.046)+arc(t-.465,.121,.016)-arc(t-.586,.084,.0045))
     // Inverse of the temple's quarter turn.
     const x=-hit.z,z=hit.x,s=Math.sin(angle),c=Math.cos(angle)

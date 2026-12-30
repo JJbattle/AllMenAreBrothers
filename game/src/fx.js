@@ -14,8 +14,6 @@ const tile=[0x615b51,0x596163,0x8e9898,0x534035]
 const timber=[0x744237,0x915843,0xb79062,0x5b392d]
 const lacquer=[0x8a3d28,0x673023,0x9b5240,0xc59565]
 const gold=[0xffd591,0xfde8ae,0xe3973d]
-const oil=[0x55361b,0xc68123,0x493120,0x98621e,0xf0b943]
-const silk=[0x117e80,0xf3bb54,0x51447d,0xd86e42,0x6dafaa,0xf9dfac]
 const ember=[0xffcb79,0xff9a39,0xffedc6]
 const loess=[0xbb8352,0xd69e67,0xd9b37a,0xa96b43]
 const grit=[0xc4b69a,0xddcbb0,0x948773,0xbaa583]
@@ -153,42 +151,6 @@ function brushPool(scene,capacity) {
       uv.setXY(basis+j,s>0?u+.49:u,t>0?v+.98/4:v)
     }
   }
-  // Consecutive sections share their two edge positions. A turning strip
-  // narrows, shows its darker reverse and flutters away from the blow.
-  function ribbon(origin,p,angle,t,alpha){
-    const steps=16
-    if(n+steps>capacity||alpha<.012)return
-    const length=p.length*(.55+.45*clip(t*11))
-    const advance=.2+2.85*t-2.4*t*t,fall=2.7*t*t
-    const a=cos(angle),b=sin(angle),color=p.color
-    function write(i,x,y,z,q,s,light){
-      pos.setXYZ(i,x,y,z)
-      height.setX(i,1)
-      tint.setXYZW(i,color.r*light,color.g*light,color.b*light,alpha)
-      uv.setXY(i,.511+.478*q,s>0?.243:.007)
-    }
-    for(let j=0;j<=steps;j++){
-      const q=j/steps,d=advance+length*q
-      const phase=p.wave+q*6.2-t*12
-      const curl=sin(phase)*p.bend*q
-      const twist=cos(phase*.73+q)
-      const w=p.width*(.2+.8*Math.abs(twist))*(.85+.15*sin(q*5))
-      const edge=angle+Math.atan2((6.2*q*cos(phase)+sin(phase))*p.bend,length)
-      const light=.76+.34*twist
-      for(let s=-1;s<=1;s+=2){
-        const x=a*d-b*curl-s*w*sin(edge),y=b*d+a*curl+s*w*cos(edge)-fall
-        const depth=.085*sin(phase)-.13
-        const X=origin.x+x*rx.x+y*uy.x+depth*toward.x
-        const Y=origin.y+x*rx.y+y*uy.y+depth*toward.y
-        const Z=origin.z+x*rx.z+y*uy.z+depth*toward.z
-        // One boundary is shared by the preceding and following quad.
-        const start=(n+j)*4
-        if(j>0)write(start-(s<0?3:2),X,Y,Z,q,s,light)
-        if(j<steps)write(start+(s<0?0:3),X,Y,Z,q,s,light)
-      }
-    }
-    n+=steps
-  }
   function finish(){
     g.setDrawRange(0,n*6)
     for(const attr of [pos,uv,tint,height]) {
@@ -197,7 +159,7 @@ function brushPool(scene,capacity) {
       attr.needsUpdate=true
     }
   }
-  return {begin,draw,ribbon,finish,rx,uy,toward}
+  return {begin,draw,finish,rx,uy,toward}
 }
 
 // The origin remains the four-hand grip. The centre of mass is 46 mm
@@ -241,7 +203,7 @@ export function createFX(scene,model) {
   scene.add(staff)
   const colors=new Map()
   let thrown,stage=null,env=null,phase='',mist=0,wind=0,flecks=0,feet=0,rafters=-1
-  let finish=null,blow=null
+  let finish=null
   const trails=[null,null]
   const spears=new WeakMap()
   let stamp=null,lastBlow=-1
@@ -722,67 +684,6 @@ export function createFX(scene,model) {
       billboards.draw(p,p.a*alpha,angle,p.w*spread,p.h,camera)
     }
   }
-  // Oil falls heavily in little arcs. Silk unfurls high, then loses tension.
-  function marketBlow(e){
-    blow=null
-    if(e.round!==1&&e.round!==2)return
-    const cloth=e.round===2,threads=[],drops=[]
-    const angles=cloth?[.31,.69,.02,-.27,2.95,3.46]:[.1,.42,.68,-.29,2.92,3.48]
-    for(const [i,angle] of angles.entries()){
-      const length=(i===0?1.08:i===1?.83:.51+r()*.27)*(i>=4?.74:1)
-      const color=new T.Color(cloth?silk[i]:oil[i%oil.length])
-      threads.push({angle,length,color,width:i<2?.058:.033,wave:i*2.12,bend:.071+.046*r(),shape:4})
-      for(let j=0;j<(cloth?4:9);j++){
-        const size=.014+.067*r()**2
-        drops.push({angle:angle+(r()-.5)*.39,d:.22+length*(.15+r()*.79),
-          speed:1.46+r()*3.36,size,shape:cloth?1:6,color:new T.Color(pick(cloth?silk:oil)),
-          spin:(r()-.5)*12,life:.26+r()*.23})
-      }
-    }
-    blow={...e,cloth,threads,drops,t:0,glint:{shape:3,color:new T.Color(0xffedaa)}}
-  }
-  function paintBlow(dt,camera){
-    const {rx,uy,toward}=billboards,{threads,drops,glint,cloth}=blow
-    const t=blow.t+=dt
-    if(t>=.49){blow=null;return}
-    const yaw=blow.yaw??-Math.PI/2
-    blow.right??=sin(yaw)*rx.x+cos(yaw)*rx.z>=0
-    const place=(p,x,y)=>{
-      p.x=blow.x+rx.x*x+uy.x*y-.12*toward.x
-      p.y=blow.y+rx.y*x+uy.y*y-.12*toward.y
-      p.z=blow.z+rx.z*x+uy.z*y-.12*toward.z
-    }
-    for(const p of threads){
-      const a=blow.right?p.angle:Math.PI-p.angle
-      if(cloth){
-        billboards.ribbon(blow,p,a,t,.95*clip((.42-t)/.21))
-      }else{
-        const w=p.length*.78,d=.18+w*.5+3*t
-        place(p,d*cos(a),d*sin(a)-5.6*t*t)
-        billboards.draw(p,.87*clip((.19-t)/.16),a,w,.23*w,camera)
-        place(p,.79*d*cos(a-.065),.79*d*sin(a-.065)-5.6*t*t)
-        billboards.draw(p,.73*clip((.15-t)/.11),a-.065,w*.58,.043*w,camera)
-      }
-    }
-    for(const p of drops){
-      const alpha=clip((p.life-t)*9)
-      if(!alpha)continue
-      const a=blow.right?p.angle:Math.PI-p.angle,d=p.d+t*p.speed
-      const x=d*cos(a),y=d*sin(a)-(cloth?3.3:6.8)*t*t
-      place(p,x,y)
-      const k=p.size
-      if(cloth){
-        billboards.draw(p,alpha,a+t*p.spin,k*2.05,k*.47,camera)
-      }else{
-        const theta=Math.atan2(p.speed*sin(a)-13.6*t,p.speed*cos(a))
-        billboards.draw(p,alpha,theta,k*(1+clip(1-t*6)),k,camera)
-        if(k>.038){
-          place(glint,x+.13*k*cos(theta),y+.16*k)
-          billboards.draw(glint,alpha,0,k*.57,k*.32,camera)
-        }
-      }
-    }
-  }
   const staffShade={shape:0,ground:true,color:new T.Color(0x341e0f),y:9.013}
   function launchStaff(e){
     const {yaw}=e,axis=e.axis||{x:cos(yaw),y:0,z:-sin(yaw)}
@@ -859,7 +760,7 @@ export function createFX(scene,model) {
     spare.push(...dust);dust.length=chips.length=0
     trails.fill(null)
     stamp=null;lastBlow=-1
-    thrown=finish=blow=null;staff.visible=false;rafters=-1
+    thrown=finish=null;staff.visible=false;rafters=-1
     mist=wind=flecks=feet=0
   }
   function event(e){
@@ -905,7 +806,7 @@ export function createFX(scene,model) {
         }
         break
       case 'hurt':if(!e.group)marks(e,[0xb98c63,0x692b26,0x594537],9,.74);break
-      case 'blow':marketBlow(e);break
+      case 'chip':marks({x:-8.44,y:9.18,z:-49.72},[0x9d9284,0xf2dfb2,0xc7b59b],17,.75,2);break
       case 'setJar':
         plasterDust(e.x,.038,e.z,4,.23,.32)
         break
@@ -932,11 +833,14 @@ export function createFX(scene,model) {
         // marks onto the lower eave and kick ash out through the open bay.
         const dx=e.x-furnace.x,dz=e.z-furnace.z
         const k=.354/Math.max(.01,Math.hypot(dx,dz))
-        puff(at(furnace.x,furnace.y+.67,furnace.z),14,1.48,0xdddcd1)
+        puff(at(furnace.x,furnace.y+.67,furnace.z),8,.84,0xdddcd1)
         marks(at(furnace.x+k*dx,furnace.y+1.09,furnace.z+k*dz),gold,18,.77,3)
         break
       }
-      case 'thud':puff(e,8,.75);break
+      case 'thud':
+        if(e.kind==='censer')puff(e,12,1.16,0xc8b79e)
+        else puff(e,8,.75)
+        break
       case 'sand':
         kickSand(e,11,1.53,0,stage?Math.atan2(stage.hero.x-e.x,stage.hero.z-e.z):0)
         break
@@ -952,9 +856,22 @@ export function createFX(scene,model) {
   function ambient(s,dt) {
     const h=s.hero,time=s.time
     if(env==='temple'&&s.smoke>0&&!s.fallen){
+      // The last impact lifts a plume before the cut. Carry the ash away
+      // from the stationary plinth with the rim, then let it drift upward.
+      const tip=s.ring?.tip||0
       mist+=(6+17*s.smoke)*dt
+      if(mist>=1&&r()<.21){
+        sprite(0,-26,13,-57,.23,.86,.13,-.04,1.04,2.31,3,.18,0xa6aeaf,2.9,.24,true)
+      }
       while(mist>=1){
         mist--
+        if(tip>0){
+          const w=.72+r()*.48
+          sprite(0,furnace.x+(r()-.5)*.45,furnace.y+.83+.3*tip,furnace.z-1.27*tip,
+            (r()-.5)*1.92,1.6+r()*1.95,-.34-r()*.9,.48,w,w*1.45,2.1,.49,
+            pick([0xd5c9b4,0xaba8a2,0xdfdbce]),1.2+r(),.38,true)
+          continue
+        }
         const q=s.smoke,w=(.32+1.43*q)*(.76+r()*.68)
         sprite(0,furnace.x+(r()-.5)*.17,furnace.y+.82,furnace.z+(r()-.5)*.17,
           -.23+(r()-.5)*q*1.94,.72+r()*.72,(r()-.5)*q*1.63+.13*sin(time*3.5),
@@ -1010,7 +927,7 @@ export function createFX(scene,model) {
       }else if(phase!=='gods')finish=null
     }
     if(phase==='halt'||phase==='final'&&s.punches>=3){
-      if(blow||dust.length||chips.length)reset()
+      if(dust.length||chips.length)reset()
     }else if(dt>0){
       ambient(s,dt)
       if(phase==='army1'||phase==='army2')formation(s)
@@ -1107,6 +1024,8 @@ export function createFX(scene,model) {
       const u=p.age/p.life,k=1+p.growth*u
       p.x+=p.vx*dt;p.y+=p.vy*dt;p.z+=p.vz*dt;p.vy-=p.gravity*dt
       let alpha=p.a*(p.air?sin(Math.PI*u):clip((1-u)*1.64))
+      if(s.phase==='drums'&&p.shape===0&&p.y<furnace.y+3.8)
+        alpha*=.14+.86*clip((s.elapsed-.41)/.43)
       // Keep the windblown wall behind the pair. An individual cloud
       // between the lens and a fist must never wash out its silhouette.
       if(p.air&&p.shape===0&&(clearPair||line||emerge)){
@@ -1130,7 +1049,6 @@ export function createFX(scene,model) {
     if(phase==='army1'||phase==='army2')rankDust(s,camera)
     if(emerge)reveal(s,camera)
     if(finish&&phase==='ink')paintFinish(camera)
-    if(blow&&phase==='final')paintBlow(dt,camera)
     billboards.finish()
   }
   return {event,update,staff}

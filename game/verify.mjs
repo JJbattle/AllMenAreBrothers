@@ -3,8 +3,8 @@ import {readFileSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 
 const local=path=>new URL(path,import.meta.url)
-const spec=JSON.parse(readFileSync(local('baseline.json'),'utf8'))
-const bytes=readFileSync(process.argv[2]||local(spec.entry))
+const spec=JSON.parse(readFileSync(local(process.argv.includes('--candidate')?'candidate.json':'baseline.json'),'utf8'))
+const bytes=readFileSync(process.argv.slice(2).find(p=>p!=='--candidate')||local(spec.entry))
 const s=bytes.toString()
 assert.ok(s.includes('略过练拳')&&s.includes('观战演示'),'找不到灰衣版开场或练拳入口')
 const raw=s.match(/<script type="importmap">([\s\S]*?)<\/script>/)
@@ -30,6 +30,6 @@ for(const name of ['earth','stone','valley']){
   assert.ok(world.includes(texture.toString('base64')),'未使用已确认的场景贴图 '+name)
 }
 const sha=digest(bytes)
-assert.equal(sha,spec.sha256,'与已确认的正式基线不符，请核实构建来源和版本记录')
+assert.equal(sha,spec.sha256,'文件与版本清单 '+spec.id+' 不符，请核实构建来源')
 assert.equal(bytes.length,spec.bytes)
 console.log(spec.id,sha,'OK')

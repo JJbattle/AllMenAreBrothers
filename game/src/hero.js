@@ -1275,7 +1275,7 @@ export function createHero(gltf) {
           gripWeight=pose.grasp||0;
           solve(pose,true,gripWeight);
           if(t>1.51) applyPose(base,ease(1.51,1.735,t));
-        } else if(war) {
+        } else if(war||h.parry) {
           play('Guard',0);
           solve(h.parry?deflect(h):cover,true);
         } else play('Brace',Math.min(.56,u*.86));
@@ -1337,11 +1337,20 @@ export function createHero(gltf) {
     }
     if(face==='search') {
       const f=faceTime;
+      const lift=ease(.76,1.75,f)-ease(2.15,2.76,f);
+      b.Head.rotation.x-=lift*.41;b.Neck.rotation.x-=lift*.22;
       const angle=37*ease(.02,.31,f)-79*ease(.5,.86,f)+42*ease(1.13,1.5,f);
       b.Neck.rotation.y+=angle*rad*.37;
       b.Head.rotation.y+=angle*rad*.63;
       b.Brow.position.y+=.005;
       b.Jaw.rotation.x+=.057;
+    } else if(face==='daze'){
+      const d=ease(.32,1.32,faceTime),shut=ease(1.31,1.52,faceTime)
+      b.Head.rotation.z+=.056*Math.sin(faceTime*3.3)*d
+      b.Head.rotation.x+=.083*d
+      b.Brow.position.y+=.004*d
+      b.Eyes.scale.y=(1-.39*d)*(1-.995*shut)
+      b.Jaw.rotation.x+=.04*d
     } else if(face==='shock') {
       const startle=ease(.073,.258,t), breath=ease(.28,.59,t)-ease(.95,1.48,t);
       const soften=ease(1.33,2.13,t);

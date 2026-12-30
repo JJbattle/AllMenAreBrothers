@@ -15,6 +15,11 @@ export const look=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 export const ahead=(a,n)=>({x:a.x+Math.sin(a.yaw)*n,z:a.z+Math.cos(a.yaw)*n})
 const turn=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from))
 const PI=Math.PI,west=-PI/2
+// Time since the return to the courtyard. The abbot reaches the sill at 3.22.
+const reactions=[
+  [3.63,3,'breath'],[4.52,2,'ouch'],[4.91,1,'strain'],
+  [5.53,4,'aiya'],[5.98,5,'sigh'],[6.67,0,'heiyo'],[7.21,2,'wince'],[7.72,3,'settle']
+]
 export const furnace={x:-23.5,y:9,z:-41.8}
 export const fights=['scouts','help','gods','court1','court2','army1','army2','duel']
 export const tracks=['trail','bend','gate','ascent','enter']
@@ -322,11 +327,11 @@ export class Stage {
    }
    case 'bend':this.actors=[];break
    case 'gate':h.yaw=west;this.gateCast();this.shutAt=null;break
-   case 'awaken':h.yaw=west;waiting(h,'taunt',2.08);break
+   case 'awaken':h.yaw=west;this.braced=false;waiting(h,'walk',.79);break
    case 'gods':for(const a of this.actors){a.flag='enemy';waiting(a,'idle');a.cooldown=a.kind==='red'?.52:1.54}break
    case 'ram':this.actors=[];this.courtCast();h.yaw=west;waiting(h,'ram',1.38);break
    case 'enter':this.door=0;this.environment='temple';this.smoke=.11;break
-   case 'court1':this.thrown=[];this.defeated=[];this.throws=0;this.smoke=.11;this.courtCast()
+   case 'court1':this.emit('bell');this.thrown=[];this.defeated=[];this.throws=0;this.smoke=.11;this.courtCast()
     for(const a of this.actors)if(a.flag==='forming'){
       place(a,a.mark);a.flag='enemy';waiting(a,'idle')
     }
@@ -349,14 +354,17 @@ export class Stage {
     this.actors=[this.rival];this.rival.flag='rival';this.rival.unarmed=true
     this.duelFinish=null;h.war=false;h.round=0
     this.rival.grabStrength=0;waiting(this.rival,'held',.83);waiting(h,'grab',1.02);break
-   case 'fist':waiting(h,'raise',.57);break
+   case 'daze':waiting(h,'grab',1.02);h.t=h.duration;h.face='daze';break
+   case 'accuse':
+    waiting(h,'grab',1.02);h.t=h.duration;h.face='anger'
+    this.emit('recognize');break
+   case 'fist':waiting(h,'raise',.66);h.face='anger';break
    case 'recognize':
     this.environment='market';this.dust=0;this.actors=[];this.punches=0
     const pos=ahead(h,1.22);this.rival=this.actor('zheng',pos.x,pos.z,h.yaw,0,'rival',9)
-    waiting(this.rival,'held',.8);this.rival.t=.8;this.rival.grabStrength=1;h.face='anger'
-    waiting(h,'raise',.57);h.t=h.duration
-    this.emit('recognize');break
-   case 'final':waiting(h,'raise',.54);h.t=h.duration;h.face='anger';break
+    waiting(this.rival,'held',.8);this.rival.t=.8;this.rival.grabStrength=1
+    waiting(h,'grab',1.02);h.t=h.duration;break
+   case 'final':this.hitAge=null;waiting(h,'raise',.54);h.t=h.duration;h.face='anger';break
    case 'halt':waiting(h,'stop',2.3);h.face='shock';this.emit('call');break
    case 'wake':
     this.actors=[...this.defeated];this.environment='temple';this.smoke=.07;this.fallen=true
@@ -367,7 +375,7 @@ export class Stage {
       const i=this.defeated.indexOf(a)
       const [dx,dz]=[[-2.48,-3.48],[-4.73,1.67],[-1.94,1.36],[-4.12,-1.47],[-5.4,-4.6],[-2.1,-.22]][i]
       place(a,{x:furnace.x+dx,z:furnace.z+dz,y:9})
-      a.settled=true;a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35
+      a.settled=true;a.flight=null;a.rest=i;waiting(a,'roll',1.7);a.t=4+i*.7
     }
     this.elder=this.actor('elder',abbotAt(0).x,-44,PI/2,1,'elder',9.015)
     waiting(this.elder,'idle')
@@ -485,6 +493,10 @@ export class Stage {
    if(this.phase==='intro'){this.start();return}
    if(this.phase==='defeat'){if(this.elapsed>.7)this.checkpoint(this.retryAt);return}
    if(this.phase==='end'){Object.assign(this,new Stage());this.start();return}
+   if(this.phase==='awaken'){
+     if(key==='kick'&&this.elapsed>=5.3&&!this.braced)this.braced=true
+     return
+   }
    if(this.duelFinish)return
    if(key==='lock'){
      if(this.phase==='learn'){
@@ -1262,6 +1274,7 @@ export class Stage {
      }
      a.y=1.5*clamp((-a.z-6)/4)
      const d=dist(a,h)
+     a.yielding=smooth((3.4-d)/2.4)
      if(a.t>a.foot){
        this.emit('woodStep',{distance:d,behind:a.z>h.z});a.foot+=.434
      }
@@ -1348,8 +1361,10 @@ export class Stage {
  step(dt,input={}){
    const h=this.hero
    if(this.phase==='intro'||this.phase==='end')return
+   if(this.phase==='final'&&this.hitAge!=null)this.hitAge+=dt
    if(this.lag>0){this.lag=Math.max(0,this.lag-dt);return}
    if(this.phase==='ink'){this.finishBlow(dt);return}
+   if(this.phase==='awaken'&&!this.braced){if(this.elapsed>=5.9)return;dt=Math.min(dt,5.9-this.elapsed)}
    this.time+=dt;this.elapsed+=dt;h.t+=dt
    const t=this.elapsed
    if(this.staffDrop!=null&&this.time>=this.staffDrop){
@@ -1369,10 +1384,23 @@ export class Stage {
      this.broken=smooth((t-.8)/.88)
      if(t>1.33){h.t=h.duration;if(t>1.92)this.go('trail')}
      break}
-    case 'awaken':
-     if(t>1.57&&!this.beat){this.beat=1;this.emit('rumble')}
+    case 'awaken':{
+     const blue=this.actors.find(a=>a.kind==='blue')
+     const walk=smooth(t/1.12),turning=smooth((t-2.51)/.66),back=smooth((t-6.36)/1.05)
+     h.x=-4.2-3.34*walk+2.05*back;h.z=-44-2.68*smooth((t-4.21)/1.03)+2.68*back
+     h.yaw=west+turning*(-1.05+.43*smooth((t-4.21)/1.03))*(1-back)
+     const action=t<1.12?'walk':t<1.8?'punch':t<2.55?'hook':t<4.21?'taunt':t<5.24?'walk':t<5.78?'idle':t<6.36?'guard':t<7.4?'walk':'idle'
+     if(h.action!==action)waiting(h,action,action==='taunt'?1.66:action==='guard'?.58:.69)
+     h.speed=action==='walk'?3:0
+     h.parry=action==='guard'?{kind:'chop',side:1,t:t-5.94,group:0}:null
+     if(t>=[1.4,2.07,3.75,5.28,6.01,6.29,7.2][this.beat]){
+       this.emit(['knock','knock','taunt','rumble','block','chip','rumble'][this.beat++],{x:-7.97,y:10.38,z:-47.08})
+       if(this.beat===5)this.lag=.105
+     }
+     blue.challenge=t<7.41?t:0
+     blue.yaw=PI/2-.64*turning*(1-smooth((t-6.58)/.82))
      for(const [i,a] of this.actors.entries()){
-       const u=t-2.05-i*.10
+       const u=t-7.45-i*.10
        if(u<0)continue
        if(a.action==='statue'){
          waiting(a,'wakeStone',1.25)
@@ -1388,19 +1416,28 @@ export class Stage {
          this.emit('stoneLand',{god:a.kind,x:a.x,y:a.y,z:a.z})
        }
      }
-     if(t>=3.4)this.go('gods')
-     break
+     if(t>=8.8){h.yaw=west;this.go('gods')}
+     break}
     case 'ram':
      h.x=-7.05+.24*smooth(t/.38)-1.033*clamp((t-.38)/.42)**1.68-.08*smooth((t-.8)/.08)-1.007*smooth((t-.88)/.47)
-     if(t>=.8-1e-8&&!this.beat){this.beat=1;this.emit('door',{ram:true});this.emit('tide');this.lag=.09}
+     if(t>=.8-1e-8&&!this.beat){this.beat=1;this.emit('door',{ram:true});this.lag=.09}
      this.door=1-smooth((t-.8)/.4)
      if(t>1.38)this.go('enter')
      break
     case 'drums':
      this.bodies(dt)
-     if(t>.44&&this.beat===0||t>.94&&this.beat===1){this.beat++;this.emit('drum')}
-     if(t>.45)h.face='search'
-     if(t>2.26)this.go('front')
+     // The collision sounded the first drum. Bring in the tide exactly on
+     // the cut to Lu's face, while the last two beats continue beneath it.
+     if(t>.45&&this.beat===0){
+       this.beat=1;h.face='search';this.emit('drum');this.emit('tide')
+     }
+     if(this.ring)this.ring.tip=clamp(t/.58)
+     if(t>=.58&&!this.fallen){
+       this.fallen=true
+       this.emit('thud',{x:furnace.x,y:furnace.y,z:furnace.z-1.36,kind:'censer'})
+     }
+     if(t>.94&&this.beat===1){this.beat=2;this.emit('drum')}
+     if(t>3.24)this.go('front')
      break
     case 'front':if(t>1.98)this.go('army1');break
     case 'rival':
@@ -1412,10 +1449,14 @@ export class Stage {
     case 'seize':
      this.rival.t=t;this.rival.grabStrength=smooth((t-.46)/.31)
      if(t>=.59&&!this.beat){this.beat=1;this.emit('grip')}
-     if(t>=1.04)this.go('fist')
+     if(t>=1.04)this.go('daze')
      break
-    case 'fist':h.t=Math.min(t,h.duration);if(t>=.97)this.go('recognize');break
-    case 'recognize':h.t=h.duration;if(t>=1.56)this.go('final');break
+    case 'daze':h.t=h.duration;if(t>=1.64)this.go('recognize');break
+    case 'recognize':
+     this.rival.read=smooth((t-.12)/.82)
+     h.t=h.duration;if(t>=1.38)this.go('accuse');break
+    case 'accuse':h.t=h.duration;if(t>=1.48)this.go('fist');break
+    case 'fist':h.t=Math.min(t,h.duration);if(t>=1.08)this.go('final');break
     case 'final':
      this.rival.recoil=Math.max(0,(this.rival.recoil||0)-dt*4.8)
      if(h.action==='raise'){
@@ -1426,7 +1467,10 @@ export class Stage {
        if(h.t>=.215){this.go('halt');this.lag=.11}
      }else if(h.action==='slam'){
        if(!h.struck&&h.t>=h.duration*.55){
-        h.struck=true;this.rival.round=this.punches;this.rival.recoil=1;this.lag=.126
+        h.struck=true;this.rival.round=this.punches;this.rival.recoil=1
+        h.t=h.duration*.55
+        this.hitAge=0;this.hitHold=this.punches===1?.4:.53
+        this.lag=this.hitHold
         this.emit('blow',{...ahead(h,.57),y:h.y+.492,yaw:h.yaw,round:this.punches})
        }
        if(h.t>=h.duration){waiting(h,'raise',.54);this.heldFor=h.charge=0}
@@ -1438,7 +1482,17 @@ export class Stage {
      this.elder.x=abbotAt(t).x
      const gait=t>=1.46&&t<3.22?'walk':'idle'
      if(this.elder.action!==gait)waiting(this.elder,gait)
-     if(t>6.7){this.phase='end';this.elapsed=0;this.emit('phase',{phase:'end'})}break
+     while(this.beat<reactions.length&&t>=reactions[this.beat][0]){
+         const [start,index,sound]=reactions[this.beat++]
+         const a=this.defeated[index]
+         a.painAt=start
+         this.emit('groan',{index,sound,pan:clamp((-44-a.z)/4.3,-.83,.83)})
+       }
+       for(const a of this.defeated){
+         const u=(t-(a.painAt??-5))/.91
+         a.wince=u<1?Math.sin(PI*u)**2:0
+       }
+       if(t>8.93){this.phase='end';this.elapsed=0;this.emit('phase',{phase:'end'})}break
    }
  }
 }

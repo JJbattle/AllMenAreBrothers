@@ -34,7 +34,7 @@ async function main(){
   if(code!==0||(!process.env.SAMPLE&&last!=='end'))throw Error('Incomplete video')
   const audio=await p.evaluate(()=>window.review.pcm())
   fs.writeFileSync(pcm,Buffer.from(audio,'base64'))
-  execFileSync(bin,['-loglevel','error','-y','-i',video,'-f','s16le','-ar','48000','-ac','1','-i',pcm,'-c:v','copy','-c:a','aac','-b:a','160k','-shortest','-movflags','+faststart',film],{windowsHide:true})
+  execFileSync(bin,['-loglevel','error','-y','-i',video,'-f','s16le','-ar','48000','-ac','2','-i',pcm,'-c:v','copy','-c:a','aac','-b:a','160k','-shortest','-movflags','+faststart',film],{windowsHide:true})
   console.log('OK',n,'frames',fs.statSync(film).size,'bytes',film)
  }finally{if(ff&&ff.exitCode===null)ff.stdin.end();await browser.close()}
 }
