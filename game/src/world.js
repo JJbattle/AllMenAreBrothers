@@ -98,14 +98,16 @@ export async function createWorld(scene,renderer,coarse) {
       camera.lookAt(target)
     }
   }
-  function update(state,camera) {
+  function update(state,camera,shot) {
     clock.value=.86+state.time
     village.visible=state.environment==='mountain'||state.environment==='temple'
     light(state)
     inn.update(state,camera)
     court.update(state,camera)
     field.update(state,camera)
-    if(['trail','bend','scouts','help'].includes(state.phase))clearCliffs(state.hero,camera)
+    // A cutaway looks up the other flight. Never pull that lens back
+    // to the player behind the intervening cliff.
+    if(shot!=='patrol'&&['trail','bend','scouts','help'].includes(state.phase))clearCliffs(state.hero,camera)
     camera.updateMatrixWorld()
   }
   return {update}

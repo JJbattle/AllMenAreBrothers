@@ -1,0 +1,83 @@
+// Run against the actual single-file build, with the same simulation clock
+// as play. Use a real keyboard and, on portrait emulation, touch input.
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict')
+const {pathToFileURL}=require('node:url')
+const {chromium}=require('playwright')
+async function main(){
+ const mobile=!!process.env.MOBILE,out=path.resolve(process.argv[2]||'game/dist/checks')
+ fs.mkdirSync(out,{recursive:true})
+ const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_BIN||undefined,args:['--enable-gpu']})
+ try{
+  const page=await browser.newPage({viewport:mobile?{width:412,height:844}:{width:1152,height:672},hasTouch:mobile})
+  const errors=[],shots={}
+  page.on('pageerror',e=>{errors.push(e.message.slice(0,150));console.warn(errors.at(-1))})
+  await page.goto(pathToFileURL(path.join(__dirname,'dist/index.html')).href+'?qa=1')
+  await page.waitForFunction(()=>window.review,null,{timeout:16000})
+  const frame=duration=>page.evaluate(t=>review.frame(t),duration)
+  const until=(phase,t=0)=>page.evaluate(args=>review.until(...args),[phase,t])
+  async function shot(name){
+    const info=await page.evaluate(()=>{
+      const s=review.state,h=s.hero
+      const pose=a=>[a.action,a.flag,a.x,a.z,...review.project(a.x,a.y+1,a.z)]
+      return {...review.info(),beat:s.beat,hero:pose(h),actors:s.actors.map(pose),points:review.sockets(),music:review.music(),broken:s.broken}
+    })
+    shots[name]=info
+    await page.screenshot({path:path.join(out,name+'.jpg'),quality:88})
+    return info
+  }
+  await page.click('#begin')
+  await until('learn',.38)
+  const tap=key=>mobile?page.tap('[data-key="'+(key==='k'?'kick':'attack')+'"]'):page.keyboard.press(key)
+  const moves=['punch','hook','stamp','drive','kick']
+  const cdps=mobile&&await page.context().newCDPSession(page)
+  for(const [i,m] of moves.entries()){
+    const key=i===4?'k':'j'
+    await tap(key)
+    assert.equal((await frame(.182)).action,m)
+    await tap(key)
+    await frame(.17);await tap(key)
+    await frame(.58)
+    const held=await shot(m)
+    assert.equal(held.action,'idle');assert.equal(held.beat,i+1)
+    await frame(1.07)
+    const pose=await page.evaluate(()=>review.sockets())
+    for(const joint of Object.keys(pose)){
+      const drift=Math.hypot(...pose[joint].map((v,i)=>v-held.points[joint][i]))
+      assert.ok(drift<.002,m+' drift '+joint+' '+drift)
+    }
+  }
+  const btn=page.locator('[data-key="attack"]'),rect=await btn.boundingBox()
+  const hold=async down=>{
+   if(!mobile)return down?page.keyboard.down('j'):page.keyboard.up('j')
+   await cdps.send('Input.dispatchTouchEvent',{type:down?'touchStart':'touchEnd',
+     touchPoints:down?[{x:rect.x+rect.width/2,y:rect.y+rect.height/2}]:[]})
+  }
+  await tap('j');await frame(.18)
+  assert.equal(await page.evaluate(()=>review.state.beat),5)
+  await hold(true);await frame(.53);await shot('raised');await hold(false)
+  await frame(.57);const held=await shot('swing');assert.equal(held.beat,6)
+  if(mobile)await page.tap('#post');else await page.keyboard.press('q')
+  await frame(.46)
+  if(mobile)await page.tap('#post');else await tap('j')
+  await until('break',.83);assert.equal((await shot('break')).music.playing,false)
+  await until('break',1.8);const ruins=await shot('ruins')
+  assert.equal(ruins.broken,1);assert.equal(ruins.music.playing,false)
+  await until('trail',.2);const song=await shot('song');assert.ok(song.music.playing)
+  await page.evaluate(()=>review.demo(true))
+  for(const [phase,cues] of Object.entries({
+    trail:{wood:6.55,patrol:8.51,stones:9.37,descend:10.4,arrive:11.55,approach:12.67},
+    scouts:{circle:.78,chop:1.41,check:1.69,kick1:2,defense:2.68,guard:3.26,last:4.18,reply:4.51,breakguard:5.34,stagger:5.61},
+    help:{lastfall:.3,getup:1.45,cross:2.45,meet:3.12,join:3.66,third:4.84},
+    gods:{gods:1.6},court1:{first:1.49,pair:2.54},court2:{next:1.3},
+    drums:{smoke:1.26},army1:{line:1.83},army2:{formation:4.87},duel:{duel:1.16},struggle:{bind:.74},
+    final:{market:.59},halt:{halt:.43},wake:{wake:4.44}
+  }))for(const [name,t] of Object.entries(cues)){await until(phase,t);await shot(name)}
+  const end=await until('end')
+  fs.writeFileSync(path.join(out,'shots.json'),JSON.stringify(shots,null,2))
+  assert.deepEqual(errors,[])
+  assert.equal(end.defeated,6);assert.equal(end.throws,2);assert.equal(end.punches,3)
+  assert.ok(!end.log.includes('defeat'))
+  console.log('OK',mobile?'touch':'keyboard',Object.keys(shots).length,'frames. End',end.log.join(' '))
+ }finally{await browser.close()}
+}
+main().catch(e=>{console.error((e.stack||String(e)).slice(0,530));process.exitCode=1})

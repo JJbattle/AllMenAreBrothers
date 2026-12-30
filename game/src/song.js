@@ -1,14 +1,17 @@
-// The supplied take already has ~178 ms of quiet before its first syllable.
-// Cue it directly on the post cracking, not on the roof hitting the ground.
+// Start the untrimmed take at the transition to the path. By this point
+// the roof has settled and the last tile cue has already played.
 const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)}
-const route=new Set(['break','trail','scouts','help','bend','gate','ascent'])
+const route=new Set(['trail','scouts','help','bend','gate','ascent'])
 
 function distanceGain(s){
-  if(s.phase==='break')return .235
   if(s.phase==='trail'){
     const a=s.actors.find(a=>a.kind==='wood'&&a.flag!=='gone')
-    const distance=a?Math.hypot(a.x-s.hero.x,a.z-s.hero.z):12
-    return .19+.19*(1-smooth((distance-1.4)/9))
+    if(!a)return .149
+    // Follow the singer, including when the player stops on the stairs.
+    // He passes downhill (+Z), then disappears behind the bend.
+    const dz=a.z-s.hero.z
+    const distance=Math.hypot(a.x-s.hero.x,dz,a.y-s.hero.y)
+    return .19+.19*(1-smooth((distance-1.4)/9))-.041*smooth(dz/8)
   }
   if(s.phase==='scouts'||s.phase==='help')return .149
   if(s.phase==='bend')return .149-.028*smooth((-s.hero.z-36)/8)
@@ -17,16 +20,31 @@ function distanceGain(s){
   return .121*smooth((s.hero.x+3.62)/10.9)
 }
 
+// The high end opens out at the passing point, then softens as the rocks
+// intervene. Use the same smoothed distance envelope in play and export.
+const cutoff=level=>2350+9350*smooth((level-.135)/.245)
+function mountainAir(ctx,out){
+  const filter=ctx.createBiquadFilter()
+  filter.type='lowpass'
+  filter.Q.value=-4
+  filter.frequency.value=cutoff(0)
+  filter.connect(out)
+  return filter
+}
+
 // Stream the MP3 on the same clock/output as the game's Foley. Keeping a
 // decoded stereo copy for the entire scene would be expensive on phones.
 function stream(url){
   const take=new Audio(url)
   take.preload='auto'
   take.loop=true
-  let gain,volume=0,running=false,primed=false,generation=0,retry
+  let gain,air,volume=0,running=false,primed=false,generation=0,retry
   function level(value){
     volume=value
-    if(gain)gain.gain.value=value
+    if(gain){
+      gain.gain.value=value
+      if(value>0)air.frequency.value=cutoff(value)
+    }
     else {take.muted=value===0;take.volume=value}
   }
   level(0)
@@ -36,7 +54,9 @@ function stream(url){
         const out=context.createGain()
         out.gain.value=volume
         out.connect(context.destination)
-        context.createMediaElementSource(take).connect(out)
+        air=mountainAir(context,out)
+        air.frequency.value=cutoff(volume)
+        context.createMediaElementSource(take).connect(air)
         gain=out;take.volume=1;take.muted=false
       }catch{ /* Keep direct element playback if the bridge is unavailable. */ }
     }
@@ -86,6 +106,7 @@ function stream(url){
 // against the simulated clock rather than the wall time of the recording.
 function recording(url,offline){
   const ctx=offline.context,out=ctx.createGain()
+  const air=mountainAir(ctx,out)
   out.gain.value=0;out.connect(ctx.destination)
   let buffer,source,offset=0,start=0
   const base64=url.slice(url.indexOf(',')+1)
@@ -96,12 +117,16 @@ function recording(url,offline){
     if(!!source===value)return
     if(value){
       start=offline.time;source=ctx.createBufferSource()
-      source.buffer=buffer;source.loop=true;source.connect(out);source.start(start,offset)
+      source.buffer=buffer;source.loop=true;source.connect(air);source.start(start,offset)
     }else{
       offset=position();source.stop(offline.time);source=null
     }
   }
-  return {ready,unlock(){},run,level(v){out.gain.setValueAtTime(v,offline.time)},
+  function level(value){
+    out.gain.setValueAtTime(value,offline.time)
+    if(value>0)air.frequency.setValueAtTime(cutoff(value),offline.time)
+  }
+  return {ready,unlock(){},run,level,
     rewind(){run(false);offset=0},get position(){return position()},get playing(){return !!source}}
 }
 
@@ -121,7 +146,7 @@ export function createSong(url,offline=null){
     volume=0;mix();music.rewind()
   }
   function event(e,s){
-    if(e.type!=='crack'||s.phase!=='break'||active)return
+    if(e.type!=='phase'||e.phase!=='trail'||s.broken!==1||active)return
     active=true;volume=distanceGain(s);mix()
   }
   function update(s,dt){

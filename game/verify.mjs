@@ -4,7 +4,13 @@ import {createHash} from 'node:crypto'
 
 const local=path=>new URL(path,import.meta.url)
 const spec=JSON.parse(readFileSync(local('baseline.json'),'utf8'))
-const bytes=readFileSync(process.argv[2]||local(spec.entry))
+const args=process.argv.slice(2)
+const preview=args.includes('--preview')
+const files=args.filter(arg=>arg!=='--preview')
+assert.ok(files.length<=1,'只接受一个待核验 HTML')
+const expected=preview?JSON.parse(readFileSync(local('preview.json'),'utf8')):spec
+if(preview)assert.equal(expected.base,spec.id,'试玩与发布基线不匹配')
+const bytes=readFileSync(files[0]||local(spec.entry))
 const s=bytes.toString()
 assert.ok(s.includes('略过练拳')&&s.includes('观战演示'),'找不到灰衣版开场或练拳入口')
 const raw=s.match(/<script type="importmap">([\s\S]*?)<\/script>/)
@@ -30,6 +36,6 @@ for(const name of ['earth','stone','valley']){
   assert.ok(world.includes(texture.toString('base64')),'未使用已确认的场景贴图 '+name)
 }
 const sha=digest(bytes)
-assert.equal(sha,spec.sha256,'与已确认的正式基线不符，请核实构建来源和版本记录')
-assert.equal(bytes.length,spec.bytes)
-console.log(spec.id,sha,'OK')
+assert.equal(sha,expected.sha256,preview?'与本地试玩记录不符':'与已确认的正式基线不符，请核实构建来源和版本记录')
+assert.equal(bytes.length,expected.bytes)
+console.log(expected.id,sha,'OK')

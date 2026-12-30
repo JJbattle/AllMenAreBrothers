@@ -41,6 +41,7 @@ export function director(camera, model){
   const move=(v,d,up,q=0)=>v.clone().addScaledVector(forward(h.yaw),d).addScaledVector(forward(h.yaw+Math.PI/2),q).add(V(0,up,0))
   const head=model.point('head')
   const routing=!a&&(p==='scouts'||p==='help')?s.actors.filter(a=>a.flag==='running'||a.action==='rise'||a.action==='fall'):[]
+  const patrol=p==='trail'&&s.actors.find(b=>b.flag==='sentry'&&b.trailSlot===0)
   const entering=p==='help'&&s.actors.some(a=>a.flag==='arrival')
   const closeFace=(name,k,side)=>{
    shot=name;eye=move(head,1.41-k*.26,.06,side);aim=head.clone().add(V(0,-.055,0));angle=31;speed=13
@@ -83,24 +84,33 @@ export function director(camera, model){
    eye=local(-.30+1.1*tight-3.15*wide,1.72-.43*tight+1.59*wide,1.94-2.51*tight+4.26*wide)
    aim=local(3.53-.27*wide,1.08+.17*tight+.61*wide,-1.29-.41*tight-.46*wide)
    angle=37+5*wide;speed=13
+  }else if(patrol&&patrol.descent>.15&&patrol.descent<2.44){
+   // The spur hides the upper flight from the lower steps. One moving
+   // insert shows both guards arriving, while the uphill input stays live.
+   shot='patrol'
+   const k=smooth((patrol.descent-.15)/2.29)
+   eye=V(12.38-.76*k,4.21+.61*k,-34.12+2.14*k)
+   aim=V(14-.44*k,5.37-1.31*k,-40.4+4.8*k)
+   angle=37+5*k;speed=10
   }else if(p==='trail'){
    const turn=smooth((-h.z-1.5)/3.2),q=smooth((-h.z-.8)/5),r=smooth((-h.z-20)/6)
    const pass=smooth((-h.z-7.1)/3.8)*smooth((h.z+19.8)/3.8)
    const pitch=1-smooth((-h.z-8.6)/3)+smooth((-h.z-19)/3)
    eye=P(h,2.55+r*.32-.28*pass).add(V(mix(-3.46,.15,turn)-.35*pass,0,mix(3.45,3.55,q)+.32*pass))
-   aim=P(h,1.13).add(V(1.4*(1-turn)-.65*pass,.48*pitch*turn,-1.2-.7*turn))
+   aim=P(h,1.13).add(V(1.4*(1-turn)-.65*pass+.77*smooth((-h.z-22)/3.1),.48*pitch*turn,-1.2-.7*turn))
    angle=49;speed=9
-  }else if((p==='scouts'&&routing.length&&routing.every(a=>a.z< -40.08))||entering&&t<.29){
-   // Turn back to the monk on the sound of more boots. The fleeing
-   // pair clear the landing before the armed men appear at the crest.
-   shot='listen'
-   eye=move(P(h),2.39,1.41,-.95)
-   aim=P(h,1.52);angle=32
+  }else if(entering&&!a&&t<1.94){
+   // Stay with the previous blow and recovery. Then lead the runner
+   // to the outside of the stair where the three fresh men pass him.
+   const last=routing.find(b=>b.trailSlot===1)||routing.at(-1)
+   const center=last?P(h).lerp(P(last),.57):P(h)
+   const w=smooth((t-.24)/1.74)
+   eye=center.clone().add(V(-2.52,2.67,4.22)).lerp(V(12.23,5.72,-30.53),w)
+   aim=center.clone().add(V(.3,.88,0)).lerp(V(13.59,3.7,-35.96),w)
+   angle=48;speed=8
   }else if((routing.length&&routing.every(a=>a.z< -34.95))||entering&&!a){
-   // The upper flight is hidden by the rock spur when seen from the
-   // fighting ground. Pick the runners up again at the foot of the steps.
    shot='steps'
-   const coming=entering?smooth(t/1.24):0
+   const coming=entering?smooth((t-1.94)/1.24):0
    eye=V(14.04,4.83+.51*coming,-31.6+1.07*coming)
    aim=V(14,4.76-.44*coming,-39.09+3.55*coming);angle=36+9*coming
   }else if(routing.length){
@@ -273,6 +283,7 @@ export function director(camera, model){
      :line?(line.round===1?.56:.75)*clamp(camera.aspect,.49,1)
      :hill?.82*clamp((camera.aspect-.28)*1.32,.68,1):0
    const intercept=p==='help'&&camera.aspect<1&&a
+   const partner=p==='scouts'&&s.actors.find(b=>b!==a&&b.flag==='enemy')
    if(previous!==p)orbit=intercept?look(h,a)+.4:(p==='duel'&&a?look(h,a):p==='help'?2.51:facing)+flank
    let desired=orbit
    if(a&&near>.02){
@@ -305,6 +316,13 @@ export function director(camera, model){
    if(hill&&!intercept||intercept&&near<2.41){
      const close=smooth((3.55-near)/1.46)*clamp(camera.aspect,.4,1)
      elev-=.52*close;behind-=.32*close
+   }
+   if(partner){
+     // Keep the man circling outside the leading staff in frame. Ease
+     // back into single combat as soon as the first man falls.
+     const tall=clamp((1.35-camera.aspect)*1.18)
+     mid.lerp(P(partner),.214+.16*tall)
+     behind+=.58+1.12*tall;elev+=.31+.77*tall;angle+=2+6*tall
    }
    if(giant){elev=2.38;behind=5.5;angle=50}
    if(line){
@@ -340,6 +358,13 @@ export function director(camera, model){
   if(tall&&['gods','leap','ascent'].includes(shot)){
    aim.z=mix(aim.z,-44,tall);eye.z=mix(eye.z,-44,tall)
    eye.lerp(aim,-.47*tall);angle+=11*tall
+  }
+  if(tall&&shot==='scouts'&&eye.z> -27.84){
+    // The inside face of the cliff is directly behind the portrait
+    // camera. Gain height over it instead of cutting off the second man.
+    const depth=eye.z+27.84
+    eye.z=-27.84;eye.y+=.83*depth;eye.x+=.42*depth
+    angle+=Math.min(10,depth*3.2)
   }
   if(tall&&shot==='gate'){
     eye.z=mix(eye.z,-44.67,tall)

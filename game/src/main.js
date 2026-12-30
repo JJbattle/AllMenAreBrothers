@@ -95,7 +95,7 @@ function updateActors(dt){
   if(a.flag==='gone')continue
   if(a.action==='held')a.palm=hero.point('left')
   const n=counts[a.kind]||0;counts[a.kind]=n+1
-  const key=a.kind+(a.trailSlot??n)
+  const key=a.kind+(a.renderSlot??a.trailSlot??n)
   let render=pots.get(key)
   if(!render){
    render=createActor(a.kind,n);scene.add(render.root);render.shadow=softShadow()
@@ -218,6 +218,7 @@ const marker=new T.Vector3(post.x,post.y,post.z)
 function lessonHint(s){
  const fist=coarse?'「拳」':' J '
  const i=s.beat
+ if(s.hero.action!=='idle'&&!s.chargeHeld)return ['右直拳','左摆拳','踏步','右冲拳','正蹬','斜摆拳'][i]||''
  if(i<4)return (i?'再点':'点')+fist+['打右直拳','接左摆拳','踏步震地','进身冲拳'][i]
  if(i===4)return coarse?'点「蹬」迎面蹬踹':'按 K 迎面蹬踹'
  if(i===5)return s.chargeHeld?(s.hero.charge>=.235?'松手，抡出去！':'把拳举高'):'按住'+fist+'举拳蓄力'
@@ -251,7 +252,7 @@ function hud(){
  if(r){
   label('index',r[0]);label('where',r[1])
   const lesson=s.beat<4?'头一路 · 太祖长拳':s.beat<6?'第二路 · 蹬踹接摆拳':'锁定亭柱'
-  label('objective',(auto?'观战 · ':'')+(p==='learn'?lesson:s.disarmed&&p==='duel'?'太祖长拳':r[2])+(p.startsWith('court')?'　'+(p==='court2'?s.throws-3:s.throws)+' / 3':''))
+  label('objective',(auto?'观战 · ':'')+(p==='learn'?lesson:s.disarmed&&p==='duel'?'太祖长拳':r[2])+(p.startsWith('court')?'　'+(s.defeated.length-(p==='court2'?3:0))+' / 3':''))
   $('life').hidden=!s.fighting;$('life').style.setProperty('--pct',h.hp/h.max)
  }
  $('enemy').hidden=!s.fighting||!a||paused
@@ -260,7 +261,11 @@ function hud(){
  if(p==='learn')hint=lessonHint(s)
  if(tracks.includes(p)&&p!=='gate'&&!(p==='ascent'&&t<.18))hint=coarse?'向上推动摇杆':'按住 W 或鼠标左键前行'
  if(s.fighting&&p==='scouts'&&t<5)hint=coarse?'按住拳蓄力，松开出击':'WASD 走位　J 拳　K 蹬　L 架　Q 换人'
- if(p==='help'&&t>1.25&&t<5)hint=(coarse?'连点「拳」':'连点 J')+'　右拳、左摆、踏步、右冲'
+ if(p==='help'&&t>2.6&&t<7)hint=coarse?'等收势再按「拳」接招':'收势时再按 J 接下一招'
+ if(a?.kind==='monk'&&a.action==='guard')hint=coarse?'按「蹬」踹开横棍':'横棍招架　按 K 蹬开'
+ if(a?.kind==='monk'&&a.action==='stagger')hint=coarse?'按「拳」追击':'破防　按 J 追击'
+ if(a?.kind==='monk'&&a.counter&&a.action==='attack'&&!a.struck)hint=coarse?'小心反击　按「架」':'小心反击　按住 L'
+ if(h.miss)hint='蹬空，收步'
  if(p==='gods'&&t<5)hint=coarse?'按住「架」迎击，趁势抢攻':'按住 L 架开重击，趁势抢攻'
  if(p==='army1'&&t<2.66)hint=coarse?'按住「架」挡枪，收枪时抢进':'按住 L 挡枪，收枪时抢进'
  if(p==='army2'&&t<3.52)hint='左戳、右戳、中路劈下'
@@ -285,7 +290,7 @@ function hud(){
 function demo(s){
  const h=s.hero
  if(s.phase==='learn'){
-   if(h.action==='idle'&&s.elapsed>.31){
+   if(h.action==='idle'&&s.elapsed>.31&&(!h.lessonHold||h.t>.32)){
      if(s.beat===6)s.press('lock')
      else if(s.beat<7||s.time-s.lockTime>.43){
        s.press(s.beat===4?'kick':'attack')
@@ -295,6 +300,29 @@ function demo(s){
  }
  if(s.fighting&&s.foes.length){
   const a=s.target,d=dist(h,a),giant=s.phase==='gods'
+  if(s.phase==='scouts'){
+    // First see the descending staff. Let the other monk stop a complete
+    // combination, answer with his own thrust, then open him up with K.
+    const idle=h.action==='idle'||h.action==='walk'||h.action==='guard'
+    if(a.trailSlot===0){
+      if(!a.struck&&a.action!=='hit'&&a.attackedAt==null)return {}
+      if(a.action==='attack'&&!a.struck)return {guard:a.t>.24}
+      if(idle)s.press('kick')
+      return {}
+    }
+    if(a.counter&&a.action==='attack')return {guard:!a.struck}
+    if(a.counter&&!a.exposed&&a.action!=='guard')return {}
+    if(idle){
+      if(d>1.63)return {x:(a.x-h.x)/d,z:(a.z-h.z)/d}
+      if(a.action==='guard'&&a.counter)s.press('kick')
+      else if(a.action==='guard'&&a.answered==='drive'){
+        if(a.counterAt)return {guard:true}
+        s.press('kick')
+      }else if(a.action==='stagger'||a.exposed>s.time||a.action==='hit'){s.press('attack');s.release()}
+      else if(a.action==='guard'||a.action==='walk'){s.press('attack');s.release()}
+    }
+    return {}
+  }
   if(giant&&s.elapsed<1.69)return {guard:s.elapsed>1.21}
   if(s.formation&&s.elapsed<(s.phase==='army1'?2.19:3.47))return {guard:s.elapsed>1.68}
   if(s.phase==='duel'){
@@ -308,10 +336,10 @@ function demo(s){
     }
   }
   if(h.action==='idle'||h.action==='walk'){
-    // Cover ground before committing. Let the second rank see the
+    // Close ground before committing. Let the second rank see the
     // four-beat sequence instead of repeatedly swinging into empty air.
     const series=s.phase==='army2'||s.phase==='duel'&&s.disarmed
-    const leadKick=!series&&(s.phase==='duel'?a.hp===18:s.hits%4===1||s.phase==='scouts'&&!s.hits)
+    const leadKick=!series&&(s.phase==='duel'?a.hp===18:a.action==='guard'||s.hits%4===1&&a.action!=='stagger')
     const reach=series?1.78:leadKick?(s.phase==='duel'?1.58:2.11):giant?3.36:2.83
     if(d>reach)return {x:(a.x-h.x)/d,z:(a.z-h.z)/d}
     if(series){
@@ -359,7 +387,7 @@ function advance(dt,controls){
  song.update(stage,delta)
  short=Math.max(0,short-dt);stone=Math.max(0,stone-dt);flash=Math.max(0,flash-2.85*dt)
 }
-function paint(){world.update(stage,camera);hud();renderer.render(scene,camera)}
+function paint(){world.update(stage,camera,shot);hud();renderer.render(scene,camera)}
 const historyLog=[]
 let then=performance.now()
 function tick(now){
@@ -395,7 +423,7 @@ if(testing){
     }
     paint();return this.info()
   },
-  info(){return {phase:stage.phase,t:stage.elapsed,action:stage.hero.action,health:stage.hero.hp,shot,throws:stage.throws,kills:stage.kills,punches:stage.punches,log:historyLog.slice(),draw:renderer.info.render.calls}},
+  info(){return {phase:stage.phase,t:stage.elapsed,action:stage.hero.action,health:stage.hero.hp,shot,defeated:stage.defeated.length,throws:stage.throws,kills:stage.kills,punches:stage.punches,log:historyLog.slice(),draw:renderer.info.render.calls}},
   sockets(){return Object.fromEntries(['head','left','right','foot','stamp'].map(n=>[n,hero.point(n).toArray()]))},
   props(){return Object.fromEntries(['Jar','Seat'].map(n=>[n,hero.root.getObjectByName(n).getWorldPosition(new T.Vector3()).toArray()]))},
   opponent(){

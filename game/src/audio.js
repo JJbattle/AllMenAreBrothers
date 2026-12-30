@@ -3,7 +3,7 @@
 export function createAudio(offline=null) {
   let ctx, master, space, echoes, noise, breeze, surf, grit;
   let enabled=true, paused=false, phase='intro', ownSpeech=null, surge=false;
-  let gait=0, boots=-1, lastContact=-1, cue=0, lastStep=-1, trailFoot=null;
+  let boots=-1, lastContact=-1, cue=0, lastStep=-1, planted=null;
   const clamp=x=>Math.max(0,Math.min(1,x));
   const now=()=>offline?offline.time:ctx.currentTime;
   const at=()=>now()+.004;
@@ -290,6 +290,25 @@ export function createAudio(offline=null) {
       rustle(3039,613,.219*k,.072,.004);
     }
   }
+  // A staff held across both palms answers the fist with a short, hollow
+  // knock. Breaking the guard drives the bar up and the rear foot back.
+  function staffGuard(kind,broken){
+    const heavy=kind==='swing'||kind==='drive'
+    const weight=broken?1.24:heavy?1.07:.79
+    const pitch=.96+.08*Math.random()
+    mode(356*pitch,167,.31*weight,.139,0,true)
+    ring(679*pitch,.16*weight,.077)
+    rustle(1591,463,.49*weight,.131,.004,.002,1.05)
+    if(broken){
+      mode(134,41,.45,.47,0,true)
+      rustle(1092,312,.38,.26,.025,.023)
+      step(.67,false,.162)
+      rustle(1246,375,.26,.349,.196,.052)
+    }else{
+      mode(146,74,.17*weight,.176)
+      rustle(859,284,.18*weight,.227,.054,.025)
+    }
+  }
   // Driven by stage time so hit stop and pause also suspend the collapse.
   // The jar, column lock and actual blow are individual simulation events.
   const cuesByPhase={
@@ -347,7 +366,7 @@ export function createAudio(offline=null) {
       if(phase!=='enter')surge=false;
       boots=-1;
       cue=0;
-      if(phase==='drink'){gait=0;lastContact=-1;lastStep=-1;}
+      if(phase==='drink'){planted=null;lastContact=-1;lastStep=-1;}
     }
     if(e.type==='tide')surge=true;
     if(!enabled||paused||!ctx)return;
@@ -450,6 +469,7 @@ export function createAudio(offline=null) {
         }
         break;
       case 'block':
+        if(e.targetKind==='monk'){staffGuard(e.kind,false);break;}
         if(['punch','hook','stamp','drive'].includes(e.kind)){
           slam(e.kind==='drive'?.86:.56);
           rustle(756,235,.34,.29,.018,.031);
@@ -458,6 +478,12 @@ export function createAudio(offline=null) {
         mode(341,227,.235,.211,0,true);
         mode(665,553,.118,.15);
         rustle(1740,860,.43,.103);
+        break;
+      case 'counter':
+        // The rear hand slides down the staff as the monk steps back in.
+        rustle(1865,631,.28,.183,.004,.022,1.3);
+        mode(293,178,.095,.104,.027);
+        step(.58,false,.099);
         break;
       case 'hurt': slam(.69);rustle(532,145,.28,.44,.045);break;
       case 'sand': rustle(1670,213,.31,.75,.224,.057);step(.65,true,.429);break;
@@ -519,6 +545,7 @@ export function createAudio(offline=null) {
         }
         break;
       case 'breakGuard':
+        if(e.targetKind==='monk'){staffGuard(e.kind,true);break;}
         mode(515,307,.245,.24,0,true);
         rustle(2321,708,.5,.196);
         mode(136,53,.36,.34,.05,true);
@@ -571,24 +598,39 @@ export function createAudio(offline=null) {
     glide(surf,quiet?0:wash+wave*.56,surge?.085:.21);
     glide(grit,quiet?0:.015+w*state.dust*.041+wave*gap*.061,surge?.215:.28);
     if(quiet||state.lag>0)return;
-    if(!h.trail)trailFoot=null;
-    if(h.trail&&h.action==='walk'&&h.speed>0&&foot){
-      // The uphill rig aligns each sole to a tread. Sample its actual
-      // contact instead of continuing the shorter fighting stride.
-      if(foot!==trailFoot&&now()-lastStep>.088){
-        step(h.slope?.98:.81)
-        if(h.slope)rustle(1351,447,.109,.156,.018)
+    // Follow the actual windup. A blow interrupted before the staff is
+    // in motion stays silent; a clean sidestep still hears it sweep past.
+    if(brawling())for(const a of state.actors){
+      if(a.kind!=='monk'||a.action!=='attack')continue
+      const chop=a.move==='chop',sweep=a.move==='sweep'
+      const lead=chop?.167:sweep?.145:.092
+      const start=a.duration*.58-lead
+      if(a.t>=start&&a.t-dt<start){
+        rustle(chop?1046:sweep?769:1591,chop?93:sweep?154:342,
+          chop?.54:sweep?.45:.34,lead+.173,0,lead*.78,.89,true)
+      }
+    }
+    // The animation chooses the supporting foot for strides, side steps,
+    // guard and charging. Keep the shoe and Foley on the same clock.
+    if(foot&&foot!==planted&&now()-lastStep>.13){
+      const weight=h.slope?.99:h.action==='walk'?.87:.61
+      step(weight,war)
+      if(h.slope)rustle(1351,447,.109,.156,.018)
+      lastStep=now()
+    }
+    planted=foot
+    if(h.action==='kick'&&h.miss){
+      // No body contact. The forward sole slaps down before the trailing
+      // foot catches the full weight. Do not queue across a pause.
+      if(h.t>=.575&&h.t-dt<.575){
+        step(1.18,war)
+        rustle(1135,227,.26,.312,.026,.014)
         lastStep=now()
       }
-      trailFoot=foot
-    }else if(h.action==='walk'&&h.speed>0) {
-      // Same stride distances as the two clips in hero.js.
-      const next=gait+2*dt*h.speed/(h.speed>2.2?1.82:1.2);
-      if(Math.floor(next)>Math.floor(gait)&&now()-lastStep>.088) {
-        step(.84,war);
-        lastStep=now();
+      if(h.t>=.84&&h.t-dt<.84){
+        step(.83,war)
+        lastStep=now()
       }
-      gait=next%2;
     }
     if(state.phase==='rival'&&state.elapsed<3.04){
       const stepId=Math.floor(state.elapsed/.427);

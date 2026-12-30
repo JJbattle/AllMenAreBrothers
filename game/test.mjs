@@ -20,7 +20,7 @@ const source=main.match(/^function demo\s*\([^)]*\)\s*\{[\s\S]*?^\}/m)?.[0]
 assert.ok(source,'Expected a top-level demo() in src/main.js')
 const demo=runInNewContext('('+source+')',{dist},{filename:'main.js:demo'})
 
-function play(skip){
+function play(skip,hz=60){
   const s=new Stage(),events=[],phases=[],song=createSong('test')
   const count=(kind,flag)=>s.actors.filter(a=>a.kind===kind&&(!flag||a.flag===flag)).length
   assert.ok(underRoof(s.hero.x,-s.hero.z),'The drinking seat must be under the roof')
@@ -28,7 +28,7 @@ function play(skip){
   assert.ok(Math.abs(Math.hypot(post.x-pillar.x,post.z+pillar.n)-.128)<1e-6,'Hit must land on the near right pillar')
   s.start()
   let skipped=false
-  for(let frame=0;frame<60*300;frame++){
+  for(let frame=0;frame<hz*300;frame++){
     if(s.phase!==phases.at(-1)){
       phases.push(s.phase)
       switch(s.phase){
@@ -43,7 +43,10 @@ function play(skip){
           assert.ok(s.path.some(([x,y,z])=>x===6.08&&y===0&&z===-6),'Route should reach the foot of the stone stair')
           break
         case 'scouts':assert.equal(count('monk','enemy'),2);break
-        case 'help':assert.equal(count('monk','arrival'),3);break
+        case 'help':
+          assert.equal(count('monk','arrival'),3)
+          assert.ok(s.actors.some(a=>a.action==='fall'&&a.trailSlot===1),'the second monk should still be on screen')
+          break
         case 'gods':
           assert.equal(song.playing,false,'Song should have ended before the guardians')
           assert.deepEqual(s.foes.map(a=>a.kind).sort(),['blue','red'])
@@ -54,7 +57,7 @@ function play(skip){
           assert.equal(count('monk','crowd'),6)
           assert.equal(count('monk','enemy'),3)
           break
-        case 'drums':assert.equal(s.throws,6);break
+        case 'drums':assert.equal(s.throws,2);assert.equal(s.defeated.length,6);break
         case 'duel':
           assert.equal(s.environment,'battle')
           assert.equal(s.rival.kind,'luda')
@@ -66,8 +69,9 @@ function play(skip){
         case 'halt':assert.equal(s.punches,3);break
         case 'wake':
           assert.equal(s.fallen,true)
-          assert.equal(s.thrown.length,6)
-          for(const a of s.thrown){
+          assert.equal(s.thrown.length,2)
+          assert.equal(s.defeated.length,6)
+          for(const a of s.defeated){
             const d=Math.hypot(a.x-furnace.x,a.z-(furnace.z-2))
             assert.ok(d>1.91,'A monk is under the fallen burner')
           }
@@ -89,12 +93,15 @@ function play(skip){
       assert.equal(s.beat,6,'Skipping must still require locking the post')
       assert.equal(s.lock,null)
     }
-    s.step(1/60,demo(s)||{x:0,z:0,forward:true})
+    if(s.phase==='scouts'&&s.foes.length===2)assert.notEqual(s.foes[1].action,'attack')
+    s.step(1/hz,demo(s)||{x:0,z:0,forward:true})
     for(const event of s.events){
       song.event(event,s)
-      if(event.type==='crack'&&s.phase==='break')assert.ok(song.playing)
+      if(s.phase==='break')assert.equal(song.playing,false,'No singing before the roof comes to rest')
     }
-    song.update(s,1/60)
+    song.update(s,1/hz)
+    if(s.phase==='break')assert.equal(song.playing,false)
+    if(s.phase==='trail')assert.equal(song.playing,true)
     if(['drink','learn'].includes(s.phase))assert.equal(song.playing,false)
     events.push(...s.events)
     s.events.length=0
@@ -105,9 +112,66 @@ function play(skip){
   const lessons=events.filter(e=>e.type==='lesson').map(e=>e.kind)
   assert.deepEqual(lessons,skip==='drink'?[]:skip==='learn'?moves.slice(0,2):moves)
   assert.equal(events.filter(e=>e.type==='postLock').length,1)
+  if(!skip){
+    const hill=events.slice(events.findIndex(e=>e.phase==='scouts'),events.findIndex(e=>e.phase==='help'))
+    const defense=hill.filter(e=>e.targetKind==='monk'&&['block','counter','breakGuard'].includes(e.type))
+    assert.deepEqual(defense.map(e=>e.type+' '+e.kind),
+     ['block punch','block hook','block stamp','block drive','counter thrust','breakGuard kick'])
+    const court=events.filter(e=>['monkDown','toss','bronze'].includes(e.type))
+    assert.deepEqual(court.map(e=>e.count||e.type),[1,2,3,'toss','bronze',4,5,6,'toss','bronze'])
+    assert.ok(!phases.includes('defeat'))
+  }
   return {phases,events}
 }
 
+// First press starts a single movement. Neither a second key nor a
+// held key during recovery is a request for the next lesson.
+function checkTiming(hz){
+  const s=new Stage(),h=s.hero
+  const wait=(test,max=5)=>{
+    for(let i=0;i<max*hz&&!test();i++)s.step(1/hz)
+    assert.ok(test(),s.phase+' '+h.action+' '+h.t)
+  }
+  s.start();wait(()=>s.phase==='learn',10)
+  for(const [i,name] of ['punch','hook','stamp','drive','kick','swing'].entries()){
+    const key=i===4?'kick':'attack'
+    s.press(key)
+    if(name==='swing'){wait(()=>h.charge===1);s.release()}
+    assert.equal(h.action,name)
+    wait(()=>h.t>=h.duration*.86)
+    assert.equal(s.beat,i)
+    s.press('attack');s.release()
+    assert.equal(s.buffer,null)
+    wait(()=>h.action==='idle')
+    assert.equal(s.beat,i+1);assert.equal(h.lessonHold.kind,name)
+    for(let j=0;j<hz;j++)s.step(1/hz,{guard:true,x:1})
+    assert.equal(h.action,'idle');assert.equal(h.lessonHold.kind,name)
+  }
+  s.checkpoint('duel')
+  const tap=()=>{s.press('attack');s.release()}
+  tap();wait(()=>h.t>=.29)
+  tap();assert.equal(s.buffer,null)
+  wait(()=>h.t>=.352);tap()
+  assert.equal(s.buffer.key,'attack');s.press('kick');assert.equal(s.buffer.key,'attack')
+  assert.equal(h.action,'punch')
+  wait(()=>h.action==='hook')
+  s.checkpoint('scouts')
+  s.press('kick');wait(()=>h.miss)
+  wait(()=>h.t>=.85);tap();assert.equal(s.buffer,null)
+  assert.equal(h.action,'kick')
+  const start=s.time-h.t
+  wait(()=>h.action==='idle')
+  assert.ok(s.time-start>=.97-1e-6&&s.time-start<.97+1.01/hz)
+  for(const [phase,throws,bodies] of [['court1',0,0],['court2',1,3],['army2',2,6],['duel',2,6]]){
+    s.checkpoint(phase)
+    assert.equal(s.throws,throws);assert.equal(s.thrown.length,throws)
+    assert.equal(s.defeated.length,bodies)
+  }
+}
+for(const hz of [30,60,120]){
+  checkTiming(hz)
+  if(hz!==60)play(null,hz)
+}
 play('drink')
 play('learn')
 const {phases,events}=play()
@@ -118,13 +182,13 @@ for(const phase of route.split(' ')){
   assert.ok(index>=0,'Missing or out-of-order phase '+phase+': '+phases.join(' '))
   cursor=index+1
 }
-assert.equal(events.filter(e=>e.type==='toss').length,6)
+assert.equal(events.filter(e=>e.type==='toss').length,2)
 const collisions=events.filter(e=>e.type==='toss'||e.type==='bronze')
-assert.deepEqual(collisions.map(e=>e.type),['toss','toss','toss','bronze','toss','toss','toss','bronze'])
+assert.deepEqual(collisions.map(e=>e.type),['toss','bronze','toss','bronze'])
 for(const e of collisions.filter(e=>e.type==='bronze')){
   assert.ok(Math.abs(dist(e,furnace)-.83)<1e-6)
   assert.equal(e.y,10.35)
 }
 const finale=events.filter(e=>['blow','call','quiet'].includes(e.type)||(e.type==='whoosh'&&e.kind==='slam'))
 assert.deepEqual(finale.map(e=>e.type+(e.round??'')),['whoosh1','blow1','whoosh2','blow2','whoosh3','call','quiet'])
-console.log('Grey Song OK: both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')
+console.log('Grey Song OK: 30/60/120 Hz, held poses, recovery, kick miss, guard and counter, two throws, both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')
