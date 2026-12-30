@@ -1,3 +1,4 @@
+import {syncGuard,tactics,monkStep,guardStrike,soldierStep} from './tactics.js'
 import {origin} from '../../pavilion/src/terrace.js'
 import {abbotAt} from '../../pavilion/src/wake.js'
 
@@ -104,7 +105,6 @@ function staffPose(h,a,t){
 const crowdPositions=[[-20,-51.8],[-24,-51.6],[-29.6,-49.2],[-30.7,-44],[-29.8,-38],[-25,-36.2]]
 const landings=[[-2.16,-.25],[-1.71,1.67],[-.04,2.28],[.99,-1.86],[2.61,-.54],[1.71,1.86],[-1.03,-2.24],
   [2.1,-2.05],[-.06,-2.93],[-2.41,-1.54],[-2.82,.74],[.89,2.77]]
-const returnSpots={3:[1.93,-2.91],6:[-1.92,-2.86],7:[3.45,-2.06],8:[-.39,-5.21],9:[-3.24,-1.75]}
 function besideFurnace(slot){
  const [x,z]=landings[slot]
  return {x:furnace.x+x,z:furnace.z+z,y:9}
@@ -164,6 +164,23 @@ const practice=[[.51,-.71],[.53,-.16],[.76,.35],[1.27,.65],[2.22,.70],[3.05,.37]
   .map(innPoint)
 const lessonYaw=practice.map((p,i)=>look(p,practice[i+1]||post))
 const lessonMoves=[...chain,'kick','swing']
+// The courtyard lesson has room to load the standing leg and show the
+// follow-through. Only the short extension is fast. Times in seconds:
+// end of preparation, contact, end of pressure, planted finish.
+const lessonTiming={
+  punch:[.205,.33,.46,.86],
+  hook: [.255,.39,.54,.96],
+  stamp:[.325,.47,.61,1.02],
+  drive:[.295,.415,.596,1.08],
+  swing:[0,.127,.265,.64]
+}
+function lessonClock(t,hit,[load,contact,through,end]){
+  const ready=load?hit*.49:0
+  if(t<load)return ready*t/load
+  if(t<contact)return mix(ready,hit,(t-load)/(contact-load))
+  if(t<through)return mix(hit,hit+.055,(t-contact)/(through-contact))
+  return mix(hit+.055,1,clamp((t-through)/(end-through)))
+}
 const drinking=5.4
 const checkpoint={scouts:'scouts',help:'help',gods:'gods',court1:'court1',court2:'court2',army1:'army1',army2:'army2',duel:'duel'}
 export class Stage {
@@ -172,7 +189,7 @@ export class Stage {
   this.door=0;this.smoke=0;this.dust=0;this.broken=0;this.fallen=false
   this.serial=0;this.events=[];this.actors=[];this.hits=0;this.punches=0;this.kills=0;this.throws=0
   this.hero=waiting({...walkOut[0],y:0,yaw:-1.05,speed:0,war:false,hp:12,max:12,face:'normal',charge:0,combo:0,until:0},'drink',drinking)
-  this.lag=0;this.chargeHeld=false;this.thrown=[];this.lock=null;this.buffer=null;this.banner=''
+  this.lag=0;this.chargeHeld=false;this.thrown=[];this.defeated=[];this.lock=null;this.buffer=null;this.banner=''
   this.prisoner=this.rival=this.elder=this.retryAt=null
   this.ring=null;this.duelFinish=null;this.heldFor=0;this.staffDrop=null
   this.half=this.disarmed=false;this.path=[];this.node=this.travelled=this.beat=0
@@ -202,16 +219,17 @@ export class Stage {
    Object.assign(h,{x:name==='gods'?-4.3:name==='scouts'||name==='help'?7:name.startsWith('army')?-18.8:-17.6,y:name==='scouts'||name==='help'?3:9,z:name==='scouts'||name==='help'?-29.3:-44,yaw:name==='scouts'||name==='help'?PI:west,hp:h.max,war:['army1','army2','duel'].includes(name),face:'normal',charge:0})
    this.actors=[];this.broken=1;this.fallen=false;this.smoke=0;this.dust=name==='duel'?1:name==='army2'?.5:0
    this.door=+(name==='gods');this.lag=0;this.chargeHeld=false
-   this.thrown=[];this.ring=null
-   this.throws=h.war?6:name==='court2'?3:0;this.kills=name==='duel'?6:name==='army2'?3:0
+   this.thrown=[];this.defeated=[];this.ring=null
+   this.throws=h.war?2:name==='court2'?1:0;this.kills=name==='duel'?6:name==='army2'?3:0
    this.environment=h.war?'battle':name.startsWith('court')?'temple':'mountain'
    // Restore the first group after a retry, or all six for the return to
    // the courtyard. Keep these actors off the battlefield until the cut.
-   for(let slot=0;slot<this.throws;slot++){
+   for(let slot=0;slot<this.throws*3;slot++){
      const dst=besideFurnace(slot)
      const a=this.actor('monk',dst.x,dst.z,look(furnace,dst),0,'body',9)
      a.slot=slot
-     a.unarmed=true;waiting(a,'roll',1.6);this.thrown.push(a)
+     a.unarmed=a.settled=true;waiting(a,'roll',1.6);this.defeated.push(a)
+     if(slot%3===2)this.thrown.push(a)
    }
    if(h.war)this.actors=[]
    if(name==='court2'){this.smoke=.49;this.spectators()}
@@ -253,6 +271,8 @@ export class Stage {
   if(phase==='ink'){this.emit('ink');return}
   if(!['front','army1','army2'].includes(phase))this.formation=null
   h.parry=null
+  h.practicing=phase==='learn'
+  h.lessonHold=h.lessonPose=null;h.miss=false;h.forward=h.lateral=0
   h.aim=null
   h.finish=null
   if(this.fighting){this.retryAt=checkpoint[phase];h.hp=Math.min(h.max,h.hp+3)}
@@ -272,8 +292,8 @@ export class Stage {
      const wood=this.actor('wood',5.38,-20.06,-.48,1,'passer',1.5)
      wood.pathIndex=0;wood.foot=0
      for(let i=0;i<2;i++){
-       const a=this.actor('monk',i?11.2:4.84,-34.62,0,2,'sentry',3)
-       a.trailSlot=i
+       const a=this.actor('monk',13.48+i*.95,-41.16-i*1.34,0,2,'sentry',4.5)
+       a.trailSlot=i;a.descent=0
      }
      break
    }
@@ -289,12 +309,13 @@ export class Stage {
     break
    }
    case 'help':{
-     this.actors=[]
+     // Route the two defeated men up the outside edge as the relief
+     // files down the other side. Their original models stay in play.
+     this.actors=this.actors.filter(a=>a.kind==='monk'&&!a.hp)
      for(let i=0;i<3;i++){
-       const x=[13.32,14.65,13.96][i],z=-40.7-i*1.53
-       const a=this.actor('monk',x,z,0,3,'arrival',3+clamp((-z-37)/4)*1.5)
-       a.trailSlot=i;a.move=staffMoves[i]
-       waiting(a,'run',.6)
+       const a=this.actor('monk',13.38-i*1.45,-43.76,PI/2,3,'arrival',4.5)
+       a.trailSlot=i;a.renderSlot=2+i;a.move=staffMoves[i]
+       waiting(a,'walk',.92)
      }
      this.emit('reinforce')
      break
@@ -305,7 +326,7 @@ export class Stage {
    case 'gods':for(const a of this.actors){a.flag='enemy';waiting(a,'idle');a.cooldown=a.kind==='red'?.52:1.54}break
    case 'ram':this.actors=[];this.courtCast();h.yaw=west;waiting(h,'ram',1.38);break
    case 'enter':this.door=0;this.environment='temple';this.smoke=.11;break
-   case 'court1':this.thrown=[];this.throws=0;this.smoke=.11;this.courtCast()
+   case 'court1':this.thrown=[];this.defeated=[];this.throws=0;this.smoke=.11;this.courtCast()
     for(const a of this.actors)if(a.flag==='forming'){
       place(a,a.mark);a.flag='enemy';waiting(a,'idle')
     }
@@ -338,20 +359,22 @@ export class Stage {
    case 'final':waiting(h,'raise',.54);h.t=h.duration;h.face='anger';break
    case 'halt':waiting(h,'stop',2.3);h.face='shock';this.emit('call');break
    case 'wake':
-    this.actors=[...this.thrown];this.environment='temple';this.smoke=.07;this.fallen=true
+    this.actors=[...this.defeated];this.environment='temple';this.smoke=.07;this.fallen=true
     h.yaw=west;place(h,{x:-22.27,y:9,z:-41.8})
     for(const a of this.actors){
-      // Only the return tableau needs the space taken up by the fallen
-      // casting and spilled ash. Keep all original throws and retries.
-      const rest=returnSpots[a.slot]
-      if(rest)place(a,{x:furnace.x+rest[0],z:furnace.z+rest[1],y:9})
-      a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35
+      // The six witnesses keep their injuries through the cut. On return
+      // they lie between the overturned bowl and the abbot.
+      const i=this.defeated.indexOf(a)
+      const [dx,dz]=[[-2.48,-3.48],[-4.73,1.67],[-1.94,1.36],[-4.12,-1.47],[-5.4,-4.6],[-2.1,-.22]][i]
+      place(a,{x:furnace.x+dx,z:furnace.z+dz,y:9})
+      a.settled=true;a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35
     }
     this.elder=this.actor('elder',abbotAt(0).x,-44,PI/2,1,'elder',9.015)
     waiting(this.elder,'idle')
     h.face='shock';waiting(h,'stop',2.3);h.t=h.duration;this.emit('quiet');break
    case 'defeat':waiting(h,'dead',1.3);break
   }
+  syncGuard(this)
  }
  line(round){
   const h=this.hero
@@ -455,23 +478,7 @@ export class Stage {
      }
      return
    }
-   if(t<f.until)return
-   // After recovery, a survivor reforms to one side. Only the man with
-   // a clear line steps through. A wounded man cannot reclaim a missed beat.
-   const d=dist(h,a)
-   face(a,look(a,h),dt*.48)
-   const active=this.foes.some(b=>b!==a&&b.action==='attack'&&!b.struck)
-   if(!active&&a.cooldown<=0&&d>=1.86&&d<3.56){
-     this.levelSpears(a,false)
-     return
-   }
-   const forward=d>3.14?1:d<1.96?-1:0
-   if(forward){
-     if(a.action!=='walk')waiting(a,'walk',.8)
-     place(a,ahead(a,forward*dt*(forward>0?2.03:1.16)))
-   }else if(a.action!=='idle')waiting(a,'idle')
-   for(const b of this.foes)if(a!==b)separate(a,b,1.16)
-   separate(a,h,1.07);this.bounds(a)
+   soldierStep(this,a,dt)
  }
  press(key){
    const h=this.hero
@@ -481,7 +488,7 @@ export class Stage {
    if(this.duelFinish)return
    if(key==='lock'){
      if(this.phase==='learn'){
-       if(this.beat===6){
+       if(this.beat===6&&free(h)){
          this.beat=7;this.lock='column';this.buffer=null
          this.lockTime=this.time;this.emit('postLock',post)
        }
@@ -496,12 +503,23 @@ export class Stage {
    }
    if(!this.fighting&&this.phase!=='learn')return
    if(!free(h)){
-     if(h.action!=='charge'&&(h.t/h.duration>.43||this.phase==='learn'&&h.struck))this.buffer={key,released:false}
+     // Only the last third of actual recovery accepts one fresh input.
+     // Training is stricter: wait for the held pose and the next prompt.
+     const skill=skills[h.action]
+     if(this.fighting&&skill&&!this.prisoner&&!h.miss&&h.struck&&!this.buffer&&
+        h.t>=h.duration*(2+skill[1])/3)this.buffer={key,released:false}
      return
    }
    if(this.phase==='learn'&&this.beat>=6){
      if(this.lock==='column'&&key==='attack')this.go('break')
      return
+   }
+   if(this.phase==='learn'){
+     if(this.beat<4){
+       if(key==='attack'){h.charge=0;this.strike(chain[this.beat])}
+       return
+     }
+     if((this.beat===4)!==(key==='kick'))return
    }
    if(key==='kick'){h.charge=h.combo=0;this.strike('kick');return}
    if(key==='attack'){
@@ -524,16 +542,22 @@ export class Stage {
     if(this.heldFor<.24){this.cancelHold();this.emit('short');return}
     h.round=++this.punches;waiting(h,'slam',.5);this.emit('whoosh',{kind:'slam',round:h.round});return
    }
+   if(this.phase==='learn'&&h.action==='charge'&&h.charge<holdThreshold){
+     this.cancelHold();this.emit('short');return
+   }
    if(h.action==='charge')this.strike(h.charge>=holdThreshold&&h.combo<2?'swing':chain[h.combo])
  }
  strike(kind){
   const h=this.hero,t=this.target
   if(this.phase==='learn'){
     const i=this.beat
-    this.lessonStep=lessonMoves[i]===kind||kind==='swing'&&i<2?i:-1
+    this.lessonStep=lessonMoves[i]===kind?i:-1
   }
   if(t){h.yaw=look(h,t);this.lock=t.id}
-  waiting(h,kind,skills[kind][0]);h.prev=h.speed=0
+  h.miss=false;h.lessonHold=null
+  const timing=h.practicing&&lessonTiming[kind]
+  h.lessonPose=timing?0:null
+  waiting(h,kind,timing?timing[3]:skills[kind][0]);h.prev=h.speed=0
   h.aim=null
   if(t&&!gods[t.kind]&&handToHand[kind]){
     const [,timing,,reach,travel]=skills[kind]
@@ -546,7 +570,7 @@ export class Stage {
     h.aim={id:t.id,kind,timing,gap,extra,point:null,
       start:remaining<=reach?{x:t.x,z:t.z,yaw:h.yaw}:null}
   }
-  this.emit('whoosh',{kind,charge:h.charge})
+  if(!timing||!timing[0])this.emit('whoosh',{kind,charge:h.charge})
  }
  bounds(a){
   const box=areas[this.phase]
@@ -689,7 +713,8 @@ export class Stage {
  impact(a,power,kind){
   const h=this.hero
   const god=['red','blue'].includes(a.kind)
-   if(a.action==='guard'&&kind!=='kick'&&kind!=='stamp'){
+  if(a.kind==='monk'&&guardStrike(this,a,kind))return
+  if(a.kind==='luda'&&a.action==='guard'&&kind!=='kick'&&kind!=='stamp'){
    this.emit('block',{...ahead(a,.51),y:a.y+1.17})
    this.lag=.055;a.t=a.duration
    return
@@ -711,8 +736,14 @@ export class Stage {
   if(a.hp===0){
    this.lock=null
    if(this.phase.startsWith('court')){
-     a.flag='captured';this.prisoner=a;waiting(a,'hit',.48);a.unarmed=true
-     return
+     this.defeated.push(a)
+     const count=this.defeated.length
+     this.emit('monkDown',{id:a.id,count,phase:this.phase})
+     if(!this.foes.length){
+       this.buffer=null
+       a.flag='captured';this.prisoner=a;waiting(a,'hit',.48);a.unarmed=true
+       return
+     }
    }
    if(a.kind==='soldier'){this.kills++;this.dust=.06+.94*this.kills/6;this.emit('sand',{x:a.x,z:a.z,y:a.y})}
    a.flag='body'
@@ -736,10 +767,11 @@ export class Stage {
   }
  }
  connect(kind){
+  syncGuard(this)
   const h=this.hero
   if(this.phase==='learn'){
     if(this.lessonStep===this.beat){
-     this.beat++;this.emit('lesson',{kind,beat:this.beat})
+     // Keep the prompt on this movement until the arm has come back.
      if(kind==='stamp')this.emit('stamp',{...ahead(h,.27),y:h.y,yaw:h.yaw,floor:h.y,heavy:h.charge>=holdThreshold})
     }
     return
@@ -827,12 +859,17 @@ export class Stage {
         this.bounds(a)
       }
     }
-    if(u>=1){waiting(a,['scouts','help'].includes(this.phase)?'rise':'down',1.02)}
+    if(u>=1){
+      if(a.kind==='monk'&&this.phase.startsWith('court')){
+        a.unarmed=true;waiting(a,'roll',1.12+.13*(a.id%4))
+        this.emit('thud',{x:a.x,y:a.y,z:a.z,kind:'ground'})
+      }else waiting(a,['scouts','help'].includes(this.phase)?'rise':'down',1.02)
+    }
    }else if(a.action==='rise'&&u>=1){
     a.flag='running';waiting(a,'run',.6)
     // Two parallel tracks round the corner. A man on the inside makes
     // the turn first, while the outside man has an extra stride to go.
-    const lane=14+(a.trailSlot%2?.61:-.61)
+    const lane=a.renderSlot==null?14.57:14+(a.trailSlot%2?.61:-.61)
     a.escape=[{x:lane,z:-35.13},{x:lane,z:-37},{x:lane,z:-42.65}]
     if(a.x<11.95)a.escape.unshift({x:12.14,z:lane<14?-34.52:-33.04})
     this.emit('scramble',{x:a.x,y:a.y,z:a.z})
@@ -865,7 +902,14 @@ export class Stage {
     }
     a.y=3+clamp((-a.z-37)/4)*1.5
    }else if(a.flag==='arrival'){
-    a.z=Math.min(-34.9,a.z+dt*(4.62-.13*a.trailSlot))
+    const landing=13.38
+    if(a.x<landing){
+      a.x=Math.min(landing,a.x+dt*2.72)
+      face(a,PI*.5*smooth((landing-a.x)/.84),dt)
+    }else{
+      a.z=Math.min(-34.9,a.z+dt*2.72)
+      face(a,0,dt)
+    }
     a.y=3+clamp((-a.z-37)/4)*1.5
     if(a.z>=-34.9){
       a.flag='enemy';a.cooldown=.22+a.trailSlot*.19
@@ -914,6 +958,7 @@ export class Stage {
 
  enemies(dt){
   const h=this.hero
+  tactics(this,dt)
   for(const a of this.foes){
    if(a.contact===this.time)continue
    a.t+=dt;a.cooldown-=dt
@@ -1001,7 +1046,10 @@ export class Stage {
           this.emit('hurt',{x:h.x,y:h.y+1,z:h.z,yaw:a.yaw})
           place(h,{x:h.x+Math.sin(a.yaw)*.42,z:h.z+Math.cos(a.yaw)*.42});this.bounds(h)
           if(h.hp===0){this.go('defeat');return}
-          if(free(h)){h.combo=0;waiting(h,'hit',.29)}
+          if(free(h)||a.kind==='monk'&&a.counter){
+            this.buffer=null;this.cancelHold()
+            h.aim=null;h.combo=0;h.miss=false;waiting(h,'hit',.29)
+          }
         }
        }
       }
@@ -1010,18 +1058,13 @@ export class Stage {
        if(boss&&a.unarmed&&a.sequence%chain.length&&d<2.38)officerAttack(a,h)
        else {waiting(a,'idle',1.4);a.cooldown=boss?(a.unarmed?.82:.46):1.15}
      }
+   }else if(a.kind==='monk'){
+    monkStep(this,a,dt)
    }else{
     a.yaw=look(a,h)
-    const rush=boss||god
-    const hill=this.phase==='scouts'||this.phase==='help'
-    const otherAttacking=(god||hill)&&this.foes.some(b=>b!==a&&b.action==='attack'&&!b.struck)
-    const approach=boss?(a.unarmed?1.78:2.94):otherAttacking?2.58:range+(rush?.46:-.36)
-    if(hill&&this.phase==='help'&&a.trailSlot>0&&d>2.41&&a.cooldown>-.6){
-     const flank=look(h,a)+(a.trailSlot===1?1:-1)*.87
-     const q=ahead({...h,yaw:flank},1.94)
-     if(a.action!=='walk')waiting(a,'walk',.8)
-     move(a,q.x,q.z,dt*2.44)
-    }else if(d>approach){
+    const otherAttacking=god&&this.foes.some(b=>b!==a&&b.action==='attack'&&!b.struck)
+    const approach=boss?(a.unarmed?1.78:2.94):otherAttacking?2.58:range+.46
+    if(d>approach){
      if(a.action!=='walk')waiting(a,'walk',.8)
      move(a,h.x,h.z,(god?1.2:boss?2.35:1.67)*dt)
     }else if(boss&&a.cooldown<=0)officerAttack(a,h)
@@ -1048,7 +1091,14 @@ export class Stage {
     }
     if(h.t>=h.duration)waiting(h,'idle')
    }else if(skills[h.action]){
-    const name=h.action,[,timing,,,reach]=skills[name],u=clamp(h.t/h.duration)
+    const name=h.action,[,timing,,,reach]=skills[name]
+    const pace=learn&&lessonTiming[name]
+    const u=pace?lessonClock(h.t,timing,pace):clamp(h.t/h.duration)
+    if(pace){
+      // Use the same clock for the root, the rig, the sleeve and the foot.
+      h.lessonPose=u
+      if(pace[0]&&h.t>=pace[0]&&h.t-dt<pace[0])this.emit('whoosh',{kind:name,charge:h.charge})
+    }
     const aim=h.aim
     let forward=advanceFor(name,reach,u,timing)+(aim?.extra||0)*smooth(u/timing)
     if(learn){
@@ -1074,6 +1124,7 @@ export class Stage {
        }
      }
      forward+=aim?.follow||0
+     if(h.miss)forward=h.overstep+.35*smooth((h.t-.32)/.255)+.18*smooth((h.t-.575)/.265)
      const gap=tracking?aim.gap:t&&gods[t.kind]?Math.min(1.55,finishPoints[name][0]):.97
      // If an opponent takes a step back or shoves us during startup,
      // keep the unused part of this stride, bounded by the foot speed.
@@ -1083,11 +1134,23 @@ export class Stage {
      else h.prev=forward
     }
     if(!h.struck&&u>=timing){
-      h.struck=true;this.connect(name)
+      h.struck=true;const hits=this.hits
+      this.connect(name)
+      if(!learn&&name==='kick'&&this.hits===hits){
+        h.miss=true;h.overstep=forward;this.buffer=null
+        this.emit('overstep',{x:h.x,y:h.y,z:h.z})
+      }
       if(aim&&aim.at==null)h.aim=null
     }
     if(this.duelFinish||!learn&&!this.fighting)return
-    if(u>=1){
+    if(h.t>=(h.miss?.97:h.duration)){
+      if(learn&&this.lessonStep===this.beat){
+        this.beat++
+        this.emit('lesson',{kind:name,beat:this.beat})
+        h.lessonPose=null
+        h.lessonHold={kind:name,charge:h.charge,duration:h.duration}
+      }
+      h.miss=false
       // Resolve the next link only at recovery. A buffered press then
       // inherits the new link, while a held key cannot advance on its own.
       h.combo=learn?(this.beat<4?this.beat:0):h.charge<holdThreshold?(chain.indexOf(name)+1)%chain.length:0
@@ -1098,29 +1161,34 @@ export class Stage {
     if(h.t>=h.duration)waiting(h,'idle')
    }else{
     const charging=h.action==='charge'
+    if(learn&&!charging)return
     if(!learn&&!charging&&this.time>h.until)h.combo=0
     if(charging){
      h.charge=clamp(h.t/.47)
      if(h.t>=.135&&!h.struck){this.emit('wind');h.struck=true}
     }
-    const n=Math.hypot(input.x,input.z)
     let vx=input.x,vz=input.z
-    if(!n&&t&&dist(h,t)>1.49&&charging){vx=Math.sin(look(h,t));vz=Math.cos(look(h,t))}
+    if(!vx&&!vz&&t&&dist(h,t)>1.49&&charging){vx=Math.sin(look(h,t));vz=Math.cos(look(h,t))}
+    const n=Math.hypot(vx,vz)
     const planted=charging&&h.combo===2&&h.t>.095
     const go=!learn&&!planted&&(vx||vz)
-    if(t&&(this.lock||!go||charging||input.guard))face(h,look(h,t),dt)
+    if(t&&(this.lock||!go||charging||input.guard||dist(h,t)<3.62))face(h,look(h,t),dt)
     else if(go)face(h,Math.atan2(vx,vz),dt)
     else if(!t&&h.action==='idle'&&(this.phase==='scouts'||this.phase==='help')){
       const runner=this.actors.find(a=>a.flag==='running')
       if(runner)face(h,look(h,runner),dt*.28)
     }
-    h.speed=go?(charging?1.56:input.guard?1.23:4.5):0
+    const forward=Math.sin(h.yaw)*vx+Math.cos(h.yaw)*vz
+    const lateral=Math.cos(h.yaw)*vx-Math.sin(h.yaw)*vz
+    const pace=mix(1.9,forward<0?1.6:2.6,Math.abs(forward)/Math.max(.001,n))
+    const rate=go?(charging?1.3:input.guard?1.23:pace):0
+    h.forward=rate*forward;h.lateral=rate*lateral;h.speed=rate*n
     if(!charging){
-     const next=input.guard?'guard':go?'walk':'idle'
+     const next=(!learn&&input.guard)?'guard':go?'walk':'idle'
      if(h.action!==next)waiting(h,next,next==='guard'?.64:1.04)
     }
     if(go){
-      h.x+=h.speed*dt*vx;h.z+=h.speed*dt*vz
+      h.x+=rate*dt*vx;h.z+=rate*dt*vz
       for(const a of this.foes)separate(h,a,gods[a.kind]?1.54:1.05)
       this.bounds(h)
     }
@@ -1134,9 +1202,17 @@ export class Stage {
    }
    this.enemies(dt);if(!this.fighting)return
    this.bodies(dt);if(!this.fighting)return
-   if(this.foes.length||this.prisoner||this.actors.some(a=>['fly','fall','rise','run'].includes(a.action)))return
+   syncGuard(this)
+   if(this.phase==='scouts'&&!this.foes.length){
+     // Preserve the player's recovery and any buffered input across
+     // the wave boundary. Nobody has to wait for the runners to vanish.
+     const hero={...h},buffer=this.buffer
+     this.go('help');Object.assign(h,hero);this.buffer=buffer
+     return
+   }
+   if(this.foes.length||this.prisoner||this.actors.some(a=>a.flag==='arrival'||['fly','fall','rise','run'].includes(a.action)))return
    if(this.phase==='court1'&&(h.action==='throw'||this.ring&&this.time-this.ring.time<.61))return
-   const next={scouts:'help',help:'bend',court1:'court2',army1:'army2',army2:'rival'}[this.phase]
+   const next={help:'bend',court1:'court2',army1:'army2',army2:'rival'}[this.phase]
    if(next)this.go(next)
  }
  skipPractice(){
@@ -1147,6 +1223,7 @@ export class Stage {
      this.cancelHold();this.buffer=null;this.lock=null
      this.hero.speed=this.hero.combo=0;waiting(this.hero,'idle',2)
    }
+   this.hero.practicing=false;this.hero.lessonHold=this.hero.lessonPose=null
    this.beat=6;this.lessonStep=-1
    Object.assign(this.hero,practice[6],{yaw:lessonYaw[6]})
  }
@@ -1189,14 +1266,17 @@ export class Stage {
        this.emit('woodStep',{distance:d,behind:a.z>h.z});a.foot+=.434
      }
    }
-   if(h.z>-22.76){
-     for(const guard of this.actors)if(guard.flag==='sentry')guard.t+=dt
-   }else{
+   if(h.z<=-14){
      for(const [i,[x,z]] of sentries.entries()){
        const a=this.actors.find(b=>b.flag==='sentry'&&b.trailSlot===i)
-       const k=smooth((-h.z-22.76-i*.48)/5.57)
+       const from=13.48+i*.95,top=-41.16-i*1.34
+       const step=Math.min(1,(a.descent+=dt)/(5.15+.11*i))
+       const edge= -35.23
+       const ratio=(edge-top)/(edge-top+Math.hypot(from-x,z-edge))
+       const v=clamp((step-ratio)/(1-ratio))
        const ox=a.x,oz=a.z
-       a.x=mix(i?11.2:4.84,x,k);a.z=mix(-34.62,z,k)
+       a.x=mix(from,x,v);a.z=mix(top,edge,clamp(step/ratio))+(z-edge)*v
+       a.y=3+1.5*clamp((-a.z-37)/4)
        const walking=Math.hypot(a.x-ox,a.z-oz)>.00001
        if(a.action!==(walking?'walk':'idle'))waiting(a,walking?'walk':'idle')
        face(a,walking?Math.atan2(a.x-ox,a.z-oz):look(a,h),dt*.65)
@@ -1252,13 +1332,13 @@ export class Stage {
        a.t+=dt
      }
    }
-   const step=input.forward?dt*4.8:0
+   const step=input.forward?dt*2.8:0
    if(!step){if(h.action!=='idle')waiting(h,'idle');h.speed=0;return}
    if(h.action!=='walk')waiting(h,'walk',.79)
    const next={x:pt[0],z:pt[2]}
    const d=dist(h,next)
    if(d>.01)face(h,look(h,next),dt)
-   h.speed=4.8;this.travelled+=Math.min(d,step)
+   h.speed=h.forward=2.8;h.lateral=0;this.travelled+=Math.min(d,step)
    const arrived=move(h,next.x,next.z,step)
    h.y=mix(pt[1],old[1],clamp(dist(h,next)/Math.max(.01,Math.hypot(pt[0]-old[0],pt[2]-old[2]))))
    h.stair=stairAt(h,this.phase)

@@ -1,9 +1,9 @@
 {
-  "id": "grey-song-tower-20261230",
-  "siteVersion": 25,
+  "id": "grey-song-guard-20261230",
+  "siteVersion": 26,
   "entry": "dist/index.html",
-  "bytes": 16062668,
-  "sha256": "df78c44d273606bf5d14e956b1ab5c0ae42e9056cbd905c75a3df29ecfa2e053",
+  "bytes": 16086520,
+  "sha256": "e9dce9ff67f1d19acf61e38dd37bec8452c5a810bb65c784ada869468750b7e1",
   "assetSource": {
     "archive": "Wutai-Grey-Song.zip",
     "sha256": "c95cd87a7fa27beb89e1bbb32d4873836937ea3b759ea86d55552a7957f77b39",
@@ -12,11 +12,11 @@
     "landscape": "621d22aa540ab41bcb7866ef58562e6379155aa654ddb83292113ccfb0faf602"
   },
   "previous": {
-    "id": "grey-song-censer-20261230",
-    "siteVersion": 24,
-    "bytes": 16061980,
-    "sha256": "6e9d9fec3062daaeb515c91884e1786b2b6b7e5b0cca801c702dca611d5e875b",
-    "git": "4f5802a058907c25fe743ec9e867ca68d4035170",
-    "siteSource": "ffafd7871e9c7f076843762f12b9d99ebbcde503"
+    "id": "grey-song-tower-20261230",
+    "siteVersion": 25,
+    "bytes": 16062668,
+    "sha256": "df78c44d273606bf5d14e956b1ab5c0ae42e9056cbd905c75a3df29ecfa2e053",
+    "git": "ef944b7e0d078812c16be8a1baca21b781a2af16",
+    "siteSource": "30238c055b485270ffa797852c9eed9f76a052b4"
   }
 }

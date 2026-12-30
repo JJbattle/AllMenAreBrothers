@@ -882,6 +882,11 @@ export function createFX(scene,model) {
         break
       case 'deitySlam':slam(e);break
       case 'breakGuard':
+        if(e.targetKind==='monk'){
+          marks(e,ink,13,.84);marks(e,gold,5,.52,1)
+          kickSand({...e,y:e.floor},7,.85)
+          break
+        }
         clay(e,16,.97)
         marks(e,gold,7,.83,1)
         marks(e,glaze[e.god]||mud,9,.94,2)

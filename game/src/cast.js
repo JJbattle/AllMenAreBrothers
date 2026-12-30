@@ -1092,7 +1092,7 @@ function monkImpact(bones,offset){
   const shoe=new T.Quaternion(),grip=new V(),stick=new V(),goal=new V(),open=new V();
   const finish=new V(),flight=new V(),start=new V(),end=new V(),world=new V(),local=new V();
   const rest=sin(offset);
-  let source=null,oldAction='',lastTime=0,contact,loose=false;
+  let source=null,oldAction='',lastTime=0,contact,loose=false,droppedBy=null;
   function capture(a){
     source={};
     for(const k of joints){
@@ -1243,11 +1243,13 @@ function monkImpact(bones,offset){
   // Transform it back into the animated chest frame only after posing.
   function drop(a){
     const t=a.t||0,fall=a.action==='fall'&&monkBlows[a.lastStrike];
-    if(!fall&&a.action!=='rise'&&!(a.action==='run'&&a.flag==='running')){
+    const stays=a.action==='roll'&&!a.flight&&!a.settled&&droppedBy===a.id;
+    if(!stays&&!fall&&a.action!=='rise'&&!(a.action==='run'&&a.flag==='running')){
       loose=false;return;
     }
     if(fall&&!loose&&t>=.071&&!a.unarmed){
       loose=true;
+      droppedBy=a.id;
       weapon.getWorldPosition(start);
       weapon.localToWorld(flight.copy(up)).sub(start);
       const yaw=a.yaw||0,side=sin(offset)<0?-1:1;
@@ -1276,6 +1278,29 @@ function monkImpact(bones,offset){
     weapon.quaternion.setFromUnitVectors(up,local.normalize());
   }
   return {react,drop};
+}
+
+// A single roll onto the wounded side, then a much smaller attempt to get
+// an elbow underneath. Don't restart the fall when the courtyard returns.
+function turnOver(a,offset){
+  const thrown=!!a.flight,seed=sin(offset),hand=a.lastStrike==='swing'||a.lastStrike==='hook'?-1:1;
+  const side=thrown?(seed<0?-1:1):hand;
+  const t=a.t*(1+.146*seed);
+  const rest=side*(.44+.18*seed);
+  if(a.settled)return rest;
+  const land=thrown?seed:0;
+  const turn=smooth(t,thrown?.07:.046,thrown?.71:.54);
+  const tryUp=sin(PI*smooth(t,.718,1.36));
+  const easeOff=smooth(t,1.34,2.19);
+  return mix(mix(land,.895*side,turn)-.263*side*tryUp,rest,easeOff);
+}
+
+// Support heights from the robe, outer arm and hip at five turns on
+// either side. Left and right grips pull the two sleeves differently.
+function restHeight(side){
+  const k=sat(Math.abs(side))*5, i=Math.min(4,Math.floor(k));
+  const support=side<0?[.159,.158,.169,.246,.326,.388]:[.159,.157,.163,.194,.268,.331];
+  return mix(support[i],support[i+1],k-i);
 }
 
 // From the final frame on the back, roll over one elbow, draw the far
@@ -1481,6 +1506,20 @@ function mountainMonk(mesh,bones,variant){
 // then forward travel and lift of the two boots (left, right). Metres.
 const sentry=[0,0,.862,0,.058,-.12,.014,.124,1.088,.292,.241,.966,.099,-.155,.232,.084,-.084,0,0];
 const blockRoad=[0,0,.862,0,.068,0,0,0,1.1,.306,.941,.238,.238,-.247,.247,.057,-.057,0,0];
+// A high two-handed crossbar reads differently from the loosely carried
+// staff. The kick folds the waist first. Only then do the feet scramble
+// back under the hips and the weapon start to come down.
+const crossbar=[0,.018,.773,.006,.121,.044,-.026,0,1.286,.36,.997,.079,.013,-.259,.26,.164,-.139,0,0];
+const buckle=[
+  crossbar,
+  [.091,-.031,.716,-.068,.42,-.09,.102,-.018,1.32,.454,.94,.291,.164,-.253,.236,.31,-.066,.041,.026],
+  [.183,-.055,.652,-.106,.73,-.219,.138,-.039,.95,.539,.899,.304,.244,-.234,.209,.326,-.247,.006,.088],
+  [.309,-.085,.677,-.11,.579,-.221,.091,-.112,.765,.493,.851,.392,.348,-.227,.203,.18,-.29,.101,0],
+  [.461,.045,.704,-.05,.692,-.127,-.046,-.08,.728,.447,.885,.371,.264,-.229,.207,.077,-.212,0,.075],
+  [.612,.012,.726,-.044,.512,-.084,-.054,-.034,.827,.416,.946,.247,.205,-.232,.219,.08,-.168,0,0],
+  [.789,.031,.797,.024,.342,-.117,-.033,-.011,.937,.367,.946,.23,.227,-.244,.223,.116,-.094,.033,0],
+  [1,...blockRoad.slice(1)]
+];
 const level=[0,-.026,.782,-.027,.14,-.58,.043,-.241,1.029,.356,.123,.047,.991,-.456,.133,.188,-.179,0,0];
 const raisePole=[
   level,
@@ -1524,7 +1563,7 @@ function poleFighter(mesh,bones,soldier,variant){
   const guard=soldier?level:blockRoad,pose=guard.slice(),start=guard.slice();
   const axisLocal=new V(),origin=new V(),rotation=new T.Euler(0,0,0,'YXZ');
   const fallback=soldier?'thrust':['chop','sweep','thrust'][Math.abs(variant)%3];
-  let previous='',initialLift=0,checkedAt=null;
+  let previous='',initialLift=0,checkedAt=null,shift=0;
   function blend(from,to,k){
     for(let i=1;i<pose.length;i++)pose[i]=mix(from[i],to[i],k);
   }
@@ -1574,10 +1613,55 @@ function poleFighter(mesh,bones,soldier,variant){
     pose[17]=mix(pose[17],.146*sin(PI*lead)+.102*sin(PI*recover),weight*smooth(u,0,.12));
     pose[18]=mix(pose[18],.116*sin(PI*brace)+.131*sin(PI*jump)+.077*sin(PI*step),weight);
   }
+  function pace(a,raised){
+    const stride=a.pace;
+    const front=stride.z,side=stride.x;
+    const wave=sin(stride.phase),strideX=cos(stride.phase);
+    const amp=sat(.8*stride.v),roll=wave*amp;
+    const depth=sat(Math.abs(front)*.67);
+    const width=sat(Math.abs(side)*.81);
+    const lunge=.122*front*strideX;
+    shift=.075*Math.sign(side)*width*strideX;
+    pose[1]+=.037*roll;
+    pose[2]+=(.034*wave*wave-.03)*amp;
+    pose[4]+=.017*front;
+    pose[5]+=.061*strideX*amp;
+    pose[6]+=.041*roll;
+    pose[7]+=.031*roll;
+    pose[8]+=(.027*wave*wave-.017)*amp;
+    pose[9]+=.019*strideX*amp;
+    pose[15]=mix(pose[15],.079,depth)+lunge;
+    pose[16]=mix(pose[16],-.079,depth)-lunge;
+    pose[17]=(.096*depth+.074*width)*Math.max(0,-wave);
+    pose[18]=(.096*depth+.074*width)*Math.max(0,wave);
+    if(!raised)return;
+    // Give each blocked stroke a distinct line of resistance, keeping
+    // grip offsets fixed in the shaft's frame through the recoil.
+    const b=a.bar;
+    if(!b)return;
+    const f=smooth(b.t,0,.064)*(1-smooth(b.t,.092,.348));
+    const load=(.37+.89*b.push)*f;
+    const hook=b.kind==='hook'||b.kind==='swing',low=b.kind==='stamp';
+    pose[2]-=(low?.184:.099)*load;
+    pose[3]-=.106*load;
+    pose[4]+=(low?.132:-.227)*load;
+    pose[5]+=hook?.34*load:0;
+    pose[6]-=hook?.176*load:0;
+    pose[7]+=hook?.174*load:0;
+    pose[8]-=(low?.34:.068)*load;
+    pose[9]-=.181*load;
+    pose[11]+=(hook?-.43:.125)*load;
+    pose[12]-=hook?.337*load:0;
+    pose[16]-=.143*load;pose[18]+=.081*load;
+  }
   return (a,u)=>{
     const action=a.action||'idle',t=a.t||0;
     const attack=action==='attack',ready=action==='ready',march=action==='march',walk=action==='walk';
-    if(a.unarmed||(!attack&&(!soldier||(!ready&&!march&&!walk&&action!=='idle')))){
+    const raised=!soldier&&action==='guard'&&!a.evade;
+    const broken=!soldier&&action==='stagger';
+    const moving=walk&&a.pace;
+    shift=0;
+    if(a.unarmed||(!attack&&!raised&&!broken&&!moving&&(!soldier||(!ready&&!march&&!walk&&action!=='idle')))){
       previous='';return false;
     }
     if(previous!==action){
@@ -1614,6 +1698,19 @@ function poleFighter(mesh,bones,soldier,variant){
       }
       if(u<.215)blend(start,pose,smooth(u,0,.215));
       if(soldier&&a.lunge)lungeStep(a,clock);
+    }else if(broken){
+      sample(buckle,u);
+      if(u<.087)blend(start,pose,smooth(u,0,.087));
+    }else if(raised||moving){
+      if(raised)blend(crossbar,crossbar,0);
+      else if(soldier)blend(level,sentry,a.flag==='crowd'?.82:.28);
+      else blend(blockRoad,sentry,a.flag==='crowd'?.22:0);
+      if(a.pace)pace(a,raised);
+      if(!soldier&&!raised&&a.highBlock){
+        pose[8]+=.251*a.highBlock;pose[9]+=.032*a.highBlock;
+        pose[11]-=.107*a.highBlock;
+      }
+      blend(start,pose,smooth(t,0,raised?.13:.167));
     }else if(ready){
       const lift=move==='chop'?sat(a.lift||0):0;
       sample(raisePole,lift);
@@ -1652,7 +1749,7 @@ function poleFighter(mesh,bones,soldier,variant){
     for(const s of sides){
       const left=s>0,lift=pose[left?17:18];
       base.set(s*.098,0,0);
-      target.set(s*.174,.081+lift,pose[left?15:16]).divide(mesh.scale).sub(hip.position);
+      target.set(s*(.174+shift),.081+lift,pose[left?15:16]).divide(mesh.scale).sub(hip.position);
       delta.subVectors(target,base).clampLength(.254,.809);target.copy(base).add(delta);
       pole.set(s*.245,0,1);
       const foot=bones['foot'+s];
@@ -1927,6 +2024,7 @@ export function createActor(kind,variant=0) {
   const polearm=soldier||monk?poleFighter(mesh,bones,soldier,variant):null;
   const scramble=monk?mountainMonk(mesh,bones,variant):null;
   const guardian=deity?guardianPose(bones,red,w,offset):null;
+  let lying=null,lastActor,lastMove;
   function pose(a,dt) {
     root.position.set(a.x??0,a.y??0,a.z??0);
     root.rotation.y=a.yaw??0;
@@ -1934,7 +2032,7 @@ export function createActor(kind,variant=0) {
     if(scramble?.(a,u))return;
     if(carried?.(a,u))return;
     if(guardian?.(a,u))return;
-    if(polearm?.(a,u))return;
+    if(polearm?.(a,u)){scramble?.settle(t/.145);return;}
     if(impactPose?.react(a,u))return;
     const attack=action==='attack', statue=action==='statue', guard=action==='guard';
     const run=action==='run', walk=action==='walk', move=run||walk;
@@ -1962,8 +2060,9 @@ export function createActor(kind,variant=0) {
     const lurch=rise?sin(u*PI)*.85:0;
     const landing=fly?smooth(u,.71,1):0;
     const time=t*(run?12:elder?4.6:firm?6.25:7.2)+offset, stride=move?sin(time):0;
-    const breath=statue||held?0:sin(t*2.65+offset);
-    const panic=roll?sin(t*5.1+offset):sin(offset)*landing;
+    const quiet=roll&&(a.settled||t>2.49);
+    const breath=statue||held?0:sin(t*2.65+offset)*(quiet?(a.slot===2||a.slot===3?.51:0):1);
+    const panic=roll&&monk?turnOver(a,offset):roll?sin(t*5.1+offset):sin(offset)*landing;
     const step=run?.327:elder?.106:.21;
     const baseY=(bare?.836/scale:firm?.807:.862)-(deity?.038:0)-(guard?.051:0)-(run?.088:walk&&!elder?.034:0);
     const lyingY=held?.14:deity?.307:officer?.198:.169;
@@ -1971,7 +2070,7 @@ export function createActor(kind,variant=0) {
       -lurch*.269*smooth(u,.18,.58);
     // As the monk rolls, the supporting point moves from his spine to the
     // outside of his shoulder. Lift the pelvis just enough for that change.
-    const sideLift=(panic<0?.218:.167)*panic*panic;
+    const sideLift=monk&&roll?restHeight(panic)-lyingY:(panic<0?.218:.167)*panic*panic;
     hip.position.set(0,(fly?mix(.53-.19*u,lyingY,landing):hipY)+sideLift,.084*strike-.044*wind);
     // The taller officer has a longer neck-to-belt distance. Match the face
     // at the cut to the butcher without scaling his head or shoulders.
@@ -1982,6 +2081,7 @@ export function createActor(kind,variant=0) {
       (wood?.24:elder?.119:deity?.045:.068)+.014*breath+(run?.245:0)+.19*strike-.13*wind-.39*impact+.74*lurch+.18*panic,
       held?.052*twist:.094*stride+.38*wind-.39*strike+.31*impact+.16*panic,
       held?-.038*twist:.047*stride-.12*wind+.11*swing+.157*impact-.123*lurch);
+    if(roll&&monk)body.rotation.x+=.11*Math.abs(panic)+.019*breath;
     if(officer) {
       body.position.y=firm?.045:0;
       body.scale.set(1,firm?1.095:1,firm?1.18:1);
@@ -2046,6 +2146,10 @@ export function createActor(kind,variant=0) {
       const knee=limp*(.03+.045*(1+s*panic));
       target.set(side+s*.043*wind, mix(.081-hipY+legLift*(run?.22:.115),-.758+knee,limp),
         mix((move?stride*s*step:s*(guard?.133:.057))+s*.135*strike,.046+s*.047*panic,limp));
+      if(roll&&monk){
+        const bend=(s*panic>0?.14:.034)*Math.abs(panic);
+        target.y+=bend;target.z+=.44*bend;
+      }
       if(firm) {
         target.x=side-hip.position.x;
         target.z=(move?stride*s*.257:s*(bare?.18:.155)/scale)-hip.position.z;
@@ -2086,6 +2190,15 @@ export function createActor(kind,variant=0) {
       base.set(s*.207*w,.479,0);
       if(equip)target.copy(weapon.position).addScaledVector(axis,s*wide);
       else if(held)target.set(s*(.318+.052*recoil),.144+.051*s+.06*twist*s,.066+.052*s+.071*recoil);
+      else if(roll&&monk){
+        const cover=a.lastStrike==='swing'||a.lastStrike==='hook';
+        const belly=a.lastStrike==='kick'||a.lastStrike==='stamp';
+        // One palm on the jaw, ribs or abdomen. The lower arm takes the
+        // weight instead of circling above the head on every frame.
+        if(s*panic<=0){
+          target.set(s*(cover?.099:.062),cover?.691:belly?.098:.303,cover?.163:.234);
+        }else target.set(s*.135,.189,.258);
+      }
       else if(roll||downed)target.set(s*.198,.256+.119*s,.205+.1*panic*s);
       else if(fly||fall)target.set(s*mix(.593,.198,landing),mix(.388+.164*s,.256+.119*s,landing),.17+.035*landing);
       else if(rise)target.set(s*.34,.036,.255+.049*s);
@@ -2093,7 +2206,9 @@ export function createActor(kind,variant=0) {
       else if(butcher)target.set(s*.252,.131,.108);
       else if(officer)target.set(s*.157,.292+.107*s+.168*strike,.317+.112*s+(s<0?.307*strike-.119*wind:-.101*strike));
       else target.set(s*.294,-.073+.108*Math.abs(stride),.104-s*stride*.328);
-      if(held)pole.set(s*.95,-.45,-.19);
+      if(roll&&monk&&s*panic<=0)pole.set(s*.312,-.87,-.417);
+      else if(roll&&monk)pole.set(s*.85,-.43,.18);
+      else if(held)pole.set(s*.95,-.45,-.19);
       else pole.set(s*.78,-.71,-.57);
       const palm=bones['palm'+s];
       solve(bones['arm'+s],bones['wrist'+s],palm,base,target,pole,.318,.303);
@@ -2104,7 +2219,21 @@ export function createActor(kind,variant=0) {
     scramble?.settle(t/.145);
   }
   function update(a,dt){
+    if(monk&&a.action==='roll'&&a.id===lastActor&&(lastMove==='fall'||lastMove==='fly')){
+      lying=joints.filter(k=>k!=='weapon').map(k=>{
+        const b=bones[k];
+        return {b,p:b.position.clone(),q:b.quaternion.clone()};
+      });
+    }else if(a.action!=='roll'||a.id!==lastActor||a.t>=.347)lying=null;
     pose(a,dt);
+    if(lying){
+      const tail=1-smooth(a.t,0,.347);
+      for(const {b,p,q} of lying){
+        b.position.lerp(p,tail);
+        b.quaternion.slerp(q,tail);
+      }
+    }
+    lastMove=a.action;lastActor=a.id;
     impactPose?.drop(a);
   }
   function point(name){

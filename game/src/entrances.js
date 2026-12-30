@@ -14,7 +14,7 @@ export function makeEntrances(){
    let actors=s.actors
    for(const a of actors){
      if(a.flag==='running'&&a.z< -41.8)
-       fleeing.set(a.trailSlot,{...a,last:s.time})
+       fleeing.set(a.renderSlot??a.trailSlot,{...a,last:s.time})
    }
    for(const [slot,a] of fleeing){
      const t=s.time-a.last
@@ -29,12 +29,15 @@ export function makeEntrances(){
    return actors
  }
  function cast(s){
-   if(lastPhase!==s.phase){lastPhase=s.phase;fleeing.clear()}
+   if(lastPhase!==s.phase){
+     if(lastPhase!=='scouts'||s.phase!=='help')fleeing.clear()
+     lastPhase=s.phase
+   }
    if(s.phase==='scouts'||s.phase==='help')return downstage(s)
    if(s.phase!=='court1')cue=null
    if(!['ram','enter','court1'].includes(s.phase))return s.actors
    if(s.phase==='court1'&&cue===null&&
-      (s.prisoner?.flight?.crash||s.throws===3))cue=s.time
+      (s.prisoner?.flight?.crash||s.throws===1))cue=s.time
    for(let i=0;i<3;i++){
      const a=reserve[i],[x,z]=wings[i]
      // Start in staggered order when Lu lifts the last man. Reach the old
