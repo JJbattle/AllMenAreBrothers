@@ -121,7 +121,7 @@ function sculpture(material,name){
   return {vessel,oval,cord,within,medal,mesh,cut};
 }
 
-function guardian(mat,open){
+function guardian(mat,open,pedestalOnly=false){
   const {vessel,oval,cord,within,medal,mesh,cut}=sculpture(mat,open?'山门 · 张口':'山门 · 亮拳');
   const skin=open?0x819ea5:0xce7d60,shadow=open?0x587a88:0xa04c37;
   const mail=open?0x46596a:0x70433a,scale=open?0x637d91:0xa55b42;
@@ -141,6 +141,13 @@ function guardian(mat,open){
     });
   }
   const pedestal=cut();
+  // The combat game supplies its own rigged pair on these lotus seats.
+  if(pedestalOnly){
+    pedestal.name='金刚莲座';
+    pedestal.position.set(open?4.5:-4.5,0,2.5);
+    pedestal.rotation.y=open?-.1:.1;
+    return pedestal;
+  }
   const boots=[];
   // Boots, leg bindings, tucked trousers and knees bent away from one another.
   for(const s of [-1,1]){
@@ -461,11 +468,12 @@ function burner(mat){
   return item;
 }
 
-export function buildTempleArt(){
+export function buildTempleArt({pedestalOnly=false}={}){
   const material=new T.MeshLambertMaterial({map:glaze(),vertexColors:true,
     color:new T.Color().setScalar(1.12),side:T.DoubleSide});
   const art=new T.Group();
-  art.add(guardian(material,false),guardian(material,true),burner(material));
+  art.add(guardian(material,false,pedestalOnly),guardian(material,true,pedestalOnly),burner(material));
+  if(pedestalOnly)return art;
   for(const m of art.children.slice(0,2)){
     m.base.position.copy(m.position);m.base.rotation.copy(m.rotation);
     art.add(m.base);

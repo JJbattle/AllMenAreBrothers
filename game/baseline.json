@@ -1,14 +1,22 @@
 {
-  "id": "grey-song-20261230",
-  "siteVersion": 22,
+  "id": "grey-song-ink-c-20261230",
+  "siteVersion": 23,
   "entry": "dist/index.html",
-  "bytes": 19412788,
-  "sha256": "c95cd87a7fa27beb89e1bbb32d4873836937ea3b759ea86d55552a7957f77b39",
+  "bytes": 16057308,
+  "sha256": "a29c04032646a18f7918d48f78c063b7b46d4df84bfba4e150d87a1e43b9ba52",
   "assetSource": {
     "archive": "Wutai-Grey-Song.zip",
     "sha256": "c95cd87a7fa27beb89e1bbb32d4873836937ea3b759ea86d55552a7957f77b39",
     "woodsong": "d7dfeb6627e75e1e64ba7bd198bc96002a0f595ddb0e586326a73bb9de9e18ff",
     "glb": "841f5cabf1d5902086219363768c37e1ccf9b9fb2c1c29f72b631cc808722f90",
     "landscape": "621d22aa540ab41bcb7866ef58562e6379155aa654ddb83292113ccfb0faf602"
+  },
+  "previous": {
+    "id": "grey-song-20261230",
+    "siteVersion": 22,
+    "bytes": 19412788,
+    "sha256": "c95cd87a7fa27beb89e1bbb32d4873836937ea3b759ea86d55552a7957f77b39",
+    "git": "9d88c82d1f862cebe9686e8ac840ee0d07e01f55",
+    "siteSource": "7169e3c626afb6abf24202440312ec9f8f371dc6"
   }
 }

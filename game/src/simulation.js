@@ -1,3 +1,10 @@
+import {origin} from '../../pavilion/src/terrace.js'
+import {abbotAt} from '../../pavilion/src/wake.js'
+
+// Authored opening choreography is local to the four original pillars.
+export const innX=origin.x,innZ=-origin.n
+const innPoint=([x,z])=>({x:x+innX,z:z+innZ})
+
 // World is in metres. +X east, -Z north. Facing is (sin yaw, cos yaw).
 export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
 export const mix=(a,b,t)=>a+(b-a)*t
@@ -17,7 +24,7 @@ export const areas={
   army2:[-30,-15.1,-51,-37],duel:[-30,-15.1,-51,-37]
 }
 const paths={
- trail:[[4.76,0,-.79],[5.93,0,-1.8],[6.41,0,-6],[6.41,1.5,-10],[5.87,1.5,-12],[4.82,1.5,-14],[4.91,1.5,-16],[5.46,1.5,-18],[5.85,1.5,-20],[6,1.5,-21],[6,1.5,-23],[6,3,-27],[6.5,3,-29.2]],
+ trail:[[.25,0,1.48],[2.85,0,.06],[5.35,0,-2.55],[6.08,0,-4.35],[6.08,0,-6],[6.08,1.5,-10],[5.87,1.5,-12],[4.82,1.5,-14],[4.91,1.5,-16],[5.46,1.5,-18],[5.85,1.5,-20],[6,1.5,-21],[6,1.5,-23],[6,3,-27],[6.5,3,-29.2]],
  bend:[[13.8,3,-33.5],[14,3,-37],[14,4.5,-41],[14,4.5,-44],[12.5,4.5,-44],[8.5,6,-44],[7.6,6,-44]],
  ascent:[[7.6,6,-44],[5.5,6,-44],[-2.5,9,-44],[-4.2,9,-44]],
  enter:[[-10.58,9,-44],[-12.5,9,-44],[-16.6,9,-44]]
@@ -146,12 +153,12 @@ function officerAttack(a,h){
   a.yaw=look(a,h);a.wind=false
   waiting(a,'attack',officerMoves[a.move][0])
 }
-export const post={x:3.8,y:1.33,z:-2.072}
-const walkOut=[[.57,-3.9],[1.19,-2.95],[1.22,-2.03],[.51,-.71]]
+export const post={...innPoint([3.8,-2.072]),y:1.33}
+const walkOut=[[.57,-3.9],[1.19,-2.95],[1.22,-2.03],[.51,-.71]].map(innPoint)
 // Two passes across the terrace. Keep the feet where the previous
 // movement planted them, even if the player stops to read the next cue.
 const practice=[[.51,-.71],[.53,-.16],[.76,.35],[1.27,.65],[2.22,.70],[3.05,.37],[3.45,-.54]]
-  .map(([x,z])=>({x,z}))
+  .map(innPoint)
 const lessonYaw=practice.map((p,i)=>look(p,practice[i+1]||post))
 const lessonMoves=[...chain,'kick','swing']
 const drinking=5.4
@@ -161,7 +168,7 @@ export class Stage {
   this.time=0;this.phase='intro';this.elapsed=0;this.environment='mountain'
   this.door=0;this.smoke=0;this.dust=0;this.broken=0;this.fallen=false
   this.serial=0;this.events=[];this.actors=[];this.hits=0;this.punches=0;this.kills=0;this.throws=0
-  this.hero=waiting({x:.57,y:0,z:-3.9,yaw:-1.05,speed:0,war:false,hp:12,max:12,face:'normal',charge:0,combo:0,until:0},'drink',drinking)
+  this.hero=waiting({...walkOut[0],y:0,yaw:-1.05,speed:0,war:false,hp:12,max:12,face:'normal',charge:0,combo:0,until:0},'drink',drinking)
   this.lag=0;this.chargeHeld=false;this.thrown=[];this.lock=null;this.buffer=null;this.banner=''
   this.prisoner=this.rival=this.elder=this.retryAt=null
   this.ring=null;this.duelFinish=null;this.heldFor=0;this.staffDrop=null
@@ -331,12 +338,8 @@ export class Stage {
     this.actors=[...this.thrown];this.environment='temple';this.smoke=.07;this.fallen=true
     h.yaw=west;place(h,{x:-22.27,y:9,z:-41.8})
     for(const a of this.actors){a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35}
-    this.elder=this.actor('elder',-32,-44.5,PI/2,1,'elder',9);waiting(this.elder,'walk',1.4)
-    for(const side of [-1,1]){
-      const a=this.actor('attendant',-33.2,-44+.84*side,PI/2,1,'escort',9)
-      a.side=side
-      a.delay=side===1?.4:.85;waiting(a,'walk',1.4)
-    }
+    this.elder=this.actor('elder',abbotAt(0).x,-44,PI/2,1,'elder',9.015)
+    waiting(this.elder,'idle')
     h.face='shock';waiting(h,'stop',2.3);h.t=h.duration;this.emit('quiet');break
    case 'defeat':waiting(h,'dead',1.3);break
   }
@@ -1140,7 +1143,7 @@ export class Stage {
  }
  leaveSeat(t,dt){
    const h=this.hero
-   if(t>=4.32&&!this.beat){this.beat=1;this.emit('setJar',{x:-.006,y:.131,z:-4.301})}
+   if(t>=4.32&&!this.beat){this.beat=1;this.emit('setJar',{...innPoint([-.006,-4.301]),y:.131})}
    if(t<drinking)return
    if(h.action!=='walk')waiting(h,'walk',1)
    // First step clears the stool. A short arc passes just inside the
@@ -1150,9 +1153,9 @@ export class Stage {
    let i=time<times[1]?0:time<times[2]?1:2
    const a=walkOut[i],b=walkOut[i+1]
    const u=clamp((time-times[i])/(times[i+1]-times[i]))
-   h.speed=Math.hypot(b[0]-a[0],b[1]-a[1])/(times[i+1]-times[i])
-   h.x=mix(a[0],b[0],u);h.z=mix(a[1],b[1],u)
-   const heading=Math.atan2(b[0]-a[0],b[1]-a[1])
+   h.speed=dist(a,b)/(times[i+1]-times[i])
+   h.x=mix(a.x,b.x,u);h.z=mix(a.z,b.z,u)
+   const heading=look(a,b)
    face(h,mix(heading,lessonYaw[0],smooth((time-2)/.27)),dt*.37)
    if(time>=2.35)this.go('learn')
  }
@@ -1343,13 +1346,9 @@ export class Stage {
     case 'halt':this.rival.grabStrength=1-smooth((t-1.66)/.24);if(t>=2.38)this.go('wake');break
     case 'wake':
      this.bodies(dt)
-     this.elder.x=-32+5*smooth(t/4.75)
-     for(const a of this.actors)if(a.flag==='escort'){
-       const q=smooth((t-a.delay)/4.69)
-       a.x=-33.2+4.5*q;a.z=-44-.46*q+(.84+q*.62)*a.side
-       if(t>a.delay+4.69&&a.action==='walk')waiting(a,'idle')
-     }
-     if(t>4.8&&this.elder.action==='walk')waiting(this.elder,'idle')
+     this.elder.x=abbotAt(t).x
+     const gait=t>=1.46&&t<3.22?'walk':'idle'
+     if(this.elder.action!==gait)waiting(this.elder,gait)
      if(t>6.7){this.phase='end';this.elapsed=0;this.emit('phase',{phase:'end'})}break
    }
  }

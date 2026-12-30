@@ -6,7 +6,7 @@ import {watchmen} from './gateMonks.js';
 
 // Smoke starts on the actual joss sticks. The centreline moves in world
 // space; only the width of a wisp faces the lens.
-function incenseSmoke(clock){
+export function incenseSmoke(clock){
   const geometry=new T.PlaneGeometry(1,1,1,56);
   const uniform={t:clock};
   const material=new T.ShaderMaterial({

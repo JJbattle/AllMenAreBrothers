@@ -1,3 +1,4 @@
+import {innX,innZ} from 'app/simulation.js'
 import * as T from 'three'
 
 const TAU=2*Math.PI, {sin,cos}=Math, clip=x=>Math.min(1,Math.max(0,x))
@@ -558,21 +559,21 @@ export function createFX(scene,model) {
   // lightest flakes hang in the air before the first hip hits the floor.
   const collapse=[
     [1.00,()=>{
-      fragments(2.65,2.82,-1.49,14,false,4.34)
-      plasterDust(2.61,2.58,-1.65,6,3.8,.64)
+      fragments(innX+2.65,2.82,innZ-1.49,14,false,4.34)
+      plasterDust(innX+2.61,2.58,innZ-1.65,6,3.8,.64)
     }],
     [1.29,()=>{
-      fragments(1.61,.36,-1.61,17,false,4.84)
-      plasterDust(1.53,.16,-1.52,15,4.75,1.32)
+      fragments(innX+1.61,.36,innZ-1.61,17,false,4.84)
+      plasterDust(innX+1.53,.16,innZ-1.52,15,4.75,1.32)
     }],
     [1.55,()=>{
-      fragments(2.14,.39,-1.93,13,true,4.66)
-      plasterDust(2.36,.22,-2.12,14,4.08,1.67)
-      plasterDust(4.68,.32,-4.38,8,1.1,1.71)
+      fragments(innX+2.14,.39,innZ-1.93,13,true,4.66)
+      plasterDust(innX+2.36,.22,innZ-2.12,14,4.08,1.67)
+      plasterDust(innX+4.68,.32,innZ-4.38,8,1.1,1.71)
     }],
     [1.69,()=>{
-      fragments(3.31,.33,-1.74,11,false,2.83)
-      plasterDust(1.16,.2,-1.31,7,2.73,1.06)
+      fragments(innX+3.31,.33,innZ-1.74,11,false,2.83)
+      plasterDust(innX+1.16,.2,innZ-1.31,7,2.73,1.06)
     }]
   ]
   // Thin flakes of mineral paint tumble among the heavier, unpainted clay.

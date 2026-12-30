@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {Stage,dist} from './src/simulation.js'
+import {Stage,dist,post} from './src/simulation.js'
+import {atPavilion,underRoof} from '../pavilion/src/terrace.js'
+import {onThreshold} from '../pavilion/src/wake.js'
 import {createSong} from './src/song.js'
 
 // Mock the media element only. Check the real pillar and route cues on every run.
@@ -21,17 +23,24 @@ const demo=runInNewContext('('+source+')',{dist},{filename:'main.js:demo'})
 function play(skip){
   const s=new Stage(),events=[],phases=[],song=createSong('test')
   const count=(kind,flag)=>s.actors.filter(a=>a.kind===kind&&(!flag||a.flag===flag)).length
+  assert.ok(underRoof(s.hero.x,-s.hero.z),'The drinking seat must be under the roof')
+  const pillar=atPavilion(3.8,2.2)
+  assert.ok(Math.abs(Math.hypot(post.x-pillar.x,post.z+pillar.n)-.128)<1e-6,'Hit must land on the near right pillar')
   s.start()
   let skipped=false
   for(let frame=0;frame<60*300;frame++){
     if(s.phase!==phases.at(-1)){
       phases.push(s.phase)
       switch(s.phase){
+        case 'learn':
+          assert.ok(!underRoof(s.hero.x,-s.hero.z),'Practice should start on the dirt apron')
+          break
         case 'trail':
           assert.ok(song.playing,'Song should carry past the broken pillar')
           assert.equal(s.broken,1)
           assert.equal(count('wood','passer'),1)
           assert.equal(count('monk','sentry'),2)
+          assert.ok(s.path.some(([x,y,z])=>x===6.08&&y===0&&z===-6),'Route should reach the foot of the stone stair')
           break
         case 'scouts':assert.equal(count('monk','enemy'),2);break
         case 'help':assert.equal(count('monk','arrival'),3);break
@@ -57,6 +66,9 @@ function play(skip){
         case 'end':
           assert.equal(s.environment,'temple')
           assert.equal(count('elder'),1)
+          assert.equal(s.elder.x,onThreshold)
+          assert.equal(s.elder.z,-44)
+          assert.equal(s.actors.filter(a=>a!==s.elder&&a.hp>0).length,0)
           break
       }
     }

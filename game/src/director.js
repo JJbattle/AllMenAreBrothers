@@ -1,9 +1,14 @@
 import * as T from 'three'
-import {clamp, mix, smooth, dist, look} from 'app/simulation.js'
+import {frameWake} from '../../pavilion/src/wake.js'
+import {overlook} from '../../pavilion/src/terrace.js'
+import {clamp, mix, smooth, dist, look, innX, innZ} from 'app/simulation.js'
 const V=(...p)=>new T.Vector3(...p)
 const P=(a,up=0)=>V(a.x,a.y+up,a.z)
 const forward=yaw=>V(Math.sin(yaw),0,Math.cos(yaw))
 const west=-Math.PI/2, north=Math.PI
+const local=(x,y,z)=>V(x+innX,y,z+innZ)
+const vista=V(...overlook.eye)
+const horizon=vista.clone().addScaledVector(V(Math.sin(overlook.yaw)*Math.cos(overlook.pitch),Math.sin(overlook.pitch),Math.cos(overlook.yaw)*Math.cos(overlook.pitch)),-17)
 export function director(camera, model){
  const position=V(),focus=V()
  let lens=40,previous='',impact=0,epoch=0,orbit=west,activeThrow,throwAngle
@@ -19,6 +24,11 @@ export function director(camera, model){
   const h=s.hero,p=s.phase,t=s.elapsed
   // Let the kicked man's weight leave the ground before looking for the
   // next threat. On the final blow this also delays the cut to the escape.
+  if(p==='wake'||p==='end'){
+    frameWake(camera,p==='end'?6.7:t,reduce)
+    previous='temple'
+    return previous
+  }
   const after=h.aim?.at!=null&&h.action===h.aim.kind?h.t-h.aim.at:Infinity
   const hill=p==='scouts'||p==='help'
   const struck=hill&&after<.214?s.actors.find(b=>b.id===h.aim.id):null
@@ -36,18 +46,25 @@ export function director(camera, model){
    shot=name;eye=move(head,1.41-k*.26,.06,side);aim=head.clone().add(V(0,-.055,0));angle=31;speed=13
   }
   if(p==='intro'||p==='drink'&&t<.46){
-   shot='view';eye=V(6.4,3.0,4.6);aim=V(-1,1.82,-3.45);angle=46
+   // Keep the original valley bearing. Leave the left third for the book title.
+   shot='view'
+   const narrow=smooth((1.61-camera.aspect)/1.1)
+   aim=horizon.clone().lerp(V(-2.50,2.15,-1.36),narrow)
+   const offset=V(-Math.cos(overlook.yaw),0,Math.sin(overlook.yaw))
+   aim.addScaledVector(offset,3.1*(1-smooth((.94-camera.aspect)/.23)))
+   eye=aim.clone().add(vista).sub(horizon)
+   angle=mix(38,55,narrow)
   }else if(p==='drink'&&t<5.4){
    const m=smooth((t-.46)/3.9)
    const rise=smooth((t-3)/1.18)
-   eye=V(-1.5-.58*rise,1.43+.56*m,-1.91+.48*m)
+   eye=local(-1.5-.58*rise,1.43+.56*m,-1.91+.48*m)
    aim=P(h,1.1+.09*m-.33*rise);angle=39+6*m
   }else if(p==='drink'||p==='learn'){
    const walk=p==='drink'
    const exit=walk?smooth((t-5.4)/2.2):1
-   const pivot=walk?0:smooth((h.x-.64)/1.4)
+   const pivot=walk?0:smooth((h.x-innX-.64)/1.4)
    shot='terrace'
-   eye=V(mix(2.99,h.x+.85,exit)+.42*pivot,2.16-.45*exit-.27*pivot,1.61+2.33*exit+.54*pivot)
+   eye=local(mix(2.99,h.x-innX+.85,exit)+.42*pivot,2.16-.45*exit-.27*pivot,1.61+2.33*exit+.54*pivot)
    aim=P(h,1.02).add(V(.29*exit+.38*pivot,0,.38*(1-pivot)-.21*pivot))
    angle=41;speed=9
    if(!walk&&s.beat>=5&&!(h.action==='kick'&&s.lessonStep===4)){
@@ -55,7 +72,7 @@ export function director(camera, model){
      // breakable upright apart as the body turns towards the wood.
      const locked=s.lock==='column'?smooth((s.time-s.lockTime)/.31):0
      shot='sleeve'
-     eye=V(-.93+.52*locked,1.64,.24+.95*locked)
+     eye=local(-.93+.52*locked,1.64,.24+.95*locked)
      aim=P(h,1.11).add(V(.12,0,-.76-.13*locked))
      angle=42-4*locked
    }
@@ -63,15 +80,15 @@ export function director(camera, model){
   }else if(p==='break'){
    const tight=smooth(t/.67),wide=smooth((t-.8)/.71)
    shot='column'
-   eye=V(-.30+1.1*tight-3.15*wide,1.72-.43*tight+1.59*wide,1.94-2.51*tight+4.26*wide)
-   aim=V(3.53-.27*wide,1.08+.17*tight+.61*wide,-1.29-.41*tight-.46*wide)
+   eye=local(-.30+1.1*tight-3.15*wide,1.72-.43*tight+1.59*wide,1.94-2.51*tight+4.26*wide)
+   aim=local(3.53-.27*wide,1.08+.17*tight+.61*wide,-1.29-.41*tight-.46*wide)
    angle=37+5*wide;speed=13
   }else if(p==='trail'){
-   const q=smooth((-h.z-.8)/5),r=smooth((-h.z-20)/6)
+   const turn=smooth((-h.z-1.5)/3.2),q=smooth((-h.z-.8)/5),r=smooth((-h.z-20)/6)
    const pass=smooth((-h.z-7.1)/3.8)*smooth((h.z+19.8)/3.8)
    const pitch=1-smooth((-h.z-8.6)/3)+smooth((-h.z-19)/3)
-   eye=P(h,2.55+r*.32-.28*pass).add(V(mix(-1.9,.15,q)-.35*pass,0,mix(4.8,3.55,q)+.32*pass))
-   aim=P(h,1.13).add(V(.5*(1-q)-.65*pass,.48*pitch,-1.9))
+   eye=P(h,2.55+r*.32-.28*pass).add(V(mix(-3.46,.15,turn)-.35*pass,0,mix(3.45,3.55,q)+.32*pass))
+   aim=P(h,1.13).add(V(1.4*(1-turn)-.65*pass,.48*pitch*turn,-1.2-.7*turn))
    angle=49;speed=9
   }else if((p==='scouts'&&routing.length&&routing.every(a=>a.z< -40.08))||entering&&t<.29){
    // Turn back to the monk on the sound of more boots. The fleeing
@@ -182,13 +199,11 @@ export function director(camera, model){
    eye.y+=1.38+.64*u+k*.85
    aim=pass;aim.y+=.42*Math.sin(Math.PI*u)
    angle=43+8*k;speed=10
-  }else if(p==='front'||p==='wake'||p==='end'){
-   const waking=p!=='front',k=waking?smooth((p==='end'?6.7:t)/5):smooth(t/2)
-   shot=waking?'temple':'line'
-   const portrait=clamp((1-camera.aspect)*2)
-   eye=P(h,waking?1.92+k*.86+.65*portrait:1.83+k*.42)
-     .add(V(waking?3.25+1.12*k+1.34*portrait:4.38,0,waking?-1.74+.69*portrait:.59))
-   aim=P(h,waking?.92:1.34).add(V(waking?-3.44:-4.25,0,waking?-.66:0));angle=waking?45:41
+  }else if(p==='front'){
+   const k=smooth(t/2)
+   shot='line'
+   eye=P(h,1.83+k*.42).add(V(4.38,0,.59))
+   aim=P(h,1.34).add(V(-4.25,0,0));angle=41
   }else if(p==='rival'){
    const q=smooth(t/3.3)
    if(t<2.88){shot='emerge';eye=V(-20.5,10.24,-44.8);aim=P(s.rival,1.27);angle=25+8*q}
@@ -321,7 +336,7 @@ export function director(camera, model){
   }
   // Horizontal space for the two fists and the opposing line in portrait.
   const tall=clamp((1.26-camera.aspect)*1.16)
-  if(tall){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
+  if(tall&&shot!=='view'){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
   if(tall&&['gods','leap','ascent'].includes(shot)){
    aim.z=mix(aim.z,-44,tall);eye.z=mix(eye.z,-44,tall)
    eye.lerp(aim,-.47*tall);angle+=11*tall
@@ -338,7 +353,7 @@ export function director(camera, model){
     eye.x=clamp(eye.x,-31.6,-13.1);eye.z=clamp(eye.z,-52,-36)
   }
   if(p==='ink'){eye.x=Math.max(eye.x,-7.82);eye.z=clamp(eye.z,-49.2,-38.8);impact=0}
-  const hardCut=shot!==previous
+  const hardCut=shot!==previous||dt===0
   const alpha=hardCut||p==='ink'?1:s.lag>0?0:1-Math.exp(-speed*dt)
   position.lerp(eye,alpha);focus.lerp(aim,alpha);lens=mix(lens,angle,alpha)
   previous=shot

@@ -1,4 +1,7 @@
-// Keep the original import order and embedded data format for offline playback.
+// Compile the scenery as a library. All stages share the same Three runtime
+// and the formal game's import map. No prototype player, entry or HUD.
+import {build} from 'esbuild'
+import {fileURLToPath} from 'node:url'
 import {readFileSync,mkdirSync,writeFileSync,existsSync} from 'node:fs'
 import {createHash} from 'node:crypto'
 
@@ -22,13 +25,24 @@ const imports={
   'three/addons/utils/BufferGeometryUtils.js':utilsURI
 }
 for(const name of ['simulation','world','hero','impact','cast','fx','audio','director','song','entrances']){
-  imports['app/'+name+'.js']=uri(read('src/'+name+'.js'))
+  const entry='src/'+name+'.js'
+  const result=await build({
+    absWorkingDir:fileURLToPath(local('.')),entryPoints:[entry],format:'esm',target:'es2022',
+    bundle:true,write:false,external:['app/*','three','three/*'],loader:{'.webp':'dataurl'},
+    minify:true,metafile:true,legalComments:'inline'
+  })
+  const sources=Object.keys(result.metafile.inputs)
+  if(sources.some(f=>/pavilion\/src\/(app|monk|boxing|market)\.js$/.test(f)))throw Error('Unexpected prototype runtime in '+entry)
+  if(name==='world'){
+    for(const src of ['land','landscape','oldStairs','pathSurface','stoneCourt','valley','architecture','templeWood','battlefield','marketLane']){
+      if(!sources.includes('../pavilion/src/'+src+'.js'))throw Error('Missing scene source: '+src)
+    }
+  }
+  imports['app/'+name+'.js']=uri(result.outputFiles[0].contents)
 }
 const assets={
   woodsong:'data:audio/mpeg;base64,'+read('private/woodsong.mp3').toString('base64'),
-  wutai:text('assets/Wutai.obj'), wutaiMtl:text('assets/Wutai.mtl'),
-  court:text('assets/Court.obj'), courtMtl:text('assets/Court.mtl'),
-  landscape:'data:image/png;base64,'+read('../art/approved/半山酒亭望云水.png').toString('base64'),
+  scenery:'wutai-ink-c',
   glb:read('private/GreyRobe.glb').toString('base64')
 }
 const page=text('shell.html')

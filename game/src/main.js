@@ -1,7 +1,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {Stage,clamp,smooth,dist,fights,tracks,post} from 'app/simulation.js'
-import {createWorld} from 'app/world.js'
+import {createWorld,surfaceAt} from 'app/world.js'
 import {createHero} from 'app/hero.js'
 import {fitStrike} from 'app/impact.js'
 import {createActor} from 'app/cast.js'
@@ -22,10 +22,10 @@ const offline=testing&&uri.searchParams.has('record')?{time:0,context:new Offlin
 const audio=createAudio(offline)
 const song=createSong(assets.woodsong,offline)
 delete assets.woodsong
-const world=createWorld(scene,assets)
+const loading=createWorld(scene,renderer,coarse)
 const bytes=Uint8Array.from(atob(assets.glb),c=>c.charCodeAt(0))
 delete assets.glb
-const source=await new GLTFLoader().parseAsync(bytes.buffer,'')
+const [world,source]=await Promise.all([loading,new GLTFLoader().parseAsync(bytes.buffer,'')])
 if(offline)await song.ready
 const hero=createHero(source);scene.add(hero.root)
 const fit=fitStrike(hero)
@@ -51,7 +51,7 @@ function plant(o,a,r){
    return
  }
  const step=(a.x>4.44&&a.x<7.6&&((a.z< -6&&a.z> -10)||(a.z< -23&&a.z> -27)))||(a.y>3&&a.y<9)
- const y=step?Math.ceil(a.y/.15)*.15:a.y
+ const y=step?Math.ceil(a.y/.15)*.15:surfaceAt(a,true)
  o.position.set(a.x+.08,y+.019,a.z+.06);o.scale.set(r*1.5,r,1)
  o.visible=a.action!=='fly'&&a.action!=='statue'
 }
@@ -68,20 +68,25 @@ function groundFeet(render,a,player){
  if(!player&&a.flag!=='enemy'&&a.action!=='hit'&&a.action!=='fall')return
  for(const name of player?['stamp','foot']:['foot1','foot-1']){
    const p=render.point(name),r=player?1.19:1
-   const lift=Math.max(0,p.y-a.y-(player?.016:.091))
+   const floor=surfaceAt({x:p.x,y:a.y,z:p.z},true)
+   const lift=Math.max(0,p.y-floor-(player?.016:.091))
    const weight=1-smooth(lift/.181)
    if(weight<.05||tracksOnStone.count>=tracksOnStone.instanceMatrix.count)continue
    const offset=player?0:.04
-   shoe.position.set(p.x+offset*Math.sin(a.yaw),a.y+.017,p.z+offset*Math.cos(a.yaw))
+   shoe.position.set(p.x+offset*Math.sin(a.yaw),floor+.017,p.z+offset*Math.cos(a.yaw))
    shoe.rotation.set(-Math.PI/2,a.yaw,0,'YXZ')
    shoe.scale.set(.428*r*weight,.674*r*weight,1)
    shoe.updateMatrix()
    tracksOnStone.setMatrixAt(tracksOnStone.count++,shoe.matrix)
  }
 }
+function onSurface(a){
+ const y=surfaceAt(a)
+ return y===a.y?a:{...a,y}
+}
 function updateActors(dt){
  const s=stage
- hero.update(s.hero,dt);fit(s.hero);plant(footprint,s.hero,1.2)
+ hero.update(onSurface(s.hero),dt);fit(s.hero);plant(footprint,s.hero,1.2)
  tracksOnStone.count=0
  groundFeet(hero,s.hero,true)
  seen.clear()
@@ -104,7 +109,7 @@ function updateActors(dt){
     a.grip=null;a.bearer=null
   }
   const pose=entrances.pose(s,a)
-  render.root.visible=true;render.update(pose,dt)
+  render.root.visible=true;render.update(onSurface(pose),dt)
   groundFeet(render,pose,false)
   if(a.kind==='soldier'&&a.flag==='enemy')a.tip=render.point('spearTip')
   if(a.kind==='luda'&&a.unarmed){
@@ -329,7 +334,7 @@ function resize(){
  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
 }
 resize()
-addEventListener('resize',()=>{resize();paint()})
+addEventListener('resize',()=>{resize();shot=film.update(stage,0);paint()})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause(true)})
 canvas.addEventListener('webglcontextrestored',()=>location.reload())
 function events(){
@@ -354,7 +359,7 @@ function advance(dt,controls){
  song.update(stage,delta)
  short=Math.max(0,short-dt);stone=Math.max(0,stone-dt);flash=Math.max(0,flash-2.85*dt)
 }
-function paint(){world.update(stage,0,camera);hud();renderer.render(scene,camera)}
+function paint(){world.update(stage,camera);hud();renderer.render(scene,camera)}
 const historyLog=[]
 let then=performance.now()
 function tick(now){
