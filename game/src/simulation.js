@@ -1,0 +1,1357 @@
+// World is in metres. +X east, -Z north. Facing is (sin yaw, cos yaw).
+export const clamp=(x,a=0,b=1)=>Math.min(b,Math.max(a,x))
+export const mix=(a,b,t)=>a+(b-a)*t
+export const smooth=t=>clamp(t)**2*(3-2*clamp(t))
+export const dist=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
+export const look=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
+export const ahead=(a,n)=>({x:a.x+Math.sin(a.yaw)*n,z:a.z+Math.cos(a.yaw)*n})
+const turn=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from))
+const PI=Math.PI,west=-PI/2
+export const furnace={x:-23.5,y:9,z:-41.8}
+export const fights=['scouts','help','gods','court1','court2','army1','army2','duel']
+export const tracks=['trail','bend','gate','ascent','enter']
+export const areas={
+  scouts:[3.8,14.6,-34.9,-28.1],help:[3.8,14.6,-34.9,-28.1],
+  gods:[-7.94,-2.85,-49,-39],court1:[-29.8,-15.1,-51.4,-36.6],
+  court2:[-29.8,-15.1,-51.4,-36.6],army1:[-30,-15.1,-51,-37],
+  army2:[-30,-15.1,-51,-37],duel:[-30,-15.1,-51,-37]
+}
+const paths={
+ trail:[[4.76,0,-.79],[5.93,0,-1.8],[6.41,0,-6],[6.41,1.5,-10],[5.87,1.5,-12],[4.82,1.5,-14],[4.91,1.5,-16],[5.46,1.5,-18],[5.85,1.5,-20],[6,1.5,-21],[6,1.5,-23],[6,3,-27],[6.5,3,-29.2]],
+ bend:[[13.8,3,-33.5],[14,3,-37],[14,4.5,-41],[14,4.5,-44],[12.5,4.5,-44],[8.5,6,-44],[7.6,6,-44]],
+ ascent:[[7.6,6,-44],[5.5,6,-44],[-2.5,9,-44],[-4.2,9,-44]],
+ enter:[[-10.58,9,-44],[-12.5,9,-44],[-16.6,9,-44]]
+}
+const sentries=[[6.2,-32.9],[9,-33.7]]
+const downTrail=[[4.76,-18.89],[3.87,-16.9],[3.51,-15.88],[3.38,-14],[4.49,-12],[5.11,-10],[5.11,-6],[5.4,-1.24],[6.1,2.08]]
+function stairAt(h,phase){
+  const d=phase==='trail'?-h.z-(h.z> -17?6:23):phase==='bend'?(h.z> -42.4?-h.z-37:12.5-h.x):5.5-h.x
+  const length=phase==='ascent'||phase==='gate'?8:4
+  return phase!=='enter'&&d>=-.8&&d<=length+.6?{d,length}:null
+}
+const waiting=(a,name,duration=1)=>{a.action=name;a.t=0;a.duration=duration;a.struck=false;return a}
+function move(a,x,z,step){
+  const d=Math.hypot(x-a.x,z-a.z);if(!d)return true
+  const r=clamp(step/d);a.x+=(x-a.x)*r;a.z+=(z-a.z)*r;return r>=1
+}
+function place(a,b){a.x=b.x;a.z=b.z;if(b.y!=null)a.y=b.y}
+function face(a,ang,dt){a.yaw+=Math.atan2(Math.sin(ang-a.yaw),Math.cos(ang-a.yaw))*clamp(dt*17)}
+function separate(a,b,r){
+ const d=dist(a,b);if(d>=r)return
+ const theta=d>.001?look(b,a):0
+ a.x=b.x+r*Math.sin(theta);a.z=b.z+r*Math.cos(theta)
+}
+const deadStates=['roll','down','fall','fly','rise','run','held']
+const free=a=>['idle','walk','guard'].includes(a.action)
+// Seconds, strike point, base damage, contact radius after advancing, travel.
+const skills={
+ punch:[.44,.4,1,1.42,.63], hook:[.43,.38,1,1.49,.56],
+ stamp:[.49,.41,1,1.54,.69], drive:[.5,.35,2,1.64,1.08],
+ swing:[.41,.31,2,1.57,.9],kick:[.68,.47,2,1.62,.93],smash:[1.38,.58,6,2.4,.65]
+}
+const chain=['punch','hook','stamp','drive'],holdThreshold=.235
+// Strike height, depth of the near surface, reach of the animated fist/sole.
+// A fist's centre sits a little behind its knuckles. A shoe socket is on
+// the sole itself. A stamp travels through the floor, not the opponent.
+const handToHand={
+ punch:[1.365,.246,1.14], hook:[1.474,.264,.865], drive:[1.291,.268,1.222],
+ swing:[1.456,.241,1.03], kick:[1.052,.168,1.16]
+}
+function contactPoint(h,a,kind){
+ const [height,skin]=handToHand[kind]||[.105,.147]
+ const coat=a.kind==='luda'?.064:a.kind==='soldier'?.028:0
+ const offset=a.kind==='luda'?.071:0
+ return {...ahead({...a,yaw:look(a,h)},skin+coat),y:a.y+height+offset,yaw:h.yaw}
+}
+function advanceFor(name,travel,u,timing){
+ return travel*(name==='kick'?.67*smooth(u/timing)+.33*smooth((u-timing)/(1-timing)):smooth(u/(timing+.19)))
+}
+// Separation between the two roots and the local contact on the attacker.
+// Keep these aligned with the hand / foot targets in hero.js.
+const finishPoints={
+ punch:[1.62,.015,1.76,1.12],drive:[1.71,.005,1.74,1.21],
+ hook:[1.41,.045,1.78,.91],swing:[1.53,.047,1.81,1.03],
+ kick:[1.62,-.42,.94,1.02],stamp:[1.33,.43,.16,.75]
+}
+const gods={red:{moment:.64,duration:1.68,reach:2.15},blue:{moment:.57,duration:1.44,reach:2.42}}
+// Positions along the staff are measured from the centre of the four
+// grips. Local +X points to the monk's left, +Z towards the officer.
+// time, sideways, height, forward, elevation, horizontal turn
+const bindKeys=[
+ [.00,-.05,1.08,.68,.55,-.22],[.40,0,1.16,.64,.23,.11],
+ [.53,-.016,1.11,.615,.35,.08],[.69,-.026,1.06,.574,.29,.06],
+ [.85,.008,1.125,.617,.22,.084],[.97,.031,1.19,.643,.27,.087],
+ [1.07,.07,1.35,.64,.24,.056]
+]
+function staffPose(h,a,t){
+  let i=1
+  while(i+1<bindKeys.length&&bindKeys[i][0]<t)i++
+  const from=bindKeys[i-1],to=bindKeys[i],q=smooth((t-from[0])/(to[0]-from[0]))
+  const [,side,y,z,tilt,turn]=from.map((v,j)=>mix(v,to[j],q))
+  const angle=h.yaw+PI/2
+  const center=ahead({...ahead(a,1.21-z),yaw:angle},side)
+  center.y=h.y+y
+  const axis={x:Math.sin(angle-turn)*Math.cos(tilt),y:Math.sin(tilt),z:Math.cos(angle-turn)*Math.cos(tilt)}
+  return {center,axis}
+}
+const crowdPositions=[[-20,-51.8],[-24,-51.6],[-29.6,-49.2],[-30.7,-44],[-29.8,-38],[-25,-36.2]]
+const landings=[[-2.16,-.25],[-1.71,1.67],[-.04,2.28],[.99,-1.86],[2.61,-.54],[1.71,1.86],[-1.03,-2.24],
+  [2.1,-2.05],[-.06,-2.93],[-2.41,-1.54],[-2.82,.74],[.89,2.77]]
+function besideFurnace(slot){
+ const [x,z]=landings[slot]
+ return {x:furnace.x+x,z:furnace.z+z,y:9}
+}
+function throwLane(h,used,crash){
+ // Prefer free space on the near side. A short throw needs enough
+ // horizontal travel to clear the lifter's shoulder and planted foot.
+ const angle=look(furnace,h)
+ let best=Infinity,choice
+ for(let slot=0;slot<landings.length;slot++){
+   if(used.some(a=>a.slot===slot))continue
+   const end=besideFurnace(slot),d=dist(h,end)
+   const diff=turn(angle,look(furnace,end))
+   let cost=Math.abs(diff)*(crash?3:1.16)+Math.max(0,2.65-d)*2.4+(slot>=7?4:0)
+   if(!crash){
+     const dx=end.x-h.x,dz=end.z-h.z
+     const t=clamp(((furnace.x-h.x)*dx+(furnace.z-h.z)*dz)/Math.max(.001,d*d))
+     const clearance=dist(furnace,{x:h.x+dx*t,z:h.z+dz*t})
+     // If a near-side slot is already occupied, a short lob into the next
+     // vacant space is preferable to pulling the body through a handle.
+     cost+=Math.max(0,1.045-clearance)*48
+   }
+   if(cost>=best)continue
+   best=cost
+   const theta=angle+clamp(diff,-.63,.63)
+   const normal={x:Math.sin(theta),z:Math.cos(theta)}
+   const rim={x:furnace.x+normal.x*.83,z:furnace.z+normal.z*.83,y:10.35}
+   choice={slot,normal,end,crash,dst:crash?rim:end}
+ }
+ return choice
+}
+const officerHP=22
+const marchStart=.52,firstThrust=marchStart+.95
+const spears={
+ thrust:{duration:1.16,tip:2.43,height:1.15,gap:2.56,damage:1},
+ chop:{duration:1.35,tip:2.24,height:.69,gap:2.34,damage:2}
+}
+const staffMoves=['thrust','sweep','chop']
+// Time to recover, preferred separation at contact, damage, hit radius.
+const officerMoves={
+ thrust:[.91,2.42,2,.55],sweep:[1.09,2.06,2,.61],chop:[1.22,1.92,3,.53],
+ punch:[.5,1.24,1,.39],hook:[.53,1.08,1,.4],stamp:[.58,1.12,1,.44],drive:[.88,1.32,2,.47]
+}
+function officerAttack(a,h){
+  const names=a.unarmed?chain:staffMoves
+  a.move=names[a.sequence%names.length];a.sequence++
+  a.yaw=look(a,h);a.wind=false
+  waiting(a,'attack',officerMoves[a.move][0])
+}
+export const post={x:3.8,y:1.33,z:-2.072}
+const walkOut=[[.57,-3.9],[1.19,-2.95],[1.22,-2.03],[.51,-.71]]
+// Two passes across the terrace. Keep the feet where the previous
+// movement planted them, even if the player stops to read the next cue.
+const practice=[[.51,-.71],[.53,-.16],[.76,.35],[1.27,.65],[2.22,.70],[3.05,.37],[3.45,-.54]]
+  .map(([x,z])=>({x,z}))
+const lessonYaw=practice.map((p,i)=>look(p,practice[i+1]||post))
+const lessonMoves=[...chain,'kick','swing']
+const drinking=5.4
+const checkpoint={scouts:'scouts',help:'help',gods:'gods',court1:'court1',court2:'court2',army1:'army1',army2:'army2',duel:'duel'}
+export class Stage {
+ constructor(){
+  this.time=0;this.phase='intro';this.elapsed=0;this.environment='mountain'
+  this.door=0;this.smoke=0;this.dust=0;this.broken=0;this.fallen=false
+  this.serial=0;this.events=[];this.actors=[];this.hits=0;this.punches=0;this.kills=0;this.throws=0
+  this.hero=waiting({x:.57,y:0,z:-3.9,yaw:-1.05,speed:0,war:false,hp:12,max:12,face:'normal',charge:0,combo:0,until:0},'drink',drinking)
+  this.lag=0;this.chargeHeld=false;this.thrown=[];this.lock=null;this.buffer=null;this.banner=''
+  this.prisoner=this.rival=this.elder=this.retryAt=null
+  this.ring=null;this.duelFinish=null;this.heldFor=0;this.staffDrop=null
+  this.half=this.disarmed=false;this.path=[];this.node=this.travelled=this.beat=0
+ }
+ emit(type,props={}){this.events.push({type,time:this.time,...props})}
+ actor(kind,x,z,yaw=PI/2,hp=2,flag='enemy',y=this.hero.y){
+   const a=waiting({id:++this.serial,kind,x,y,z,yaw,hp,max:hp,flag,unarmed:false,cooldown:1+this.actors.length%3*.38},'idle')
+   if(kind==='monk'&&flag==='enemy'){
+     a.move=(this.phase==='scouts'?['chop','thrust']:staffMoves)[this.foes.length%3]
+   }
+   this.actors.push(a);return a
+ }
+ get foes(){return this.actors.filter(a=>a.flag==='enemy'&&a.hp>0)}
+ get fighting(){return fights.includes(this.phase)}
+ get target(){
+   const list=this.foes
+   const incoming=this.phase==='gods'&&list.find(a=>a.action==='attack'&&!a.struck)
+     ||this.phase==='army2'&&list.filter(a=>a.action==='attack'&&!a.struck).sort((a,b)=>b.t/b.duration-a.t/a.duration)[0]
+   return list.find(a=>a.id===this.lock)||incoming||list.sort((a,b)=>dist(a,this.hero)-dist(b,this.hero))[0]
+ }
+ cycle(){const list=this.foes;if(list.length)this.lock=list[(list.indexOf(this.target)+1)%list.length].id}
+ start(){if(this.phase==='intro'){this.go('drink');this.emit('start')}}
+ checkpoint(name){
+   const h=this.hero
+   this.prisoner=null;this.half=false;h.hurt=0;this.buffer=null;this.disarmed=false
+   this.duelFinish=this.staffDrop=h.bind=null;this.heldFor=h.round=0;this.punches=0
+   Object.assign(h,{x:name==='gods'?-4.3:name==='scouts'||name==='help'?7:name.startsWith('army')?-18.8:-17.6,y:name==='scouts'||name==='help'?3:9,z:name==='scouts'||name==='help'?-29.3:-44,yaw:name==='scouts'||name==='help'?PI:west,hp:h.max,war:['army1','army2','duel'].includes(name),face:'normal',charge:0})
+   this.actors=[];this.broken=1;this.fallen=false;this.smoke=0;this.dust=name==='duel'?1:name==='army2'?.5:0
+   this.door=+(name==='gods');this.lag=0;this.chargeHeld=false
+   this.thrown=[];this.ring=null
+   this.throws=h.war?6:name==='court2'?3:0;this.kills=name==='duel'?6:name==='army2'?3:0
+   this.environment=h.war?'battle':name.startsWith('court')?'temple':'mountain'
+   // Restore the first group after a retry, or all six for the return to
+   // the courtyard. Keep these actors off the battlefield until the cut.
+   for(let slot=0;slot<this.throws;slot++){
+     const dst=besideFurnace(slot)
+     const a=this.actor('monk',dst.x,dst.z,look(furnace,dst),0,'body',9)
+     a.slot=slot
+     a.unarmed=true;waiting(a,'roll',1.6);this.thrown.push(a)
+   }
+   if(h.war)this.actors=[]
+   if(name==='court2'){this.smoke=.49;this.spectators()}
+   if(name.startsWith('army')){this.dust=.06+.94*this.kills/6;this.spectators('soldier')}
+   if(name==='duel'){this.rival=this.actor('luda',-26,-44,PI/2,officerHP);this.disarmed=false}
+   if(name==='gods'){this.statues();for(const [i,a] of this.actors.entries()){a.x=-7.1;a.y=9;a.z=-41.2-i*5.6;a.yaw=look(a,h)}}
+   this.go(name)
+ }
+ statues(){for(const [i,k] of ['red','blue'].entries()){
+  waiting(this.actor(k,-10,-39.5-i*9,PI/2,6,'statue',9.72),'statue')
+ }}
+ gateCast(){
+   if(this.actors.some(a=>a.flag==='statue'))return
+   this.statues()
+   for(const [i,[x,z]] of [[-7.23,-45.22],[-6.48,-42.78],[-5.51,-44]].entries()){
+     const a=this.actor('monk',x,z,PI/2,0,'retreat',9)
+     a.unarmed=true;a.leave=.09+.071*i;a.fromX=x
+   }
+ }
+ courtCast(){
+   if(this.actors.some(a=>a.flag==='forming'))return
+   this.spectators()
+   for(let i=0;i<3;i++){
+     const x=-20.5-i*1.7,z=-47.3+i*1.55
+     const a=this.actor('monk',x-3.1,z-.32,PI/2,2,'forming',9)
+     a.mark={x,z};a.move=staffMoves[i]
+   }
+ }
+ spectators(kind='monk'){
+  for(const [i,[x,z]] of crowdPositions.entries()){
+   let a=this.actor(kind,x,z,look({x,z},this.hero),1,'crowd',9);a.t=.2*i
+  }
+ }
+ go(phase){
+  this.phase=phase;this.elapsed=0;this.lock=null;this.buffer=null;this.beat=0
+  this.emit('phase',{phase})
+  const h=this.hero
+   h.trail=tracks.includes(phase);h.slope=0;h.stair=null
+  if(phase==='ink'){this.emit('ink');return}
+  if(!['front','army1','army2'].includes(phase))this.formation=null
+  h.parry=null
+  h.aim=null
+  h.finish=null
+  if(this.fighting){this.retryAt=checkpoint[phase];h.hp=Math.min(h.max,h.hp+3)}
+  h.speed=0;this.chargeHeld=false;this.heldFor=0;h.combo=h.until=h.charge=0;h.face='normal'
+  waiting(h,'idle',2)
+  if(tracks.includes(phase)){
+   this.path=[ [h.x,h.y,h.z],...paths[phase==='gate'?'ascent':phase] ];this.node=1;this.travelled=0
+  }
+  switch(phase){
+   case 'drink':waiting(h,'drink',drinking);break
+   case 'learn':Object.assign(h,practice[0],{yaw:lessonYaw[0]});break
+   case 'break':waiting(h,'smash',1.38);break
+   case 'trail':{
+     // The traveller is already around the bend. The sentries are on the
+     // next landing well before the camera can see over the last riser.
+     this.passing=0
+     const wood=this.actor('wood',5.38,-20.06,-.48,1,'passer',1.5)
+     wood.pathIndex=0;wood.foot=0
+     for(let i=0;i<2;i++){
+       const a=this.actor('monk',i?11.2:4.84,-34.62,0,2,'sentry',3)
+       a.trailSlot=i
+     }
+     break
+   }
+   case 'scouts':{
+    // Reuse the men already visible above the last riser. A retry
+    // starts here directly and creates the same pair at their marks.
+    this.actors=this.actors.filter(a=>a.flag==='sentry')
+    for(const [i,[x,z]] of sentries.entries()){
+      const a=this.actors[i]||this.actor('monk',x,z,0)
+      a.flag='enemy';a.move=i?'thrust':'chop';a.cooldown=.79+i*.64;a.trailSlot=i
+      waiting(a,'idle')
+    }
+    break
+   }
+   case 'help':{
+     this.actors=[]
+     for(let i=0;i<3;i++){
+       const x=[13.32,14.65,13.96][i],z=-40.7-i*1.53
+       const a=this.actor('monk',x,z,0,3,'arrival',3+clamp((-z-37)/4)*1.5)
+       a.trailSlot=i;a.move=staffMoves[i]
+       waiting(a,'run',.6)
+     }
+     this.emit('reinforce')
+     break
+   }
+   case 'bend':this.actors=[];break
+   case 'gate':h.yaw=west;this.gateCast();this.shutAt=null;break
+   case 'awaken':h.yaw=west;waiting(h,'taunt',2.08);break
+   case 'gods':for(const a of this.actors){a.flag='enemy';waiting(a,'idle');a.cooldown=a.kind==='red'?.52:1.54}break
+   case 'ram':this.actors=[];this.courtCast();h.yaw=west;waiting(h,'ram',1.38);break
+   case 'enter':this.door=0;this.environment='temple';this.smoke=.11;break
+   case 'court1':this.thrown=[];this.throws=0;this.smoke=.11;this.courtCast()
+    for(const a of this.actors)if(a.flag==='forming'){
+      place(a,a.mark);a.flag='enemy';waiting(a,'idle')
+    }
+    break
+   case 'court2':for(let i=0;i<3;i++)this.actor('monk',-27.8+i*1.8,-39-i*.44,PI/2,3);break
+   case 'drums':this.smoke=1;this.emit('drum');break
+   case 'front':this.actors=[];this.environment='battle';this.smoke=0;h.war=true;h.yaw=west;h.x=-18.8;h.z=-44;this.kills=0;this.dust=.06
+    this.spectators('soldier')
+    this.line(1);break
+   case 'army1':if(!this.foes.length)this.line(1);break
+   case 'army2':this.line(2);break
+   case 'rival':this.actors=[];this.dust=1;this.rival=this.actor('luda',-30,-44,PI/2,officerHP,'rival',9);this.disarmed=false
+    waiting(this.rival,'walk',1);h.yaw=west;h.x=-18.8;h.z=-44;break
+   case 'duel':
+    this.rival.flag='enemy';this.rival.cooldown=this.disarmed?.56:.67
+    h.bind=this.rival.bind=null;this.rival.sequence=0
+    break
+   case 'struggle':this.takeStaff();break
+   case 'seize':
+    this.actors=[this.rival];this.rival.flag='rival';this.rival.unarmed=true
+    this.duelFinish=null;h.war=false;h.round=0
+    this.rival.grabStrength=0;waiting(this.rival,'held',.83);waiting(h,'grab',1.02);break
+   case 'fist':waiting(h,'raise',.57);break
+   case 'recognize':
+    this.environment='market';this.dust=0;this.actors=[];this.punches=0
+    const pos=ahead(h,1.22);this.rival=this.actor('zheng',pos.x,pos.z,h.yaw,0,'rival',9)
+    waiting(this.rival,'held',.8);this.rival.t=.8;this.rival.grabStrength=1;h.face='anger'
+    waiting(h,'raise',.57);h.t=h.duration
+    this.emit('recognize');break
+   case 'final':waiting(h,'raise',.54);h.t=h.duration;h.face='anger';break
+   case 'halt':waiting(h,'stop',2.3);h.face='shock';this.emit('call');break
+   case 'wake':
+    this.actors=[...this.thrown];this.environment='temple';this.smoke=.07;this.fallen=true
+    h.yaw=west;place(h,{x:-22.27,y:9,z:-41.8})
+    for(const a of this.actors){a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35}
+    this.elder=this.actor('elder',-32,-44.5,PI/2,1,'elder',9);waiting(this.elder,'walk',1.4)
+    for(const side of [-1,1]){
+      const a=this.actor('attendant',-33.2,-44+.84*side,PI/2,1,'escort',9)
+      a.side=side
+      a.delay=side===1?.4:.85;waiting(a,'walk',1.4)
+    }
+    h.face='shock';waiting(h,'stop',2.3);h.t=h.duration;this.emit('quiet');break
+   case 'defeat':waiting(h,'dead',1.3);break
+  }
+ }
+ line(round){
+  const h=this.hero
+  const side=round===2&&h.x< -24.6?1:-1
+  const x=round===1?-25.7:clamp(h.x+side*6,-29.25,-15.9)
+  const z=clamp(h.z,-49.36,-38.64),spacing=round===1?1.43:1.55
+  this.formation={round,side,x,z,until:round===1?2.83:4.17}
+  for(let i=0;i<3;i++){
+   const chop=round===2&&i===1
+   const a=this.actor('soldier',x+(chop?.55*side:0),z+side*(i-1)*spacing,-side*PI/2,round===2?5:4,'enemy',9)
+   a.rank=i;a.chop=chop;a.move=chop?'chop':'thrust';a.lift=0
+   a.order=firstThrust+(round===1?0:[0,1.19,.64][i])
+   a.muster={x:a.x,z:a.z};a.group=round
+   waiting(a,'ready',marchStart)
+  }
+ }
+ levelSpears(a,ordered){
+   const h=this.hero,k=spears[a.move]
+   // The first line covers three parallel lanes. In the second line
+   // each flanker commits to the position seen at the start of his beat.
+   if(!ordered||a.group===2)a.yaw=look(a,h)
+   const along=(h.x-a.x)*Math.sin(a.yaw)+(h.z-a.z)*Math.cos(a.yaw)
+   const advance=clamp(along-k.gap,ordered?0:-.61,a.chop?1.48:1.29)
+   a.lunge={x:a.x,z:a.z,yaw:a.yaw,advance,catch:0}
+   a.wind=false;a.order=null;waiting(a,'attack',k.duration)
+ }
+ spearImpact(a,k){
+   const h=this.hero,point={...ahead(a,k.tip),y:a.y+k.height}
+   const offset=dist(point,h)
+   // Sidestepping the locked tip or slipping inside the thrust is safe.
+   const hit=(offset<(h.action==='guard'?.65:a.chop?.61:.46)||a.chop&&dist(a,h)<k.tip&&Math.cos(look(a,h)-a.yaw)>.957)&&h.hurt<=0
+   const blocked=hit&&h.action==='guard'
+   const contact={...point,yaw:a.yaw,kind:a.move,rank:a.rank,id:a.id,group:a.group,hit,blocked}
+   this.emit('spear',contact)
+   if(h.parry?.id===a.id)h.parry=null
+   if(!hit)return
+   if(blocked){
+     h.parry={kind:a.move,t:0,side:1-a.rank,group:a.group,point}
+     this.emit('block',contact)
+     this.lag=a.chop?.081:.048
+   }else{
+     h.hp=Math.max(0,h.hp-k.damage);h.hurt=.48;this.lag=.058
+     this.emit('hurt',contact)
+     if(free(h)){h.combo=0;waiting(h,'hit',.28)}
+   }
+   const recoil=blocked?(a.chop?.16:.052):(a.chop?.39:.19)
+   place(h,ahead({...h,yaw:a.yaw},recoil));this.bounds(h)
+   if(!h.hp)this.go('defeat')
+ }
+ spearman(a,dt){
+   const f=this.formation,h=this.hero,t=this.elapsed
+   if(a.order!=null){
+     if(t<marchStart)return
+     if(a.action==='ready'&&!a.formed){
+       waiting(a,'march',.95)
+       this.emit('march',{x:a.x,z:a.z,y:a.y,yaw:a.yaw,rank:a.rank,group:a.group})
+     }
+     if(t<firstThrust){
+       const u=smooth((t-marchStart)/.95)
+       const distance=a.group===1?3.38:2.88
+       const next=mix(a.muster.x,a.muster.x-distance*f.side,u)
+       // A player already in a lane arrests just this man's advance.
+       if(!a.checked){
+         if(Math.hypot(h.x-next,h.z-a.z)<1.12)a.checked=true
+         else a.x=next
+       }
+       return
+     }
+     if(!a.formed){a.formed=true;waiting(a,'ready',.64)}
+     if(a.chop)a.lift=smooth((t-firstThrust-.62)/.57)
+     if(t<a.order){
+       face(a,look(a,h),dt*.28)
+       return
+     }
+     this.levelSpears(a,true)
+   }
+   if(a.action==='attack'){
+     const u=a.t/a.duration,p=a.lunge,k=spears[a.move]
+     if(!a.struck){
+       // The arms intercept the tip before it reaches the body. Set
+       // the brace only for the lane that can actually meet the guard.
+       const guarding=h.action==='guard'
+       p.catch=mix(p.catch,guarding?(a.chop?.29:.30):0,clamp(dt*28))
+       const lead=a.t-.58*a.duration
+       const point={...ahead(p,p.advance-p.catch+k.tip),y:a.y+k.height}
+       const inLane=dist(point,h)<.65
+       if(guarding&&inLane&&lead<0&&lead>=-(a.chop?.13:.08)){
+         h.parry={kind:a.move,t:lead,side:1-a.rank,group:a.group,id:a.id,point}
+       }else if(h.parry?.id===a.id)h.parry=null
+     }
+     if(!a.wind&&u>=.34){
+       a.wind=true;this.emit('whoosh',{kind:a.move,by:'soldier',rank:a.rank,group:a.group})
+     }
+     const push=smooth((u-.24)/.34),withdraw=smooth((u-.68)/.32)
+     place(a,ahead(p,(p.advance-p.catch)*push-.48*Math.max(0,p.advance-p.catch)*withdraw))
+     this.bounds(a)
+     if(!a.struck&&u>=.58){a.struck=true;this.spearImpact(a,k)}
+     if(u>=1){
+       a.lift=0;a.lunge=null;waiting(a,'idle')
+       a.cooldown=.86+a.rank*.19
+     }
+     return
+   }
+   if(t<f.until)return
+   // After recovery, a survivor reforms to one side. Only the man with
+   // a clear line steps through. A wounded man cannot reclaim a missed beat.
+   const d=dist(h,a)
+   face(a,look(a,h),dt*.48)
+   const active=this.foes.some(b=>b!==a&&b.action==='attack'&&!b.struck)
+   if(!active&&a.cooldown<=0&&d>=1.86&&d<3.56){
+     this.levelSpears(a,false)
+     return
+   }
+   const forward=d>3.14?1:d<1.96?-1:0
+   if(forward){
+     if(a.action!=='walk')waiting(a,'walk',.8)
+     place(a,ahead(a,forward*dt*(forward>0?2.03:1.16)))
+   }else if(a.action!=='idle')waiting(a,'idle')
+   for(const b of this.foes)if(a!==b)separate(a,b,1.16)
+   separate(a,h,1.07);this.bounds(a)
+ }
+ press(key){
+   const h=this.hero
+   if(this.phase==='intro'){this.start();return}
+   if(this.phase==='defeat'){if(this.elapsed>.7)this.checkpoint(this.retryAt);return}
+   if(this.phase==='end'){Object.assign(this,new Stage());this.start();return}
+   if(this.duelFinish)return
+   if(key==='lock'){
+     if(this.phase==='learn'){
+       if(this.beat===6){
+         this.beat=7;this.lock='column';this.buffer=null
+         this.lockTime=this.time;this.emit('postLock',post)
+       }
+     }else this.cycle()
+     return
+   }
+   if(this.phase==='final'){
+     if(key==='attack'&&!this.chargeHeld&&h.action==='raise'){
+       this.chargeHeld=true;this.heldFor=0;this.emit('wind')
+     }
+     return
+   }
+   if(!this.fighting&&this.phase!=='learn')return
+   if(!free(h)){
+     if(h.action!=='charge'&&(h.t/h.duration>.43||this.phase==='learn'&&h.struck))this.buffer={key,released:false}
+     return
+   }
+   if(this.phase==='learn'&&this.beat>=6){
+     if(this.lock==='column'&&key==='attack')this.go('break')
+     return
+   }
+   if(key==='kick'){h.charge=h.combo=0;this.strike('kick');return}
+   if(key==='attack'){
+    const target=this.target;if(target)h.yaw=look(h,target)
+    h.charge=0;waiting(h,'charge',.47);this.chargeHeld=true
+   }
+ }
+ cancelHold(){
+   const h=this.hero
+   this.chargeHeld=false;this.heldFor=h.charge=0
+   if(this.phase==='final'&&h.action==='raise')h.t=this.punches?0:h.duration
+   if(h.action==='charge')waiting(h,'idle',1)
+ }
+ release(){
+   const h=this.hero
+   if(this.buffer?.key==='attack')this.buffer.released=true
+   if(!this.chargeHeld)return
+   this.chargeHeld=false
+   if(this.phase==='final'&&h.action==='raise'){
+    if(this.heldFor<.24){this.cancelHold();this.emit('short');return}
+    h.round=++this.punches;waiting(h,'slam',.5);this.emit('whoosh',{kind:'slam',round:h.round});return
+   }
+   if(h.action==='charge')this.strike(h.charge>=holdThreshold&&h.combo<2?'swing':chain[h.combo])
+ }
+ strike(kind){
+  const h=this.hero,t=this.target
+  if(this.phase==='learn'){
+    const i=this.beat
+    this.lessonStep=lessonMoves[i]===kind||kind==='swing'&&i<2?i:-1
+  }
+  if(t){h.yaw=look(h,t);this.lock=t.id}
+  waiting(h,kind,skills[kind][0]);h.prev=h.speed=0
+  h.aim=null
+  if(t&&!gods[t.kind]&&handToHand[kind]){
+    const [,timing,,reach,travel]=skills[kind]
+    const [,depth,extension]=handToHand[kind]
+    const gap=depth+extension+(t.kind==='luda'?.064:t.kind==='soldier'?.028:0)
+    const remaining=dist(h,t)-advanceFor(kind,travel,timing,timing)
+    // Finish the step already inside the original hit radius. Starting a
+    // kick beyond reach still misses, with no last-frame snap to a target.
+    const extra=remaining<=reach?clamp(remaining-gap,0,.31):0
+    h.aim={id:t.id,kind,timing,gap,extra,point:null,
+      start:remaining<=reach?{x:t.x,z:t.z,yaw:h.yaw}:null}
+  }
+  this.emit('whoosh',{kind,charge:h.charge})
+ }
+ bounds(a){
+  const box=areas[this.phase]
+  if(!box)return
+  if(this.environment==='temple')separate(a,furnace,1.25)
+  a.x=clamp(a.x,box[0],box[1]);a.z=clamp(a.z,box[2],box[3])
+ }
+ stagger(a,contact){
+   if(!this.lock)this.lock=a.id
+   waiting(a,'stagger',.94);a.push=.33;a.pushYaw=look(this.hero,a);a.cooldown=1.19
+   this.lag=.101;this.emit('breakGuard',{...contact,god:a.kind})
+ }
+ endStatue(a,kind){
+   // Close only along the line of the actual blow. If the hero is against
+   // a wall, take up the remaining distance with the statue instead.
+   const h=this.hero,yaw=look(h,a),[gap,x,y,z]=finishPoints[kind]
+   const pressed=ahead({...h,yaw},Math.max(dist(h,a),gap))
+   this.bounds(pressed)
+   const end=ahead({...pressed,yaw},-gap)
+   this.bounds(end)
+   const origin={...ahead({...end,yaw},gap),y:a.y}
+   const point=ahead({...ahead({...end,yaw},z),yaw:yaw+Math.PI/2},x)
+   a.lastStrike=kind;waiting(a,'shatter',.7)
+   // The low insert isolates the last statue. The fallen guardian can
+   // otherwise lie between the lens and the contact in a corner.
+   this.actors=[a]
+   h.finish={kind,god:a.kind,t:0,a,yaw,start:{x:h.x,z:h.z,yaw:h.yaw},end,
+     from:{x:a.x,z:a.z,yaw:a.yaw},origin,point:{...point,y:h.y+y}}
+   h.speed=0;this.lag=0
+   this.emit('shatter',{...h.finish.point,origin,yaw,god:a.kind,kind})
+   this.go('ink')
+ }
+ finishBlow(dt){
+   // Real time advances during the hold. The animation clock and every
+   // particle share one frozen sample, including the hand or sole in contact.
+   const h=this.hero,f=h.finish,a=f.a
+   this.elapsed+=dt
+   const t=this.elapsed<.2?this.elapsed*.8:.16+Math.max(0,this.elapsed-.82)
+   this.time+=t-f.t;f.t=a.t=t
+   const q=smooth(t/.16)
+   for(const [actor,from,to,angle] of [[h,f.start,f.end,f.yaw],[a,f.from,f.origin,f.yaw+PI]]){
+     actor.x=mix(from.x,to.x,q);actor.z=mix(from.z,to.z,q)
+     actor.yaw=from.yaw+turn(from.yaw,angle)*q
+   }
+   if(t>=a.duration){place(h,{x:-7.05,z:-44});this.go('ram')}
+ }
+ takeStaff(){
+   const h=this.hero,a=this.rival,yaw=look(h,a)
+   a.flag='rival';h.yaw=yaw;a.yaw=yaw+PI
+   waiting(h,'guard',1.28);waiting(a,'guard',1.28)
+   // Preserve the approach direction even at the edge of the field.
+   // Translate both people by the same correction to fit the locked pose.
+   const [xmin,xmax,zmin,zmax]=areas.duel
+   const step=ahead(h,(dist(h,a)-1.21)*.55)
+   const point=ahead({...step,yaw},1.21)
+   const dx=clamp(0,xmin-Math.min(step.x,point.x),xmax-Math.max(step.x,point.x))
+   const dz=clamp(0,zmin-Math.min(step.z,point.z),zmax-Math.max(step.z,point.z))
+   this.clinch={from:{x:h.x,z:h.z},opposite:{x:a.x,z:a.z},
+     step:{x:step.x+dx,z:step.z+dz},point:{x:point.x+dx,z:point.z+dz}}
+   h.bind=a.bind=staffPose(h,a,0)
+ }
+ contestStaff(dt){
+   const t=this.elapsed,h=this.hero,a=this.rival,c=this.clinch
+   a.t+=dt
+   if(t<=.45){
+     const u=smooth(t/.375)
+     for(const [actor,from,to] of [[h,c.from,c.step],[a,c.opposite,c.point]]){
+       actor.x=mix(from.x,to.x,u);actor.z=mix(from.z,to.z,u)
+     }
+   }
+   if(!this.disarmed)h.bind=a.bind=staffPose(h,a,t)
+   if(t>=.4&&this.beat===0){
+     this.beat=1;this.lag=.048;this.emit('clasp',{...h.bind.center})
+   }
+   if(t>=.685&&this.beat===1){
+     this.beat=2;this.emit('brace',{...ahead(h,.12),y:h.y})
+   }
+   if(t>=1.07&&!this.disarmed){
+     this.disarmed=true;a.unarmed=true
+     this.emit('disarm',{...h.bind.center,axis:h.bind.axis,yaw:h.yaw})
+     this.staffDrop=this.time+.88
+     waiting(a,'hit',.64)
+   }
+   if(t>1.12){
+     // Split the recoil when a wall prevents the officer stepping back.
+     const retreat=1.18*smooth((t-1.12)/.48)
+     place(a,ahead({...c.point,yaw:h.yaw},retreat))
+     this.bounds(a)
+     const rest=1.21+retreat-dist(c.step,a)
+     place(h,ahead({...c.step,yaw:h.yaw},-Math.max(0,rest)))
+     this.bounds(h)
+   }
+   if(t>=1.75){waiting(a,'idle');this.clinch=null;this.go('duel')}
+ }
+ knockDown(a,kind){
+   const h=this.hero,yaw=look(h,a)
+   const landing=ahead({...a,yaw},kind==='drive'||kind==='kick'?.91:.58)
+   this.bounds(landing)
+   // As the officer turns and falls, stride round to his shoulders.
+   // Pick the open side of the pair before either actor starts to move.
+   let best=Infinity
+   for(const side of [1,-1]){
+     const endYaw=yaw+side*1.31
+     const seat=ahead({...landing,yaw:endYaw},-1.22)
+     const end={...seat};this.bounds(end)
+     const cost=dist(seat,end)*5+dist(end,h)*.1
+     if(cost>=best)continue
+     best=cost
+     const dst=ahead({...end,yaw:endYaw},1.22)
+     this.duelFinish={a,side,from:{x:a.x,z:a.z,yaw:a.yaw},dst,end,endYaw,
+       start:{x:h.x,z:h.z,yaw:h.yaw},exit:look(dst,h),radius:dist(dst,h),
+       duration:.35+clamp(dist(h,end)/2.95,.63,1.14),time:0}
+   }
+   this.buffer=null;this.lock=null;a.lastStrike=kind
+   waiting(a,'fall',.72)
+ }
+ closeDistance(dt){
+   const f=this.duelFinish,h=this.hero,{a,from,dst}=f
+   f.time+=dt
+   const t=f.time,q=smooth(t/.57)
+   a.t=Math.min(t,a.duration)
+   a.x=mix(from.x,dst.x,q);a.z=mix(from.z,dst.z,q)
+   a.yaw=from.yaw+turn(from.yaw,f.endYaw)*smooth((t-.04)/.57)
+   if(t>.53&&!f.landed){
+     f.landed=true
+     this.emit('thud',{...dst,y:a.y,kind:'armor'})
+   }
+   if(t<=.33)return
+   if(h.action!=='walk')waiting(h,'walk',.78)
+   const u=smooth((t-.33)/(f.duration-.33))
+   const arc=turn(f.exit,f.endYaw+PI)
+   const angle=f.exit+arc*u
+   const r=mix(f.radius,1.22,u)+.14*Math.sin(PI*u)
+   const prev={x:h.x,z:h.z}
+   place(h,ahead({...dst,yaw:angle},r));this.bounds(h)
+   h.yaw=f.start.yaw+turn(f.start.yaw,f.endYaw)*u
+   h.speed=dt?dist(h,prev)/dt:0
+   if(t>=f.duration){place(h,f.end);h.yaw=a.yaw=f.endYaw;this.go('seize')}
+ }
+ impact(a,power,kind){
+  const h=this.hero
+  const god=['red','blue'].includes(a.kind)
+   if(a.action==='guard'&&kind!=='kick'&&kind!=='stamp'){
+   this.emit('block',{...ahead(a,.51),y:a.y+1.17})
+   this.lag=.055;a.t=a.duration
+   return
+  }
+  const damage=power+(a.action==='attack'&&kind==='kick'?1:0)
+  a.hp=Math.max(0,a.hp-damage)
+  if(a.kind==='luda'&&!a.unarmed)a.hp=Math.max(a.hp,a.max/2)
+  this.hits++;this.lag=({punch:.048,hook:.055,stamp:.061,drive:.104})[kind]??.087
+  const contact=god?{...ahead({...a,yaw:look(a,h)},.48),y:a.y+(kind==='stamp'?.18:kind==='kick'?.89:1.58),yaw:h.yaw}:contactPoint(h,a,kind)
+  if(h.aim?.id===a.id){h.aim.point=contact;h.aim.at=h.t}
+  this.emit('hit',{...contact,kind,power:damage,charge:h.charge,floor:a.y,targetKind:a.kind,stone:god,god:god?a.kind:null})
+  a.lastStrike=kind;a.lastPower=h.charge
+  a.push=({kick:2.25,swing:1.42,hook:.4,stamp:.19,drive:1.74+1.36*h.charge})[kind]??.59
+  a.pushYaw=look(h,a)+(a.kind==='monk'?(kind==='swing'?-.29:kind==='hook'?-.21:0):0)
+  // Contact is the last sample before hit stop. Start the reaction on
+  // the next simulation tick so the camera can see the two bodies touch.
+  a.contact=this.time
+  if(a.kind==='soldier'){a.order=a.lunge=null;a.lift=0}
+  if(a.hp===0){
+   this.lock=null
+   if(this.phase.startsWith('court')){
+     a.flag='captured';this.prisoner=a;waiting(a,'hit',.48);a.unarmed=true
+     return
+   }
+   if(a.kind==='soldier'){this.kills++;this.dust=.06+.94*this.kills/6;this.emit('sand',{x:a.x,z:a.z,y:a.y})}
+   a.flag='body'
+   if(god&&!this.foes.length){this.endStatue(a,kind);return}
+   if(a.kind==='luda'){this.knockDown(a,kind);return}
+   waiting(a,'fall',.59)
+   if(a.kind==='monk')a.push=({kick:2.49,swing:1.73+.45*h.charge,punch:1.36,hook:1.54,stamp:.74,drive:2.22+.58*h.charge})[kind]
+   else a.push=god?.42:Math.max(2.26,a.push)
+   if(god)this.emit('crack',{x:a.x,y:10.5,z:a.z})
+  }else{
+    if(god&&a.action==='attack'&&!a.struck){
+      // Light taps can chip paint but cannot cancel a descending weapon.
+      if(power>=2)this.stagger(a,contact)
+      return
+    }
+    waiting(a,'hit',god?.35:.41);a.cooldown=.48
+    if(a.kind==='luda'&&!a.unarmed){
+     if(a.hp<=a.max/2)this.half=true
+     else if(!a.parried&&a.hp<=a.max*.69)a.ready=true
+    }
+  }
+ }
+ connect(kind){
+  const h=this.hero
+  if(this.phase==='learn'){
+    if(this.lessonStep===this.beat){
+     this.beat++;this.emit('lesson',{kind,beat:this.beat})
+     if(kind==='stamp')this.emit('stamp',{...ahead(h,.27),y:h.y,yaw:h.yaw,floor:h.y,heavy:h.charge>=holdThreshold})
+    }
+    return
+  }
+  const [, ,power,reach]=skills[kind]
+  const stomp=kind==='stamp',wide=stomp&&h.charge>=holdThreshold
+  if(stomp)this.emit('stamp',{...ahead(h,.27),y:h.y,yaw:h.yaw,floor:h.y,heavy:wide})
+  let struck=0
+  for(const a of this.foes.sort((a,b)=>Number(b.id===this.lock)-Number(a.id===this.lock)||dist(h,a)-dist(h,b))){
+   const d=dist(h,a), margin=['red','blue'].includes(a.kind)?.51:0
+   if(d>reach+margin+(wide?.43:0)||(!wide&&Math.cos(look(h,a)-h.yaw)<(kind==='swing'?-.16:.08)))continue
+   // Only the main target takes the full body blow. Others are swept aside.
+   const bonus=kind==='swing'||kind==='drive'?Math.floor(h.charge*2.2):0
+   this.impact(a,struck?(wide?0:power):power+bonus,kind)
+   struck++
+   if(this.prisoner||(!wide&&kind!=='swing')||struck>=3)break
+  }
+ }
+ gather(a){
+   const h=this.hero,crash=this.foes.length===0
+   const facing=look(h,a)
+   const pivot=ahead({...h,yaw:facing},clamp(dist(h,a)-.93,0,.28))
+   this.bounds(pivot)
+   // Lean away from the vessel before turning a close grab into a throw.
+   separate(pivot,furnace,crash?2.09:1.62)
+   const lane=throwLane(pivot,this.thrown,crash)
+   a.slot=lane.slot
+   a.flight={...lane,finish:this.phase==='court2'&&crash}
+   h.pivot={start:{x:h.x,z:h.z},pivot,foe:{x:a.x,z:a.z},yaw:h.yaw,facing,exit:look(pivot,lane.dst)}
+   h.combo=h.speed=0
+   waiting(h,'throw',.91)
+   // A monk in the path of a flung body should flinch and give way.
+   // Freeze the chosen line once, so the others don't jitter as we turn.
+   const x=Math.sin(h.pivot.exit),z=Math.cos(h.pivot.exit)
+   for(const b of this.foes){
+     const dx=b.x-pivot.x,dz=b.z-pivot.z
+     const depth=dx*x+dz*z,side=dx*z-dz*x
+     if(depth<-.12||depth>dist(pivot,lane.dst)+.65||Math.abs(side)>1.36)continue
+     const n=(side>=0?1:-1)*1.58-side
+     const to={x:b.x+n*z,z:b.z-n*x}
+     this.bounds(to)
+     b.evade={...to,until:this.time+1.12}
+     b.cooldown=.93
+     waiting(b,'walk',.61)
+   }
+ }
+ carry(a){
+   const h=this.hero,p=h.pivot,t=Math.min(h.t,.52)
+   h.t=t
+   const reach=smooth(t/.16),sweep=smooth((t-.16)/.36)
+   h.x=mix(p.start.x,p.pivot.x,reach);h.z=mix(p.start.z,p.pivot.z,reach)
+   h.yaw=p.yaw+turn(p.yaw,p.facing)*reach+turn(p.facing,p.exit)*sweep
+   const lift=smooth((t-.16)/.26)
+   const grip=ahead(h,.91-.46*lift+.48*smooth((t-.4)/.12))
+   a.x=mix(p.foe.x,grip.x,reach);a.z=mix(p.foe.z,grip.z,reach)
+   a.yaw=h.yaw+PI;a.y=h.y+lift*1.23
+   if(a.action!=='carry'&&t>=.16){
+     waiting(a,'carry',.52);this.emit('grip')
+   }
+   a.t=t
+   if(t>=.52)this.toss(a)
+ }
+ toss(a){
+   const f=a.flight
+   f.start={x:a.x,z:a.z,y:a.y};f.yaw=a.yaw
+   const d=dist(f.start,f.dst)
+   const time=f.crash?clamp(.18+d*.09,.205,.9):clamp(.43+d*.057,.51,.99)
+   // Solve the vertical velocity for a single descending contact. The
+   // shorter throw to the rim should not balloon over a nearby opponent.
+   f.vy=(f.dst.y-a.y)/time+4.905*time
+   a.flag='body';a.contact=this.time;waiting(a,'fly',time)
+   this.throws++;this.thrown.push(a);this.prisoner=null;this.emit('toss')
+ }
+ bodies(dt){
+  for(const a of this.actors){
+   if(a.flag==='enemy'||a.flag==='captured'||a.contact===this.time)continue
+   a.t+=dt;const u=clamp(a.t/a.duration)
+   if(a.action==='fall'||a.action==='hit'){
+    if(a.push){const d=a.push*Math.exp(-6*a.t)*dt*6;place(a,{x:a.x+Math.sin(a.pushYaw)*d,z:a.z+Math.cos(a.pushYaw)*d});this.bounds(a)}
+    if(this.phase==='scouts'||this.phase==='help'){
+      // Leave enough flagstone for the next man's supporting palm.
+      for(const b of this.actors)if(b!==a&&['fall','rise','run'].includes(b.action)&&dist(a,b)<1){
+        const d=dist(a,b)
+        separate(a,b,Math.min(1,d+3.6*dt))
+        this.bounds(a)
+      }
+    }
+    if(u>=1){waiting(a,['scouts','help'].includes(this.phase)?'rise':'down',1.02)}
+   }else if(a.action==='rise'&&u>=1){
+    a.flag='running';waiting(a,'run',.6)
+    // Two parallel tracks round the corner. A man on the inside makes
+    // the turn first, while the outside man has an extra stride to go.
+    const lane=14+(a.trailSlot%2?.61:-.61)
+    a.escape=[{x:lane,z:-35.13},{x:lane,z:-37},{x:lane,z:-42.65}]
+    if(a.x<11.95)a.escape.unshift({x:12.14,z:lane<14?-34.52:-33.04})
+    this.emit('scramble',{x:a.x,y:a.y,z:a.z})
+   }
+   else if(a.flag==='running'){
+    // Corner guides are not destinations. If another man pushes us
+    // past one, take the next bearing instead of doubling back into him.
+    while(a.escape.length>1&&a.escape[0].z> -37&&
+      (dist(a,a.escape[0])<.47||a.z< -35.04||a.escape[0].x===12.14&&a.x>12.12))a.escape.shift()
+    const end=a.escape[0]
+    const haste=smooth((a.t-.41)/.31)
+    face(a,look(a,end),dt*mix(.33,1,haste))
+    const pace=mix(1.92+.57*Math.sin(a.t*19),5.1,haste)
+    // A runner escaping from the far side can catch a nearer man
+    // before the latter has even stood. Shorten the stride on approach.
+    let advance=pace*dt
+    for(const b of this.actors)if(b!==a&&(b.flag==='running'||b.action==='rise')){
+      const gap=dist(a,b)
+      if(gap>1.62||Math.cos(look(a,b)-look(a,end))<.48)continue
+      const priority=b.action==='rise'||(a.z< -35?b.z<a.z:b.x-b.z>a.x-a.z)
+      if(priority)advance*=clamp((gap-.87)/.63,.24,1)
+    }
+    if(move(a,end.x,end.z,advance)){
+      a.escape.shift();if(!a.escape.length)a.flag='gone'
+    }
+    if(a.z> -36.45)for(const b of this.actors){
+      if(b===a||!(b.flag==='running'||b.action==='rise'))continue
+      const d=dist(a,b)
+      if(d<.90)separate(a,b,Math.min(.9,d+5.5*dt))
+    }
+    a.y=3+clamp((-a.z-37)/4)*1.5
+   }else if(a.flag==='arrival'){
+    a.z=Math.min(-34.9,a.z+dt*(4.62-.13*a.trailSlot))
+    a.y=3+clamp((-a.z-37)/4)*1.5
+    if(a.z>=-34.9){
+      a.flag='enemy';a.cooldown=.22+a.trailSlot*.19
+      waiting(a,'walk',.8)
+      this.emit('join',{x:a.x,y:a.y,z:a.z})
+    }
+   }else if(a.action==='fly'){
+    const f=a.flight
+    const dst=f.dst
+    a.x=mix(f.start.x,dst.x,u);a.z=mix(f.start.z,dst.z,u)
+    a.yaw=f.yaw+turn(f.yaw,look(furnace,f.end))*smooth(u)
+    const t=u*a.duration
+    a.y=f.start.y+t*(f.vy-4.905*t)
+    // The plinth can block a sidestep. Resolve the last bit of clearance
+    // against the descending body, leaving the airborne trajectory intact.
+    if(!f.crash&&a.y<10.74)for(const b of this.foes){
+      if(dist(b,a)>.78)continue
+      separate(b,a,.8);this.bounds(b)
+      if(b.evade){b.evade.x=b.x;b.evade.z=b.z}
+    }
+    if(u>=1){
+      if(f.crash){
+        this.smoke=f.finish?1:.49
+        this.ring={time:this.time,...f.normal}
+        this.emit('bronze',{...dst});this.lag=.09
+      }else this.emit('thud',{...dst,kind:'ground'})
+      waiting(a,'roll',1.33)
+      if(f.finish){
+        this.go('drums');return
+      }
+    }
+   }else if(a.action==='roll'&&a.flight){
+    const f=a.flight
+    if(f.crash&&!f.landed){
+      const u=clamp(a.t/.61),q=1-(1-u)**1.5
+      const angle=look(furnace,f.dst),r=mix(.83,dist(furnace,f.end),q)
+      const yaw=angle+turn(angle,look(furnace,f.end))*smooth(u)
+      a.x=furnace.x+Math.sin(yaw)*r;a.z=furnace.z+Math.cos(yaw)*r
+      a.y=mix(f.dst.y,9,u)+1.825*u*(1-u)
+      if(u===1){f.landed=true;this.emit('thud',{...f.end,kind:'ground'})}
+    }
+   }
+  }
+  this.actors=this.actors.filter(a=>a.flag!=='gone')
+ }
+
+ enemies(dt){
+  const h=this.hero
+  for(const a of this.foes){
+   if(a.contact===this.time)continue
+   a.t+=dt;a.cooldown-=dt
+   const d=dist(a,h),god=['red','blue'].includes(a.kind),boss=a.kind==='luda'
+   if(a.kind==='monk'){
+     // Read the raised knee too late. The crossbar comes up over the ribs
+     // and leaves the lower part of the robe exposed to the heel.
+     a.highBlock=h.action==='kick'&&h.aim?.id===a.id&&d<2.2
+       ?smooth((h.t-.134)/.147)*(1-smooth((h.t-.33)/.18)):0
+   }
+   const range=god?2.96:2.2
+   if(a.evade){
+     if(this.time<a.evade.until){
+       const reached=move(a,a.evade.x,a.evade.z,dt*3.84)
+       if(reached&&a.action!=='guard')waiting(a,'guard',.44)
+       for(const b of this.foes)if(a!==b)separate(a,b,.94)
+       separate(a,h,1.12);this.bounds(a);face(a,look(a,h),dt)
+       continue
+     }
+     a.evade=null
+   }
+   if(boss&&a.action==='guard'){
+     a.yaw=look(a,h)
+     if(a.t>=a.duration)officerAttack(a,h)
+     continue
+   }
+   if(a.action==='hit'||a.action==='stagger'){
+     const step=a.push*Math.exp(-a.t*7)*dt*7
+     place(a,{x:a.x+Math.sin(a.pushYaw)*step,z:a.z+Math.cos(a.pushYaw)*step})
+     this.bounds(a)
+     if(a.t>=a.duration){
+       if(boss&&a.ready&&!this.half){
+        a.ready=false;a.parried=true;waiting(a,'guard',.64)
+       }else waiting(a,'idle')
+     }
+     continue
+   }
+   if(a.kind==='soldier'){
+     this.spearman(a,dt)
+     if(!this.fighting)return
+     continue
+   }
+   if(a.action==='attack'){
+     const u=a.t/a.duration,weapon=gods[a.kind],moment=weapon?.moment??.58
+     const technique=boss&&officerMoves[a.move],reach=technique?technique[1]:weapon?.reach??(a.move==='thrust'?1.79:1.65)
+     if(boss&&!a.wind&&u>=(a.move==='drive'?.41:.30)){
+       a.wind=true;this.emit('whoosh',{kind:a.move,by:'luda'})
+     }
+     if(boss&&!a.unarmed&&u<.3&&d<reach){
+       place(a,ahead(a,-Math.min(dt*1.94,reach-d)));this.bounds(a)
+     }
+     if(u>(boss?.18:.32)&&u<moment&&d>reach){
+      // Advance on the planted leg. A sidestep still clears the line.
+      const step=boss?Math.min(d-reach,dt*(a.move==='drive'?4.3:3.64)):1.75*dt
+      place(a,ahead(a,step));this.bounds(a)
+     }
+     if(!a.struck&&u>=moment){
+      a.struck=true
+      const point=weapon&&ahead(a,weapon.reach)
+      if(god)this.emit('deitySlam',{...point,y:a.y+(a.kind==='blue'?1.04:0),yaw:a.yaw,god:a.kind})
+      if(boss&&a.move==='stamp')this.emit('stamp',{...ahead(a,.41),y:a.y,heavy:true,by:'luda'})
+      const facing=Math.cos(look(a,h)-a.yaw)
+      const onTarget=god?dist(point,h)<(a.kind==='red'?1.12:1.29):
+        boss?d<reach+technique[3]&&facing>(a.move==='sweep'||a.move==='hook'?.23:a.move==='stamp'?-.2:.78)
+        :d<range+.27&&facing>.34
+      if(onTarget){
+       const blocked=h.action==='guard'
+       if(h.action!=='throw'&&!this.prisoner&&h.hurt<=0){
+        if(blocked&&god)this.stagger(a,{...ahead(a,.48),y:a.y+1.46,yaw:look(h,a)})
+        else if(blocked&&boss){
+          h.parry={kind:a.move,t:0,side:0,group:0}
+          // Take the combination on the guard. Recovery after the last
+          // strike leaves time to step back in, without stopping every jab.
+          this.emit('block',{...ahead({...h,yaw:look(h,a)},.39),y:h.y+(a.move==='stamp'?.2:1.18),kind:a.move})
+          this.lag=a.move==='drive'||a.move==='chop'?.09:.044
+          place(h,ahead({...h,yaw:a.yaw},a.move==='drive'?.46:.13));this.bounds(h)
+        }
+        else if(blocked){
+          this.emit('block',{x:h.x,y:h.y+1,z:h.z})
+          waiting(a,'hit',.36);a.lastStrike='punch';a.lastPower=0
+          a.push=.56;a.pushYaw=look(h,a);a.cooldown=.9
+        }
+        else{
+          h.hp=Math.max(0,h.hp-(boss?technique[2]:god?2:1));h.hurt=boss&&a.unarmed?.37:.78;this.lag=.062
+          this.emit('hurt',{x:h.x,y:h.y+1,z:h.z,yaw:a.yaw})
+          place(h,{x:h.x+Math.sin(a.yaw)*.42,z:h.z+Math.cos(a.yaw)*.42});this.bounds(h)
+          if(h.hp===0){this.go('defeat');return}
+          if(free(h)){h.combo=0;waiting(h,'hit',.29)}
+        }
+       }
+      }
+     }
+     if(u>=1){
+       if(boss&&a.unarmed&&a.sequence%chain.length&&d<2.38)officerAttack(a,h)
+       else {waiting(a,'idle',1.4);a.cooldown=boss?(a.unarmed?.82:.46):1.15}
+     }
+   }else{
+    a.yaw=look(a,h)
+    const rush=boss||god
+    const hill=this.phase==='scouts'||this.phase==='help'
+    const otherAttacking=(god||hill)&&this.foes.some(b=>b!==a&&b.action==='attack'&&!b.struck)
+    const approach=boss?(a.unarmed?1.78:2.94):otherAttacking?2.58:range+(rush?.46:-.36)
+    if(hill&&this.phase==='help'&&a.trailSlot>0&&d>2.41&&a.cooldown>-.6){
+     const flank=look(h,a)+(a.trailSlot===1?1:-1)*.87
+     const q=ahead({...h,yaw:flank},1.94)
+     if(a.action!=='walk')waiting(a,'walk',.8)
+     move(a,q.x,q.z,dt*2.44)
+    }else if(d>approach){
+     if(a.action!=='walk')waiting(a,'walk',.8)
+     move(a,h.x,h.z,(god?1.2:boss?2.35:1.67)*dt)
+    }else if(boss&&a.cooldown<=0)officerAttack(a,h)
+    else if(!otherAttacking&&a.cooldown<=0&&h.action!=='throw'&&!this.prisoner)waiting(a,'attack',god?gods[a.kind].duration:1.23)
+    else if(a.action!=='idle')waiting(a,'idle',1.4)
+   }
+   for(const b of this.foes)if(a!==b)separate(a,b,god?1.68:.97)
+   separate(a,h,god?1.57:1.02);this.bounds(a)
+  }
+ }
+ combat(dt,input){
+   const h=this.hero,learn=this.phase==='learn',t=this.target
+   if(h.parry&&((h.parry.t+=dt)>.36||h.action!=='guard'))h.parry=null
+   h.hurt=Math.max(0,(h.hurt||0)-dt)
+   if(this.prisoner&&h.action!=='throw'){
+    this.prisoner.t+=dt
+    if(h.struck&&h.t>=h.duration*.65)this.gather(this.prisoner)
+   }
+   if(h.action==='throw'){
+    if(this.prisoner)this.carry(this.prisoner)
+    else{
+     place(h,ahead({...h.pivot.pivot,yaw:h.yaw},.32*smooth((h.t-.52)/.3)))
+     this.bounds(h)
+    }
+    if(h.t>=h.duration)waiting(h,'idle')
+   }else if(skills[h.action]){
+    const name=h.action,[,timing,,,reach]=skills[name],u=clamp(h.t/h.duration)
+    const aim=h.aim
+    let forward=advanceFor(name,reach,u,timing)+(aim?.extra||0)*smooth(u/timing)
+    if(learn){
+      const i=this.lessonStep
+      if(i>=0){
+        const a=practice[i],b=practice[i+1],k=forward/reach
+        h.x=mix(a.x,b.x,k);h.z=mix(a.z,b.z,k)
+        h.yaw=mix(lessonYaw[i],lessonYaw[i+1],smooth((u-.61)/.39))
+      }
+    }else{
+     // Keep a full stride under the hero when meeting the much wider
+     // statues. The final blow should drive forward without a backwards slide.
+     const tracking=t&&aim?.id===t.id&&!h.struck
+     if(tracking){
+       // Turn with a crossing opponent during the approach. Once the
+       // fist is through, movement and follow-through keep that bearing.
+       h.yaw+=clamp(turn(h.yaw,look(h,t)),-2.6*dt,2.6*dt)
+       aim.point=contactPoint(h,t,name)
+       if(aim.start){
+         const p=aim.start
+         const retreat=(t.x-p.x)*Math.sin(p.yaw)+(t.z-p.z)*Math.cos(p.yaw)
+         aim.follow=clamp(retreat,0,.32)
+       }
+     }
+     forward+=aim?.follow||0
+     const gap=tracking?aim.gap:t&&gods[t.kind]?Math.min(1.55,finishPoints[name][0]):.97
+     // If an opponent takes a step back or shoves us during startup,
+     // keep the unused part of this stride, bounded by the foot speed.
+     const n=Math.max(0,Math.min(forward-h.prev,t?dist(h,t)-gap:forward-h.prev,tracking?dt*6.7:Infinity))
+     place(h,ahead(h,n));this.bounds(h)
+     if(tracking&&u<timing)h.prev+=n
+     else h.prev=forward
+    }
+    if(!h.struck&&u>=timing){
+      h.struck=true;this.connect(name)
+      if(aim&&aim.at==null)h.aim=null
+    }
+    if(this.duelFinish||!learn&&!this.fighting)return
+    if(u>=1){
+      // Resolve the next link only at recovery. A buffered press then
+      // inherits the new link, while a held key cannot advance on its own.
+      h.combo=learn?(this.beat<4?this.beat:0):h.charge<holdThreshold?(chain.indexOf(name)+1)%chain.length:0
+      h.until=this.time+.72
+      h.aim=null;waiting(h,'idle',2)
+    }
+   }else if(h.action==='hit'){
+    if(h.t>=h.duration)waiting(h,'idle')
+   }else{
+    const charging=h.action==='charge'
+    if(!learn&&!charging&&this.time>h.until)h.combo=0
+    if(charging){
+     h.charge=clamp(h.t/.47)
+     if(h.t>=.135&&!h.struck){this.emit('wind');h.struck=true}
+    }
+    const n=Math.hypot(input.x,input.z)
+    let vx=input.x,vz=input.z
+    if(!n&&t&&dist(h,t)>1.49&&charging){vx=Math.sin(look(h,t));vz=Math.cos(look(h,t))}
+    const planted=charging&&h.combo===2&&h.t>.095
+    const go=!learn&&!planted&&(vx||vz)
+    if(t&&(this.lock||!go||charging||input.guard))face(h,look(h,t),dt)
+    else if(go)face(h,Math.atan2(vx,vz),dt)
+    else if(!t&&h.action==='idle'&&(this.phase==='scouts'||this.phase==='help')){
+      const runner=this.actors.find(a=>a.flag==='running')
+      if(runner)face(h,look(h,runner),dt*.28)
+    }
+    h.speed=go?(charging?1.56:input.guard?1.23:4.5):0
+    if(!charging){
+     const next=input.guard?'guard':go?'walk':'idle'
+     if(h.action!==next)waiting(h,next,next==='guard'?.64:1.04)
+    }
+    if(go){
+      h.x+=h.speed*dt*vx;h.z+=h.speed*dt*vz
+      for(const a of this.foes)separate(h,a,gods[a.kind]?1.54:1.05)
+      this.bounds(h)
+    }
+   }
+   if(free(h)&&this.buffer){
+     const b=this.buffer;this.buffer=null;this.press(b.key);if(b.released)this.release()
+   }
+   if(learn)return
+   if(this.half&&h.t>=h.duration*.87){
+    this.half=false;this.go('struggle');return
+   }
+   this.enemies(dt);if(!this.fighting)return
+   this.bodies(dt);if(!this.fighting)return
+   if(this.foes.length||this.prisoner||this.actors.some(a=>['fly','fall','rise','run'].includes(a.action)))return
+   if(this.phase==='court1'&&(h.action==='throw'||this.ring&&this.time-this.ring.time<.61))return
+   const next={scouts:'help',help:'bend',court1:'court2',army1:'army2',army2:'rival'}[this.phase]
+   if(next)this.go(next)
+ }
+ skipPractice(){
+   if(!['drink','learn'].includes(this.phase))return
+   if(this.phase==='drink')this.go('learn')
+   else{
+     if(this.beat>=6)return
+     this.cancelHold();this.buffer=null;this.lock=null
+     this.hero.speed=this.hero.combo=0;waiting(this.hero,'idle',2)
+   }
+   this.beat=6;this.lessonStep=-1
+   Object.assign(this.hero,practice[6],{yaw:lessonYaw[6]})
+ }
+ leaveSeat(t,dt){
+   const h=this.hero
+   if(t>=4.32&&!this.beat){this.beat=1;this.emit('setJar',{x:-.006,y:.131,z:-4.301})}
+   if(t<drinking)return
+   if(h.action!=='walk')waiting(h,'walk',1)
+   // First step clears the stool. A short arc passes just inside the
+   // near post and finishes facing outwards, ready for the first punch.
+   const time=t-drinking
+   const times=[0,.78,1.37,2.35]
+   let i=time<times[1]?0:time<times[2]?1:2
+   const a=walkOut[i],b=walkOut[i+1]
+   const u=clamp((time-times[i])/(times[i+1]-times[i]))
+   h.speed=Math.hypot(b[0]-a[0],b[1]-a[1])/(times[i+1]-times[i])
+   h.x=mix(a[0],b[0],u);h.z=mix(a[1],b[1],u)
+   const heading=Math.atan2(b[0]-a[0],b[1]-a[1])
+   face(h,mix(heading,lessonYaw[0],smooth((time-2)/.27)),dt*.37)
+   if(time>=2.35)this.go('learn')
+ }
+ hillside(dt){
+   const h=this.hero
+   if(!this.passing&&h.z<=-3){
+     this.emit('woodStep',{distance:12})
+     this.passing=1
+   }
+   const a=this.actors.find(a=>a.flag==='passer')
+   if(a&&this.passing===1){waiting(a,'walk',1);this.passing=2}
+   if(a&&this.passing===2){
+     a.t+=dt
+     const [x,z]=downTrail[a.pathIndex]
+     face(a,Math.atan2(x-a.x,z-a.z),dt*.65)
+     if(move(a,x,z,1.96*dt)){
+       if(++a.pathIndex===downTrail.length)this.actors=this.actors.filter(b=>b!==a)
+     }
+     a.y=1.5*clamp((-a.z-6)/4)
+     const d=dist(a,h)
+     if(a.t>a.foot){
+       this.emit('woodStep',{distance:d,behind:a.z>h.z});a.foot+=.434
+     }
+   }
+   if(h.z>-22.76){
+     for(const guard of this.actors)if(guard.flag==='sentry')guard.t+=dt
+   }else{
+     for(const [i,[x,z]] of sentries.entries()){
+       const a=this.actors.find(b=>b.flag==='sentry'&&b.trailSlot===i)
+       const k=smooth((-h.z-22.76-i*.48)/5.57)
+       const ox=a.x,oz=a.z
+       a.x=mix(i?11.2:4.84,x,k);a.z=mix(-34.62,z,k)
+       const walking=Math.hypot(a.x-ox,a.z-oz)>.00001
+       if(a.action!==(walking?'walk':'idle'))waiting(a,walking?'walk':'idle')
+       face(a,walking?Math.atan2(a.x-ox,a.z-oz):look(a,h),dt*.65)
+       a.t+=dt
+     }
+   }
+ }
+ closeGate(dt,input){
+   const t=this.elapsed,h=this.hero
+   const monks=this.actors.filter(a=>a.flag==='retreat')
+   for(const a of monks){
+     const u=t-a.leave
+     a.yaw=PI/2-PI*smooth(u/.24)
+     if(u>.16){
+       if(a.action!=='run')waiting(a,'run',.62)
+       a.x=a.fromX-4.3*(u-.16)
+     }
+     a.t+=dt
+   }
+   // The leaves swing inward two metres. The back of the last man
+   // must clear both their sweep and the threshold before closing.
+   if(this.shutAt===null&&monks.every(a=>a.x< -10.99)){
+     this.shutAt=t;this.emit('shut')
+   }
+   if(this.shutAt!==null){
+     const u=t-this.shutAt
+     this.door=smooth(u/.52)
+     if(u>=.52&&this.beat===0){this.beat=1;this.emit('door')}
+     if(u>=.75&&this.beat===1){this.beat=2;this.emit('latch')}
+   }
+   if(this.node<this.path.length)this.follow(dt,input)
+   else if(h.action!=='idle'){h.speed=0;waiting(h,'idle')}
+   if(this.shutAt!==null&&t-this.shutAt>=.85){
+     this.actors=this.actors.filter(a=>a.flag==='statue')
+     const {node,path,travelled}=this,step={...h}
+     this.go('ascent')
+     Object.assign(this,{node,path,travelled});Object.assign(h,step)
+   }
+ }
+ follow(dt,input){
+   if(this.phase==='ascent'&&this.node>=this.path.length){this.go('awaken');return}
+   const h=this.hero,pt=this.path[this.node],old=this.path[this.node-1]
+   if(this.phase==='trail')this.hillside(dt)
+   if(this.phase==='bend'&&h.z< -35)this.gateCast()
+   if(this.phase==='enter'){
+     const k=smooth((-h.x-9.21)/6.83)
+     for(const a of this.actors){
+       if(a.flag==='forming'){
+         const walking=input.forward&&k>0&&k<1
+         if(a.action!==(walking?'walk':'idle'))waiting(a,walking?'walk':'idle')
+         a.x=a.mark.x-3.1*(1-k);a.z=a.mark.z-.32*(1-k)
+       }
+       a.t+=dt
+     }
+   }
+   const step=input.forward?dt*4.8:0
+   if(!step){if(h.action!=='idle')waiting(h,'idle');h.speed=0;return}
+   if(h.action!=='walk')waiting(h,'walk',.79)
+   const next={x:pt[0],z:pt[2]}
+   const d=dist(h,next)
+   if(d>.01)face(h,look(h,next),dt)
+   h.speed=4.8;this.travelled+=Math.min(d,step)
+   const arrived=move(h,next.x,next.z,step)
+   h.y=mix(pt[1],old[1],clamp(dist(h,next)/Math.max(.01,Math.hypot(pt[0]-old[0],pt[2]-old[2]))))
+   h.stair=stairAt(h,this.phase)
+   h.slope=h.stair&&h.stair.d>=0&&h.stair.d<=h.stair.length?.375:0
+   if(arrived&&++this.node>=this.path.length&&this.phase!=='gate')this.go({trail:'scouts',bend:'gate',ascent:'awaken',enter:'court1'}[this.phase])
+ }
+ step(dt,input={}){
+   const h=this.hero
+   if(this.phase==='intro'||this.phase==='end')return
+   if(this.lag>0){this.lag=Math.max(0,this.lag-dt);return}
+   if(this.phase==='ink'){this.finishBlow(dt);return}
+   this.time+=dt;this.elapsed+=dt;h.t+=dt
+   const t=this.elapsed
+   if(this.staffDrop!=null&&this.time>=this.staffDrop){
+     this.staffDrop=null;this.emit('staffLand')
+   }
+   if(this.duelFinish){this.closeDistance(dt);return}
+   if(this.fighting||this.phase==='learn'){this.combat(dt,{x:0,z:0,...input});return}
+   if(this.phase==='gate'){this.closeGate(dt,input);return}
+   if(tracks.includes(this.phase)){this.follow(dt,input);return}
+   switch(this.phase){
+    case 'drink':this.leaveSeat(t,dt);break
+    case 'break':{
+     const plant=smooth((t-.33)/.47)
+     h.yaw=mix(lessonYaw[6],PI-.24,smooth(t/.46))
+     h.x=practice[6].x+.12*plant;h.z=practice[6].z-.382*plant
+     if(t>=.80&&!this.beat){this.beat=1;this.emit('crack',post);this.lag=.093}
+     this.broken=smooth((t-.8)/.88)
+     if(t>1.33){h.t=h.duration;if(t>1.92)this.go('trail')}
+     break}
+    case 'awaken':
+     if(t>1.57&&!this.beat){this.beat=1;this.emit('rumble')}
+     for(const [i,a] of this.actors.entries()){
+       const u=t-2.05-i*.10
+       if(u<0)continue
+       if(a.action==='statue'){
+         waiting(a,'wakeStone',1.25)
+         this.emit('stoneWake',{god:a.kind,x:a.x,y:a.y,z:a.z})
+       }
+       a.t=Math.min(1.25,u)
+       const v=clamp((u-.32)/.66)
+       a.x=mix(-10,-7.1,v);a.z=mix(-39.5-i*9,-41.2-i*5.6,v)
+       a.y=9.72-.72*v+2.04*v*(1-v)
+       a.yaw=mix(PI/2,look({x:-7.1,z:-41.2-i*5.6},h),smooth(v/.82))
+       if(v===1&&!a.landed){
+         a.landed=true
+         this.emit('stoneLand',{god:a.kind,x:a.x,y:a.y,z:a.z})
+       }
+     }
+     if(t>=3.4)this.go('gods')
+     break
+    case 'ram':
+     h.x=-7.05+.24*smooth(t/.38)-1.033*clamp((t-.38)/.42)**1.68-.08*smooth((t-.8)/.08)-1.007*smooth((t-.88)/.47)
+     if(t>=.8-1e-8&&!this.beat){this.beat=1;this.emit('door',{ram:true});this.emit('tide');this.lag=.09}
+     this.door=1-smooth((t-.8)/.4)
+     if(t>1.38)this.go('enter')
+     break
+    case 'drums':
+     this.bodies(dt)
+     if(t>.44&&this.beat===0||t>.94&&this.beat===1){this.beat++;this.emit('drum')}
+     if(t>.45)h.face='search'
+     if(t>2.26)this.go('front')
+     break
+    case 'front':if(t>1.98)this.go('army1');break
+    case 'rival':
+     this.rival.t+=dt;this.rival.x=-30+6.5*smooth(t/3.1)
+     if(t>3.0&&this.rival.action==='walk')waiting(this.rival,'idle',1.4)
+     if(t>4.36)this.go('duel')
+     break
+    case 'struggle':this.contestStaff(dt);break
+    case 'seize':
+     this.rival.t=t;this.rival.grabStrength=smooth((t-.46)/.31)
+     if(t>=.59&&!this.beat){this.beat=1;this.emit('grip')}
+     if(t>=1.04)this.go('fist')
+     break
+    case 'fist':h.t=Math.min(t,h.duration);if(t>=.97)this.go('recognize');break
+    case 'recognize':h.t=h.duration;if(t>=1.56)this.go('final');break
+    case 'final':
+     this.rival.recoil=Math.max(0,(this.rival.recoil||0)-dt*4.8)
+     if(h.action==='raise'){
+       if(this.chargeHeld)this.heldFor+=dt
+       h.t=this.punches?this.heldFor:h.duration
+       h.charge=clamp(this.heldFor/h.duration)
+     }else if(this.punches===3){
+       if(h.t>=.215){this.go('halt');this.lag=.11}
+     }else if(h.action==='slam'){
+       if(!h.struck&&h.t>=h.duration*.55){
+        h.struck=true;this.rival.round=this.punches;this.rival.recoil=1;this.lag=.126
+        this.emit('blow',{...ahead(h,.57),y:h.y+.492,yaw:h.yaw,round:this.punches})
+       }
+       if(h.t>=h.duration){waiting(h,'raise',.54);this.heldFor=h.charge=0}
+     }
+     break
+    case 'halt':this.rival.grabStrength=1-smooth((t-1.66)/.24);if(t>=2.38)this.go('wake');break
+    case 'wake':
+     this.bodies(dt)
+     this.elder.x=-32+5*smooth(t/4.75)
+     for(const a of this.actors)if(a.flag==='escort'){
+       const q=smooth((t-a.delay)/4.69)
+       a.x=-33.2+4.5*q;a.z=-44-.46*q+(.84+q*.62)*a.side
+       if(t>a.delay+4.69&&a.action==='walk')waiting(a,'idle')
+     }
+     if(t>4.8&&this.elder.action==='walk')waiting(this.elder,'idle')
+     if(t>6.7){this.phase='end';this.elapsed=0;this.emit('phase',{phase:'end'})}break
+   }
+ }
+}
+

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#e8e1d0">
+<title>醉打山门 · 大闹五台山</title>
+<style>*{box-sizing:border-box} [hidden]{display:none!important}
+:root{color-scheme:light;--red:#922f1e;--ivory:#fdf5da;--ink:#223631;--brush:STKaiti,KaiTi,"Kaiti SC","FangSong",serif;--margin:max(22px,3.5vw,env(safe-area-inset-left))}
+html,body,main,#view,#shade,#grain,#blink,#flash{position:fixed;inset:0;width:100%;height:100%;margin:0;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
+body{font:18px/1.55 var(--brush);background:#ede5d3;color:var(--ink)}
+button{font:inherit;border:0;cursor:pointer;color:inherit;background:none;touch-action:none;outline-offset:3px;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid #b75231}
+#shade{background:radial-gradient(ellipse at center,transparent 54%,#3a302324 100%);pointer-events:none}
+#grain{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='t'%3E%3CfeTurbulence baseFrequency='.56' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23t)' opacity='.64'/%3E%3C/svg%3E");opacity:.17;mix-blend-mode:multiply;pointer-events:none}
+#blink,#flash{pointer-events:none;opacity:0;background:#171c1b}#flash{background:#fff6d7}
+#loader,#modal{display:flex;position:absolute;align-items:center;justify-content:center;inset:0;color:#363528;flex-direction:column;background:radial-gradient(#faf7e9,#ede4d2);letter-spacing:.2em;font-size:32px}
+#loader span{font-size:16px;margin-top:12px}
+#cover{width:min(59vw,840px);position:absolute;inset:0 auto 0 0;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;padding:0 0 2vh clamp(30px,8vw,130px);background:linear-gradient(90deg,#f9f5e6da,#f9f5e691 49%,transparent)}
+.title{display:flex;align-items:flex-start;gap:.9vw;flex-direction:row-reverse}
+h1,h2,p{margin:0}
+h1{font-size:clamp(53px,8.5vw,146px);line-height:1.12;letter-spacing:-.07em;font-weight:900;transform:rotate(-3deg);text-shadow:0 2px #f8f1d866;white-space:nowrap}
+.stamp{display:inline-block;font-size:.88em;color:var(--ivory);line-height:1.02;padding:.22em .18em;border:1px solid #e5c7a6;outline:2px solid var(--red);background:var(--red);transform:rotate(3deg);letter-spacing:0}
+.title .stamp{font-size:clamp(11px,1.35vw,21px);margin-top:1vh}
+.chapter{font-weight:600;letter-spacing:.48em;font-size:clamp(16px,1.67vw,29px);margin:3.2vh 0 8.6vh .22em;color:#704530}
+.ink{font-size:clamp(19px,1.83vw,29px);padding:.45em 1.45em .43em 1.72em;letter-spacing:.29em;color:var(--ivory);background:linear-gradient(95deg,#883623,#a53522 72%,#752918);clip-path:polygon(1% 7%,30% 3%,57% 5%,98% 1%,97% 9%,100% 19%,98% 60%,99% 91%,74% 93%,59% 98%,32% 94%,0 100%,2% 63%,0 38%);transition:filter .15s}
+.ink:hover,.ink:focus-visible{filter:brightness(1.22)}
+.secondary{letter-spacing:.28em;min-height:44px;font-size:clamp(16px,1.45vw,23px);margin:.46em 0 0 .14em;border-bottom:1px solid currentColor}
+nav{position:absolute;top:max(22px,env(safe-area-inset-top),4vh);right:var(--margin);display:flex;gap:12px}
+nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#fffbebcc;border:1px solid #584f3b83;box-shadow:0 1px 5px #24180918}
+#skip{width:auto;padding:0 .8em;border-radius:2em;font-size:14px}
+#post{position:absolute;width:60px;height:60px;transform:translate(-50%,-50%);display:grid;place-items:center;color:var(--ivory)}
+#post i{display:grid;place-items:center;width:25px;height:25px;transform:rotate(45deg);border:2px solid currentColor;box-shadow:0 0 4px #492a18,0 0 8px inset #5b3019a8;transition:transform .16s}
+#post i:after{content:'';width:6px;height:6px;background:currentColor;box-shadow:0 0 3px #3e1a17}
+#post.locked i{background:#a72e19c9;transform:rotate(45deg) scale(.72)}
+#pad.practice #joystick,#pad.practice [data-key="guard"]{display:none}
+#hud{position:absolute;top:max(22px,4vh,env(safe-area-inset-top));left:var(--margin);color:var(--ivory);text-shadow:0 1px 4px #111e19,0 0 11px #1d1a13;font-size:clamp(20px,2vw,31px)}
+#hud:before{content:"";position:absolute;z-index:-1;left:calc(0px - var(--margin));inset-block:-7vh -4vh;width:min(450px,68vw);background:radial-gradient(ellipse at top left,#191d1ada,transparent 69%);pointer-events:none}
+.chapterName{display:flex;align-items:center;gap:.63em;letter-spacing:.12em}
+#hud .stamp{font-size:16px}
+#life,#enemy i,#charging{margin-top:4px;width:clamp(136px,16vw,238px);height:6px;background:#29241f9c;box-shadow:0 0 0 1px #efe7ce9c;transform:skew(-14deg);display:block}
+#life i,#charging i,#enemy i:before{content:"";width:100%;display:block;height:100%;background:#c8e0c2;transform-origin:left;transform:scaleX(var(--pct,1))}
+#objective{font-size:clamp(13px,1.23vw,19px);letter-spacing:.1em;display:block;margin-top:8px}
+#enemy,#hint,#line,#charging{position:absolute;left:50%;transform:translateX(-50%);color:white;text-align:center;pointer-events:none;white-space:nowrap}
+#enemy{top:5.2%;letter-spacing:.16em;text-shadow:0 1px 4px #251a10}
+#enemy i{width:19vw;height:5px}#enemy i:before{background:#b33f2b}
+#hint{bottom:6.7%;font-size:clamp(15px,1.55vw,24px);letter-spacing:.1em;padding:6px 2em;background:linear-gradient(90deg,transparent,#151b19bc 12%,#151b19bc 88%,transparent);text-shadow:0 1px 2px #181811}
+#charging{bottom:5.1%;background:#301f17ac;height:5px}#charging i{background:#ffbd64}
+#line{bottom:14.7%;font-size:clamp(24px,2.7vw,42px);letter-spacing:.17em;font-weight:bold;color:#fff9e5;text-shadow:0 2px 5px #000,1px 0 10px #171c18,0 0 18px #261a13}
+#modal{background:radial-gradient(ellipse,#f7f0dedb 15%,#f0e9d7af 60%,#e8e0ca97);backdrop-filter:blur(5px)}
+#heading{font-size:clamp(38px,6vw,85px);letter-spacing:.13em}
+#help{text-align:center;line-height:1.9;font-size:clamp(14px,1.45vw,22px);letter-spacing:.08em;margin:2vh 0 4vh}
+#help b{color:var(--red)}
+#pad{position:absolute;bottom:max(3.8vh,env(safe-area-inset-bottom));left:var(--margin);right:var(--margin);height:124px;pointer-events:none}
+#pad button,#joystick{pointer-events:auto;position:absolute;border-radius:50%;background:#1927218c;border:1px solid #fdf7e7bc;color:white;display:grid;place-items:center;line-height:1}
+#joystick{width:116px;height:116px;bottom:0;left:0}#joystick i{width:41%;height:41%;border-radius:50%;background:#fff6dfaa}
+#pad button{right:0;bottom:0;font-size:26px;width:59px;height:59px}
+#pad [data-key="attack"]{width:81px;height:81px;background:#92351bbc;font-size:31px}
+#pad [data-key="kick"]{right:94px;bottom:5px}
+#pad [data-key="guard"]{right:65px;bottom:80px}
+#pad button:active{background:#8c2d19}
+#pad.final>:not([data-key="attack"]){display:none}
+#pad.climb button{display:none}
+@media(pointer:coarse){#hint{bottom:12%;font-size:14px;white-space:normal;width:min(46vw,300px);padding:4px 10px}#charging{bottom:9%}}
+@media(max-aspect-ratio:4/5){#cover{inset:0;width:100%;align-items:center;padding:12vh 0 7vh;justify-content:flex-start;background:linear-gradient(#f9f5e6ee,transparent 38%,transparent 72%,#f9f5e6b3)}h1{font-size:17vw}.chapter{margin-bottom:auto}#hint{bottom:24%;width:88vw;max-width:430px}#charging{bottom:21%}#line{bottom:28%}#enemy{top:17%}#joystick{width:96px;height:96px}nav{gap:6px}nav button{height:34px;width:34px}#objective{font-size:14px}}
+@media(max-height:480px){#help{line-height:1.42;margin:1vh 0 2vh}#heading{font-size:31px}.chapter{margin-bottom:4vh}#hud{font-size:17px}#joystick{width:91px;height:91px}#pad button{transform:scale(.86)}}
+
+</style>
+<script type="importmap">__WUTAI_IMPORTS__</script>
+</head>
+<body>
+<canvas id="view" aria-label="五台山"></canvas><div id="grain"></div><div id="shade"></div><div id="flash"></div><div id="blink"></div>
+<div id="loader">五台山<span>正入画</span></div>
+<main hidden id="ui">
+<section id="cover">
+ <div class="title"><span class="stamp">五臺<br>山記</span><h1>醉打山門</h1></div>
+ <p class="chapter">花和尚大鬧五臺山</p>
+ <button class="ink" id="begin">开坛饮酒</button>
+ <button class="secondary" id="watch">观战演示</button>
+</section>
+<section id="hud" hidden>
+ <div class="chapterName"><span class="stamp" id="index"></span><span id="where"></span></div>
+ <div id="life"><i></i></div>
+ <small id="objective"></small>
+</section>
+<div id="enemy" hidden><span></span><i></i></div>
+<div id="hint" hidden></div>
+<div id="charging" hidden><i></i></div>
+<div id="line" aria-live="polite"></div>
+<button id="post" hidden aria-label="锁定亭柱"><i></i></button>
+<nav><button id="skip" hidden>略过练拳</button><button id="sound" aria-label="音效开关">声</button><button id="pause" aria-label="暂停和操作说明">Ⅱ</button></nav>
+<div id="pad" hidden>
+ <div id="joystick"><i></i></div>
+ <button data-key="guard">架</button><button data-key="kick">蹬</button><button data-key="attack">拳</button>
+</div>
+<section id="modal" hidden>
+ <h2 id="heading"></h2>
+ <div id="help">行走 <b>W A S D</b>　　换人 <b>Q</b><br>出拳 <b>J</b>　　蹬踹 <b>K</b>　　架挡 <b>L</b><br>连点拳键，右拳、左摆、踏步、右冲。<br>按住当前一招蓄力，松开就打。<br>山路按住前进，交手时可自由走位。</div>
+ <button id="resume" class="ink">继续</button>
+ <button id="home" class="secondary">回到酒亭</button>
+</section>
+</main>
+<script type="application/json" id="data">__WUTAI_DATA__</script>
+<!-- three.js
+The MIT License
+
+Copyright © 2010-2025 three.js authors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+-->
+<script type="module">
+import('main').catch(e=>{document.getElementById('loader').textContent='载入失败　'+String(e.message).slice(0,160);console.error(e)})
+</script>
+</body></html>

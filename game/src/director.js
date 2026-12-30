@@ -1,0 +1,354 @@
+import * as T from 'three'
+import {clamp, mix, smooth, dist, look} from 'app/simulation.js'
+const V=(...p)=>new T.Vector3(...p)
+const P=(a,up=0)=>V(a.x,a.y+up,a.z)
+const forward=yaw=>V(Math.sin(yaw),0,Math.cos(yaw))
+const west=-Math.PI/2, north=Math.PI
+export function director(camera, model){
+ const position=V(),focus=V()
+ let lens=40,previous='',impact=0,epoch=0,orbit=west,activeThrow,throwAngle
+ const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
+ function event(e){
+  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:.077,block:.047,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.125,drum:.042,blow:.094,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
+  if(strength&&!reduce){impact=strength;epoch=0}
+  if(!reduce&&['clasp','brace','staffLand'].includes(e.type)){
+   impact=e.type==='clasp'?.064:e.type==='brace'?.045:.024;epoch=0
+  }
+ }
+ function update(s,dt){
+  const h=s.hero,p=s.phase,t=s.elapsed
+  // Let the kicked man's weight leave the ground before looking for the
+  // next threat. On the final blow this also delays the cut to the escape.
+  const after=h.aim?.at!=null&&h.action===h.aim.kind?h.t-h.aim.at:Infinity
+  const hill=p==='scouts'||p==='help'
+  const struck=hill&&after<.214?s.actors.find(b=>b.id===h.aim.id):null
+  const a=s.prisoner||s.duelFinish?.a||struck||s.target
+  const launched=s.thrown.at(-1)
+  const carrying=s.prisoner?.flight?s.prisoner:null
+  const ringing=s.ring&&s.time-s.ring.time<.61
+  const flight=carrying||((launched?.action==='fly'||p==='drums'||h.action==='throw'||ringing)?launched:null)
+  let eye,aim,angle=42,shot=p,speed=7
+  const move=(v,d,up,q=0)=>v.clone().addScaledVector(forward(h.yaw),d).addScaledVector(forward(h.yaw+Math.PI/2),q).add(V(0,up,0))
+  const head=model.point('head')
+  const routing=!a&&(p==='scouts'||p==='help')?s.actors.filter(a=>a.flag==='running'||a.action==='rise'||a.action==='fall'):[]
+  const entering=p==='help'&&s.actors.some(a=>a.flag==='arrival')
+  const closeFace=(name,k,side)=>{
+   shot=name;eye=move(head,1.41-k*.26,.06,side);aim=head.clone().add(V(0,-.055,0));angle=31;speed=13
+  }
+  if(p==='intro'||p==='drink'&&t<.46){
+   shot='view';eye=V(6.4,3.0,4.6);aim=V(-1,1.82,-3.45);angle=46
+  }else if(p==='drink'&&t<5.4){
+   const m=smooth((t-.46)/3.9)
+   const rise=smooth((t-3)/1.18)
+   eye=V(-1.5-.58*rise,1.43+.56*m,-1.91+.48*m)
+   aim=P(h,1.1+.09*m-.33*rise);angle=39+6*m
+  }else if(p==='drink'||p==='learn'){
+   const walk=p==='drink'
+   const exit=walk?smooth((t-5.4)/2.2):1
+   const pivot=walk?0:smooth((h.x-.64)/1.4)
+   shot='terrace'
+   eye=V(mix(2.99,h.x+.85,exit)+.42*pivot,2.16-.45*exit-.27*pivot,1.61+2.33*exit+.54*pivot)
+   aim=P(h,1.02).add(V(.29*exit+.38*pivot,0,.38*(1-pivot)-.21*pivot))
+   angle=41;speed=9
+   if(!walk&&s.beat>=5&&!(h.action==='kick'&&s.lessonStep===4)){
+     // Cut on the planted heel, then keep the raised fist and the
+     // breakable upright apart as the body turns towards the wood.
+     const locked=s.lock==='column'?smooth((s.time-s.lockTime)/.31):0
+     shot='sleeve'
+     eye=V(-.93+.52*locked,1.64,.24+.95*locked)
+     aim=P(h,1.11).add(V(.12,0,-.76-.13*locked))
+     angle=42-4*locked
+   }
+   if(camera.aspect<1)eye.lerp(aim,-.21*(1-smooth((camera.aspect-.5)/.5)))
+  }else if(p==='break'){
+   const tight=smooth(t/.67),wide=smooth((t-.8)/.71)
+   shot='column'
+   eye=V(-.30+1.1*tight-3.15*wide,1.72-.43*tight+1.59*wide,1.94-2.51*tight+4.26*wide)
+   aim=V(3.53-.27*wide,1.08+.17*tight+.61*wide,-1.29-.41*tight-.46*wide)
+   angle=37+5*wide;speed=13
+  }else if(p==='trail'){
+   const q=smooth((-h.z-.8)/5),r=smooth((-h.z-20)/6)
+   const pass=smooth((-h.z-7.1)/3.8)*smooth((h.z+19.8)/3.8)
+   const pitch=1-smooth((-h.z-8.6)/3)+smooth((-h.z-19)/3)
+   eye=P(h,2.55+r*.32-.28*pass).add(V(mix(-1.9,.15,q)-.35*pass,0,mix(4.8,3.55,q)+.32*pass))
+   aim=P(h,1.13).add(V(.5*(1-q)-.65*pass,.48*pitch,-1.9))
+   angle=49;speed=9
+  }else if((p==='scouts'&&routing.length&&routing.every(a=>a.z< -40.08))||entering&&t<.29){
+   // Turn back to the monk on the sound of more boots. The fleeing
+   // pair clear the landing before the armed men appear at the crest.
+   shot='listen'
+   eye=move(P(h),2.39,1.41,-.95)
+   aim=P(h,1.52);angle=32
+  }else if((routing.length&&routing.every(a=>a.z< -34.95))||entering&&!a){
+   // The upper flight is hidden by the rock spur when seen from the
+   // fighting ground. Pick the runners up again at the foot of the steps.
+   shot='steps'
+   const coming=entering?smooth(t/1.24):0
+   eye=V(14.04,4.83+.51*coming,-31.6+1.07*coming)
+   aim=V(14,4.76-.44*coming,-39.09+3.55*coming);angle=36+9*coming
+  }else if(routing.length){
+   const mid=routing.reduce((m,b)=>m.add(P(b)),V()).multiplyScalar(1/routing.length)
+   const span=Math.max(...routing.map(b=>dist(mid,b)))
+   const approach=smooth((mid.x-9)/4),tall=clamp((1-camera.aspect)*2)
+   shot='rout'
+   eye=mid.clone().add(V((-1.3+1.29*approach)*(1-.62*tall),2.37+span*.35,4.33+span*(.57+1.14*tall)))
+   aim=mid.clone().add(V(.39*(1-approach)*(1-tall),.83,.16))
+   angle=46;speed=7
+  }else if(p==='bend'){
+   const q=smooth((-h.z-40.8)/3.2)
+   eye=P(h,2.84).add(V(3.2*q,0,3.48*(1-q)))
+   aim=P(h,1.5).add(V(-2.4*q,.32,-2.2*(1-q)));angle=52;speed=9
+  }else if(p==='gate'&&t<.58){
+   // Keep the centre of the opening clear as the runners turn.
+   shot='gate';eye=P(h,1.69).add(V(1.76,0,-.96))
+   aim=V(-9,11.3,-44);angle=33-2*smooth(t/.58)
+  }else if(p==='gate'&&(s.shutAt===null||t-s.shutAt<.57)){
+   // Follow the last man through the opening. The rear hall stays
+   // framed on the axis until the two leaves meet.
+   shot='threshold'
+   const k=smooth((t-.58)/1.39)
+   eye=V(-.4-2.79*k,10.32+.27*k,-44)
+   aim=V(-9.9,10.94+.21*k,-44);angle=37+4*k;speed=15
+   if(camera.aspect<1.12)angle+=12*clamp((1.12-camera.aspect)*1.38)
+  }else if(p==='gate'||p==='ascent'||p==='awaken'&&t<.44){
+   shot='ascent'
+   const rise=smooth((6-h.x)/9)
+   eye=P(h,1.75+.38*rise).add(V(3.84,0,.5))
+   aim=V(-9.3,mix(11.9,11.18,rise),-44);angle=49+4*rise
+  }else if(p==='awaken'){
+   if(t<1.98){
+    shot='challenge'
+    const q=smooth((t-.44)/1.32)
+    eye=move(head,1.97-.56*q,-.49+.17*q,-1.21+.13*q)
+    aim=head.clone().add(V(-.24,-.24+.15*q,0));angle=44-7*q
+   }else{
+    shot='leap'
+    const k=smooth((t-2.29)/.81)
+    eye=V(-.92+1.26*k,10.41-.35*k,-44)
+    aim=V(-8.6,11.35+.28*Math.sin(Math.PI*k)-.38*k,-44);angle=51+5*k
+   }
+  }else if(p==='ink'){
+   const f=h.finish,foot=f.kind==='kick'||f.kind==='stamp'
+   const hit=smooth(f.t/.16),release=smooth((f.t-.16)/.54)
+   const mid=P({...f.end,y:h.y},foot?1.01:1.7).lerp(P(f.point),.53)
+   // Shoot across the strike. Prefer the active limb's side, but never
+   // place the camera inside the gate or behind the side of the platform.
+   const hand=['punch','drive','kick'].includes(f.kind)?-1:1
+   const range=4.11-.75*hit+1.67*release
+   const cut=foot?1.31:1.43
+   let best=-Infinity
+   for(const side of [hand,-hand]){
+    const dir=forward(f.yaw+side*cut)
+    const c=mid.clone().addScaledVector(dir,3.6)
+    const score=(side===hand?.87:0)-Math.max(0,-7.82-c.x)*4-Math.max(0,Math.abs(c.z+44)-5)*2
+    if(score<=best)continue
+    best=score;eye=mid.clone().addScaledVector(forward(f.yaw+side*(cut+.16*release)),range)
+   }
+   eye.y=h.y+(foot?1.06:1.21)-.19*hit+.64*release
+   aim=mid;aim.y+=.22+.64*release
+   angle=(foot?43:39)+5*release
+   if(f.kind==='stamp'){
+    // The far instep would disappear behind the near shin in a wide
+    // profile. Reach the camera around the planted ankle for an insert.
+    shot='instep'
+    aim=P(f.point,.26+.81*release)
+    eye=aim.clone().addScaledVector(forward(f.yaw+2.03),2.12-.4*hit+1.43*release)
+    eye.y=h.y+.94+.48*release
+    angle=48+6*release
+   }
+  }else if(p==='ram'&&t<.91){
+   shot='shoulder'
+   const q=smooth(t/.79)
+   eye=V(-5.51-.88*q,10.58-.5*q,-47.13+.66*q)
+   aim=V(-7.48-.47*q,10.23,-44.07);angle=42-4*q;speed=18
+  }else if(p==='ram'||p==='enter'){
+   shot='door'
+   const pass=smooth((-h.x-8.28)/5.4)
+   eye=P(h,1.91+.66*pass).add(V(3.27+.47*pass,0,.59-.84*pass))
+   aim=P(h,1.41).add(V(-3.35,0,-.17))
+   angle=52+3*pass;speed=11
+  }else if(p==='drums'&&t>.45){
+   closeFace('search',smooth((t-.45)/1.8),mix(-.27,.27,t/2.3))
+  }else if(s.environment==='temple'&&flight?.flight?.crash&&(!carrying||h.t>.38)){
+   // Cut on the turn of the hips. Stay on this side of the throw until
+   // the vessel rings, including the first drum before the close-up.
+   shot='rim'
+   const u=carrying?0:flight.action==='fly'?smooth(flight.t/flight.duration):1
+   const pot=V(-23.5,10.24,-41.8),k=clamp((1.1-camera.aspect)*1.5)
+   const arm=look(h,pot)
+   const pass=P(h,1.24).lerp(pot,.38+.19*u)
+   const side=arm+(Math.sin(orbit-arm)>0?1:-1)*(1.22-.82*k)
+   eye=pass.clone().addScaledVector(forward(side),-Math.max(4.46,dist(h,pot)*.92+1))
+   eye.y+=1.38+.64*u+k*.85
+   aim=pass;aim.y+=.42*Math.sin(Math.PI*u)
+   angle=43+8*k;speed=10
+  }else if(p==='front'||p==='wake'||p==='end'){
+   const waking=p!=='front',k=waking?smooth((p==='end'?6.7:t)/5):smooth(t/2)
+   shot=waking?'temple':'line'
+   const portrait=clamp((1-camera.aspect)*2)
+   eye=P(h,waking?1.92+k*.86+.65*portrait:1.83+k*.42)
+     .add(V(waking?3.25+1.12*k+1.34*portrait:4.38,0,waking?-1.74+.69*portrait:.59))
+   aim=P(h,waking?.92:1.34).add(V(waking?-3.44:-4.25,0,waking?-.66:0));angle=waking?45:41
+  }else if(p==='rival'){
+   const q=smooth(t/3.3)
+   if(t<2.88){shot='emerge';eye=V(-20.5,10.24,-44.8);aim=P(s.rival,1.27);angle=25+8*q}
+   else{
+    // On narrow screens look past the monk's shoulder. The broad
+    // profile two-shot would otherwise put both men outside the frame.
+    shot='standoff'
+    const q=smooth((1.58-camera.aspect)/1.02)
+    const mid=(h.x+s.rival.x)/2
+    eye=V(mid+5.76*q,10.73+.53*q,-50.28+2.53*q)
+    aim=V(mid+.62*q,10.01,-44);angle=35+12*q
+    // On tablets the pair still span nearly their full separation.
+    const tablet=clamp(1-((camera.aspect-1.225)/.424)**2)
+    eye.lerp(aim,-.265*tablet)
+   }
+  }else if(p==='struggle'){
+   const grip=smooth(t/.44),toss=smooth((t-.94)/.44),back=smooth((t-1.31)/.45)
+   const portrait=clamp((1-camera.aspect)*2)
+   const mid=P(h).lerp(P(s.rival),.5)
+   const reach=3.58-1.61*grip+2.39*toss+.31*back+portrait*(.43+.58*toss)
+   const cameraAngle=h.yaw+1.05+.43*grip-.66*toss
+   eye=mid.clone().addScaledVector(forward(cameraAngle),-reach)
+   eye.y=h.y+2.03+.78*grip-.8*toss+.36*back
+   aim=move(mid,.03+.12*portrait,1.11+.02*grip+.51*toss-.54*back,.06+.46*(toss-back)*(1-portrait))
+   angle=39+5*toss+6*portrait;speed=12
+  }else if(s.duelFinish){
+   const f=s.duelFinish,w=smooth(f.time/f.duration)
+   const side=forward(f.endYaw+f.side*(.68+.34*w))
+   shot='fall';aim=P(h,1.03).lerp(P(f.a,1-.71*w),.53)
+   eye=aim.clone().addScaledVector(side,4.06-.53*w)
+   eye.y=h.y+1.57+.48*w
+   angle=42;speed=11
+  }else if(p==='seize'||p==='fist'&&t<.24){
+   const lean=smooth((p==='seize'?t:1.04+t)/1.28)
+   shot='seize';eye=move(P(h),1.58-.17*lean,1.48+.15*lean,2.74-.68*lean)
+   aim=move(P(h),.74,.92-.18*lean);angle=43
+  }else if(p==='fist'||p==='final'&&s.punches===3||p==='halt'&&t<.11){
+   const hand=model.point('right')
+   const falling=p!=='fist'
+   shot=falling?'falling':'lift'
+   // Stay above the knuckles on the way down. The camera sees Zheng
+   // beneath the hand only in the last few frames before the call.
+   eye=falling?move(hand,.47,.63,-.19):move(hand,.51,.48,-.32)
+   aim=hand.clone().add(V(0,falling?-.055:-.03,0));angle=falling?31:30;speed=74
+  }else if(p==='recognize'||p==='final'){
+   const pull=p==='recognize'?1-smooth(t/1.45):0
+   const hit=h.action==='slam'?smooth(h.t/.26)*(1-smooth((h.t-.34)/.16)):0
+   shot='street';eye=move(P(h),1.63+.28*pull+.49*hit,1.4+.95*hit,-2.82-.56*pull+.94*hit)
+   aim=move(P(h),.6+.11*hit,.96-.22*hit)
+   angle=42+3*pull;speed=14
+  }else if(p==='halt'){
+   if(t<1.63)closeFace('shock',smooth(t),-.16)
+   else{
+    shot='release'
+    const cloth=move(P(h),.79,.498,.19)
+    aim=cloth.clone().lerp(model.point('left'),.32)
+    eye=move(cloth,.62,.34,.93);angle=35
+   }
+  }else{
+   const line=s.formation,ordered=line&&t<line.until
+   const facing=(p==='scouts'||p==='help'||p==='defeat'&&s.environment==='mountain'&&h.y===3)?north:line?line.side*Math.PI/2:west
+   let mid=P(h),direction=forward(facing),behind=4.68,elev=3.01,offset=.44
+   const near=a?dist(h,a):1.1
+   // Hold a three-quarter view of the first exchange. Straight down
+   // the path, the torso would completely hide the driving leg.
+   const flank=p==='duel'?(s.disarmed?1.12:.87)*clamp(camera.aspect,.65,1)
+     :line?(line.round===1?.56:.75)*clamp(camera.aspect,.49,1)
+     :hill?.82*clamp((camera.aspect-.28)*1.32,.68,1):0
+   const intercept=p==='help'&&camera.aspect<1&&a
+   if(previous!==p)orbit=intercept?look(h,a)+.4:(p==='duel'&&a?look(h,a):p==='help'?2.51:facing)+flank
+   let desired=orbit
+   if(a&&near>.02){
+     const scale=Math.min(.42,2.25/near)
+     mid.lerp(P(a),scale)
+     if(intercept&&near>2.41){
+       mid=P(h).lerp(P(a),.46)
+       desired=look(h,a)+.4
+       behind+=.51
+     }else if(ordered&&!s.lock){
+      // Hold the line through all three thrusts. Picking the nearest
+      // flanker as camera centre here would whip across the formation.
+      const front=s.foes.reduce((v,b)=>v.add(P(b)),V()).multiplyScalar(1/s.foes.length)
+      mid=P(h).lerp(front,.46)
+     }else if(struck){
+      desired=h.yaw+flank
+     }else if((s.lock===a.id||p==='duel'||line)&&p!=='gods'){
+      desired=look(h,a)+flank
+     }else if(!s.lock&&near>2.7&&p!=='gods'){
+      desired=(p==='help'?2.51:facing)+flank
+     }
+   }
+   // Ease around the fighters instead of interpolating through them
+   // when a selected target crosses the camera axis in close quarters.
+   const turn=Math.atan2(Math.sin(desired-orbit),Math.cos(desired-orbit))
+   const rate=reduce?1.9:3.2
+   orbit+=clamp(turn,-rate*dt,rate*dt)
+   direction=forward(orbit)
+   const giant=p==='gods'
+   if(hill&&!intercept||intercept&&near<2.41){
+     const close=smooth((3.55-near)/1.46)*clamp(camera.aspect,.4,1)
+     elev-=.52*close;behind-=.32*close
+   }
+   if(giant){elev=2.38;behind=5.5;angle=50}
+   if(line){
+     elev=ordered?3.26:2.82;behind=ordered?5.11:4.94;angle=ordered?46:43
+     if(ordered&&camera.aspect<1)behind+=1.11
+   }
+   if(flight?.flight&&s.environment==='temple'){
+     if(activeThrow!==flight){activeThrow=flight;throwAngle=orbit}
+     const dst=flight.flight.dst,d=dist(h,dst)
+     const k=carrying?smooth((h.t-.12)/.4):1
+     const u=flight.action==='fly'?smooth(flight.t/flight.duration):0
+     const arc=Math.atan2(Math.sin(h.pivot.exit-throwAngle),Math.cos(h.pivot.exit-throwAngle))
+     const side=arc<0?1:-1
+     const target=arc+side*mix(.92,.38,clamp(1.2-camera.aspect))
+     orbit=throwAngle+clamp(target,-1,1)*k
+     direction=forward(orbit)
+     const center=P(h).lerp(V(dst.x,9,dst.z),.32+.19*u)
+     center.y+=.36+.3*Math.sin(Math.PI*u)
+     mid.lerp(center,k)
+     elev=3.04+.74*k;behind=mix(4.68,Math.max(5.24,d*.77+1),k);angle=42+5*k
+   }
+   const wide=flight?1:1+clamp((near-3)/6)*.29
+   eye=mid.clone().addScaledVector(direction,-behind*wide).add(V(-direction.z*offset,elev*wide,direction.x*offset))
+   aim=mid.clone().add(V(0,giant?1.42:.94,0)).addScaledVector(direction,.44)
+   if(giant){eye.x=Math.max(eye.x,-3.4);eye.y=Math.max(eye.y,11.7)}
+   if(facing===north){eye.x=clamp(eye.x,3.2,14.8);eye.z=Math.max(eye.z,-35.4)}
+   if(dist(eye,h)<2.33&&!giant){eye.y+=2.7;angle+=10}
+   speed=6
+  }
+  // Horizontal space for the two fists and the opposing line in portrait.
+  const tall=clamp((1.26-camera.aspect)*1.16)
+  if(tall){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
+  if(tall&&['gods','leap','ascent'].includes(shot)){
+   aim.z=mix(aim.z,-44,tall);eye.z=mix(eye.z,-44,tall)
+   eye.lerp(aim,-.47*tall);angle+=11*tall
+  }
+  if(tall&&shot==='gate'){
+    eye.z=mix(eye.z,-44.67,tall)
+    angle+=26*tall
+  }
+  if(tall&&shot==='challenge'){
+    eye.lerp(aim,-.32*tall)
+    aim.x-=.17*tall
+  }
+  if(s.environment==='temple'&&p!=='enter'){
+    eye.x=clamp(eye.x,-31.6,-13.1);eye.z=clamp(eye.z,-52,-36)
+  }
+  if(p==='ink'){eye.x=Math.max(eye.x,-7.82);eye.z=clamp(eye.z,-49.2,-38.8);impact=0}
+  const hardCut=shot!==previous
+  const alpha=hardCut||p==='ink'?1:s.lag>0?0:1-Math.exp(-speed*dt)
+  position.lerp(eye,alpha);focus.lerp(aim,alpha);lens=mix(lens,angle,alpha)
+  previous=shot
+  epoch+=dt;impact*=Math.exp(-dt*14)
+  camera.position.copy(position)
+  camera.position.y+=impact*Math.cos(epoch*94)
+  camera.position.x+=impact*Math.sin(epoch*77)
+  camera.fov=lens-impact*9
+  camera.lookAt(focus);camera.updateProjectionMatrix()
+  return shot
+ }
+ return {event,update}
+}

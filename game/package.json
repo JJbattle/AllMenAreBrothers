@@ -1,0 +1,14 @@
+{
+  "name": "wutai-grey-song",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test.mjs",
+    "verify": "node verify.mjs",
+    "import-assets": "node import-assets.mjs"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  }
+}

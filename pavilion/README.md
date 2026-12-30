@@ -1,6 +1,8 @@
-# 从半山酒亭到殿前酒醒 · 网页原型 0.12.0
+# 场景试验工程 · 皴染 0.12.0
 
-[下载离线版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html)　·　[对照原画](../art/approved/半山酒亭望云水.png)　·　[对照平面](../docs/level-layout/sheets/Wutai-01.svg)
+**正式游戏请到 [灰衣山歌版](../game/README.md)。** 本目录保留另一套原型的源码、场景、操作与历史记录。下文版本号只在本目录内有效。
+
+[下载皴染试验包](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html)　·　[对照原画](../art/approved/半山酒亭望云水.png)　·　[对照平面](../docs/level-layout/sheets/Wutai-01.svg)
 
 [全程实景](./docs/v012/README.md)　·　[半山酒亭 · 试墨](./lab/README.md) 可独立对照原景、浅绛和皴染三种画法。
 
@@ -10,11 +12,11 @@
 
 ## 0.12.0 · 全程皴染
 
-正式试玩采用试墨 C 版。酒亭的石、瓦、木、松共用一张笔触图，沿盘山道渐入冷色。转过山弯后，石阶顺着上山方向换笔，门内廊下积青灰。边疆以赭墨区分前排枪尖和后排旗阵，菜市把浓色收在檐下和肉案旁。酒醒复用首院材质，智真背后的铜佛只留暗金。
+这套原型采用试墨 C 版。酒亭的石、瓦、木、松共用一张笔触图，沿盘山道渐入冷色。转过山弯后，石阶顺着上山方向换笔，门内廊下积青灰。边疆以赭墨区分前排枪尖和后排旗阵，菜市把浓色收在檐下和肉案旁。酒醒复用首院材质，智真背后的铜佛只留暗金。
 
 - `src/landscape.js` 接入 `lab/brush.js`、`lab/paint.js` 和 `lab/edges.js`。按位置分配冷暖，沿原路折返时笔触留在原处。提取断笔前先排除三边都不合适的三角面。
 - `src/courtWash.js` 处理寺院建筑、炉座、铜炉和暗龛。香炉与金刚分开用材质。战场和菜市由 `src/fieldWash.js`、`src/marketWash.js` 接入。旗帜用形变前的坐标采样，菜市在首次进入时接入，避开同批绘制的行人。
-- `npm test` 在通关途中核对四组材质着色器和共用笔触图。单文件打包仍用 `npm run build`。本版沿用 Git 主线的角色、战斗、音频和镜头。
+- `npm test` 在通关途中核对四组材质着色器和共用笔触图。单文件打包仍用 `npm run build`。本版沿用试验原型的角色、战斗、音频和镜头。
 
 ## 0.11.10 · 方丈袈裟
 

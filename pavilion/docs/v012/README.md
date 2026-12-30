@@ -1,6 +1,8 @@
-# 醉打山门 · 全程皴染
+# 醉打山门 · 全程皴染试验
 
-[下载 0.12.0 单文件试玩](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html) · [半山酒亭三版对照](../../lab/README.md) · [运行与测试](../../README.md)
+本页是场景参考图集。[正式游戏](../../../game/README.md) 使用灰衣山歌版。
+
+[下载 0.12.0 皴染试验包](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html) · [半山酒亭三版对照](../../lab/README.md) · [运行与测试](../../README.md)
 
 以下 11 张画面取自游戏内的 Three.js 场景和实机镜头，采用 1280 × 720 离屏 GLES 渲染，未叠加界面。打开试玩后，在网址末尾加对应的机位名可直达该段。
 
