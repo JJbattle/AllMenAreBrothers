@@ -2,6 +2,8 @@
 
 [下载离线版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html)　·　[对照原画](../art/approved/半山酒亭望云水.png)　·　[对照平面](../docs/level-layout/sheets/Wutai-01.svg)
 
+[半山酒亭 · 试墨](./lab/README.md) 可独立对照原景、浅绛和皴染三种画法。正式试玩版继续使用原有材质。
+
 ![半山亭靠西崖，来路从左下接入，练拳空地直接通往右侧上山阶](./docs/v05/opening.webp)
 
 在左下方，来路贴着石壁转入半山亭。鲁智深坐在临崖的短凳上，能看见山下大街、溪桥和远处的田地。起身后穿过空地，右侧就是上山石阶。
