@@ -7,6 +7,8 @@ import {company} from './company.js';
 import {MarketBeat,stoppedPose} from './marketBeat.js';
 import {wakePose,callEnd,clearSmoke,echoSmoke,fallen,frameWake,frameFall} from './wake.js';
 import {makeStreet} from './market.js';
+import {applyLandscape} from './landscape.js';
+import {applyMarketWash} from './marketWash.js';
 import {CourtFight,fighterCount} from './courtFight.js';
 import {enableSound,makeImpact,makeVeil} from './impact.js';
 import {makeBattlefield} from './battlefield.js';
@@ -32,7 +34,7 @@ const textures={},clock={value:0}, ray=new T.Raycaster(),target=new T.Vector3();
 const gate=new GateEvent(),patrol=new PatrolBlock();
 const fight=new CourtFight(),beat=new MarketBeat();
 const streetFog=new T.Fog(0xffefda,9,42);
-let street;
+let street,atlas;
 const fieldFog=new T.Fog(0xc9925d,8,40),dayFog=new T.FogExp2(0xfffcf8,.017);
 const village=new T.Group();
 let temple,sky,field,impact,veil,jolt=0,specialBuffer=0,attackBuffer=0,stepBuffer=0;
@@ -418,7 +420,10 @@ function movement(){
 function enterMarket(wind){
   if(!wind){reset();stand=1;mode='walk'}
   manual();clearInput();say('');walking=false;speed=0;
-  if(!street)street=makeStreet(scene,pavilion,monk,shadow,textures.soil,reduced);
+  if(!street){
+    street=makeStreet(scene,pavilion,monk,shadow,textures.soil,reduced);
+    applyMarketWash(street.root,atlas);
+  }
   beat.start(wind);street.begin(wind);
   if(!paused)street.start();
   yaw=0;pitch=.16;zoom=1;showControls();
@@ -939,6 +944,7 @@ async function init(){
   }
   scene.add(village);
   field=makeBattlefield(scene);team=company(scene,temple,pavilion);
+  atlas=applyLandscape(village,temple.temple,field.root);
   veil=makeVeil(scene);impact=makeImpact(scene);
   scene.updateMatrixWorld(true);
   rocks=cliffs.concat(pavilion.children,temple.stops);

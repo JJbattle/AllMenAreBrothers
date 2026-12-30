@@ -6,9 +6,11 @@
 
 **《半山酒亭望云水》**　已通过的全局美术基准 · 1672 × 941 · [查看原图与场景说明](./art/approved/README.md)
 
-## 试玩 0.11.10 · 从半山酒亭到殿前酒醒
+## 试玩 0.12.0 · 从半山酒亭到殿前酒醒
 
 [下载单文件网页版](https://github.com/JJbattle/AllMenAreBrothers/raw/refs/heads/main/pavilion/dist/index.html) · [实现、测试与版本记录](./pavilion/README.md)
+
+全程采用半山酒亭试墨的 **C 版皴染**。[沿上山路线看 11 张实景](./pavilion/docs/v012/README.md) · [对照试墨原稿](./pavilion/lab/README.md)
 
 用支持 WebGL 2 的浏览器打开 HTML。饮罢起身，点按 J 练拳，Q 锁定亭柱，U 重拳震亭。按右下角路引分段上山，石台和山门都要先交手。书册可直达山门、首院、边疆、鲁达、菜市和酒醒。
 

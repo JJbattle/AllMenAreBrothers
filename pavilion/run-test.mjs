@@ -4,11 +4,12 @@ import {build} from 'esbuild';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {closeCut} from './src/wake.js';
+import {ShaderLib} from 'three';
 const code=(await build({stdin:{contents:readFileSync('src/app.js','utf8')
 .replace('async function init(){','T.TextureLoader.prototype.loadAsync=async()=>new T.Texture(); async function init(){')
 .replace(/renderer=new T.WebGLRenderer.*;/,'renderer=window.nullRenderer;')
 .replace('init().catch(err=>','window.boot=init().catch(err=>'),resolveDir:process.cwd()+'/src'},bundle:true,write:false,format:'iife',define:{__INSPECT__:'true'},loader:{'.webp':'empty','.mp3':'empty'}})).outputFiles[0].text;
-let inspectFrame,plays=0;
+let inspectFrame,plays=0,liveScene;
 const noop=()=>{},listener={},nodes={},docEvents={},canvasEvents={};
 const brush=new Proxy({},{get:(_,k)=>k==='data'?[]:()=>brush});
 function element(){return {classList:{toggle:noop,remove:noop,add:noop},style:{},getBoundingClientRect:()=>({x:0,y:0,width:94,height:94}),setPointerCapture:noop,addEventListener:noop,
@@ -19,6 +20,7 @@ Object.assign(globalThis,{window:globalThis,innerWidth:980,innerHeight:550,devic
  location:{hash:'',search:'?step'},document:{body:element(),getElementById:get,querySelectorAll:()=>[],createElement:element,addEventListener:(k,f)=>docEvents[k]=f},
  matchMedia:q=>({matches:q.includes('coarse')}),Audio:class{paused=true;pause(){this.paused=true}play(){plays++;this.paused=false;return Promise.resolve()}},
  nullRenderer:{setSize:noop,setPixelRatio:noop,shadowMap:{},info:{},domElement:{...element(),addEventListener:(k,f)=>canvasEvents[k]=f},render(scene,cam){
+ liveScene=scene;
  scene.updateMatrixWorld(true);
  inspectFrame?.(scene,cam);
  scene.traverseVisible(m=>assert(m.matrixWorld.elements.every(Number.isFinite),'nonfinite '+[m.name,m.parent?.name,m.parent?.parent?.name,m.geometry?.type,JSON.stringify(m.position),JSON.stringify(m.rotation)]));
@@ -38,6 +40,34 @@ for(let i=0;i<40;i++){
  else run(174)
 }
 if(readScene().stage==="wind")run(70);assert.equal(readScene().stage,"street");
+// The street is lazy-loaded. At this point all four sets of material hooks
+// should be live, including the hand-written dust fragment shader.
+{
+ const shaders=new Set(),papers=new Set(),seen=new Set();
+ const names={'wutai-ink-':'brushPaper','court-wash-v1-':'courtPaper','field-ink-':'fieldBrush','street-ink-':'streetBrush'};
+ liveScene.traverse(mesh=>{
+  const mat=mesh.material;
+  if(!mesh.isMesh||seen.has(mat)||Array.isArray(mat))return;
+  seen.add(mat);
+  const key=mat.customProgramCacheKey(),group=Object.keys(names).find(prefix=>key.startsWith(prefix));
+  if(!group)return;
+  const lib=mat.isShaderMaterial?mat:mat.isMeshLambertMaterial?ShaderLib.lambert:ShaderLib.basic;
+  const shader={uniforms:{},vertexShader:lib.vertexShader,fragmentShader:lib.fragmentShader};
+  mat.onBeforeCompile(shader,window.nullRenderer);
+  const paper=names[group];
+  assert(shader.uniforms[paper]?.value?.isCanvasTexture,key);
+  assert(shader.fragmentShader.includes('texture2D('+paper+','),key+' did not inject its wash');
+  if(group==='wutai-ink-')assert.equal(shader.uniforms.study.value,2);
+  papers.add(shader.uniforms[paper].value);
+  shaders.add(key);
+ });
+ assert.equal(papers.size,1,'The whole route must share one brush texture');
+ for(const key of ['wutai-ink-cliff','wutai-ink-soil','wutai-ink-paving','wutai-ink-timber',
+  'court-wash-v1-wood','court-wash-v1-tile','court-wash-v1-stone','court-wash-v1-bronze',
+  'court-wash-v1-shrine','field-ink-ranks','field-ink-sand','field-ink-dust'])assert(shaders.has(key),key);
+ assert.equal([...shaders].filter(key=>key.startsWith('street-ink-')).length,6);
+ console.log(shaders.size,'ink treatments, one shared atlas, including the market.');
+}
 for(let i=0;i<3;i++){press('J');assert.equal(run(142).hits,i)}
 press('J');const echo=run(14);
 assert.equal(echo.stage,'echo');assert.equal(echo.hits,2);assert.equal(echo.ending,0);

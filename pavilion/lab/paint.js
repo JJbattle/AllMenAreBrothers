@@ -91,13 +91,13 @@ soil:/*glsl*/`
   colour+=line*(.066*wet+.058*cloud+.031*fine
     -(.37*fleck.r+.41*fleck.g)*(.10+.79*poolSide+.31*broken));
 `,
-paving:/*glsl*/`
+paving:(chips='vec3 chip=texture2D(brushPaper,vec2(p.x*.25,(p.z+p.y)*.50)+.03*wet).rgb;')=>/*glsl*/`
   float rise=1.-smoothstep(.30,.89,abs(slope.y));
   float v=clamp(.45*sun+.39*(tone-.25)+.21*screenShade+.19*hue-.28*rise,0.,1.);
   colour=mix(vec3(.557,.547,.553),vec3(.956,.915,.851),v);
   colour=mix(colour,old,.19);
   colour-=vec3(.14*pool.r+.03*pool.g);
-  vec3 chip=texture2D(brushPaper,vec2(p.x*.25,(p.z+p.y)*.50)+.03*wet).rgb;
+  ${chips}
   colour+=line*(.097*wet+.07*fine+.028*hue-.088*broken*rise-
     (.32*chip.r+.48*chip.g)*(.3+.7*rise));
 `,
@@ -162,21 +162,24 @@ grass:/*glsl*/`
   colour+=line*(.136*wet+.062*fine);
 `
 };
-export function paint(scene,style){
-  const art=brushAtlas(),seen=new Set(),strokes=[];
+// The lab sets a varying study index. The playable route always uses C and
+// supplies its own grade for the climb and the flagstones inside the gate.
+export function paint(scene,style,route=null){
+  const art=route?.atlas??brushAtlas(),seen=new Set(),strokes=[];
   scene.traverse(mesh=>{
-    if(!mesh.isMesh||mesh.parent?.name==='TempleTerrain')return;
+    if(!mesh.isMesh||(!route&&mesh.parent?.name==='TempleTerrain'))return;
     const name=mesh.name.replace('Lower pine / ',''),part=parts[name];
     const mat=mesh.material;
     if(!part)return;
-    if(mesh.parent?.name!=='盘山石台'&&['cliff','dressed','paving','timber'].includes(part)){
-      const tracing=inkEdges(mesh,part,style,art);
+    const uphill=['盘山石台','TempleTerrain'].includes(mesh.parent?.name);
+    if((route||!uphill)&&['cliff','dressed','paving','timber'].includes(part)){
+      const tracing=inkEdges(mesh,part,style,art,uphill);
       if(tracing)strokes.push([mesh,tracing]);
     }
     if(seen.has(mat))return;
     seen.add(mat);
     const original=mat.onBeforeCompile.bind(mat);
-    mat.customProgramCacheKey=()=> 'ink-study-v1-'+part;
+    mat.customProgramCacheKey=()=> (route?'wutai-ink-':'ink-study-v1-')+part;
     mat.onBeforeCompile=(s,renderer)=>{
       original(s,renderer);
       s.uniforms.study=style;
@@ -193,7 +196,8 @@ export function paint(scene,style){
         if(study>.5){
           ${base}
           ${mat.isMeshLambertMaterial?lit:''}
-          ${studies[part]}
+          ${part==='paving'?studies.paving(route?.chips):studies[part]}
+          ${route?.grade[part]??''}
           outgoingLight=sRGBTransferEOTF(vec4(clamp(colour,0.,1.),1.)).rgb;
         }
         #include <opaque_fragment>
