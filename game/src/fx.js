@@ -924,11 +924,11 @@ export function createFX(scene,model) {
       case 'stoneLand':statueDust(e,true);break
       case 'bronze':{
         // The flight event tracks the monk's centre. Cast the strike
-        // marks onto the raised lip, and lift ash out of the open bowl.
+        // marks onto the lower eave and kick ash out through the open bay.
         const dx=e.x-furnace.x,dz=e.z-furnace.z
-        const k=.727/Math.max(.01,Math.hypot(dx,dz))
-        puff(at(furnace.x,furnace.y+1.52,furnace.z),14,1.48,0xdddcd1)
-        marks(at(furnace.x+k*dx,furnace.y+1.5,furnace.z+k*dz),gold,18,.77,3)
+        const k=.354/Math.max(.01,Math.hypot(dx,dz))
+        puff(at(furnace.x,furnace.y+.67,furnace.z),14,1.48,0xdddcd1)
+        marks(at(furnace.x+k*dx,furnace.y+1.09,furnace.z+k*dz),gold,18,.77,3)
         break
       }
       case 'thud':puff(e,8,.75);break
@@ -951,7 +951,7 @@ export function createFX(scene,model) {
       while(mist>=1){
         mist--
         const q=s.smoke,w=(.32+1.43*q)*(.76+r()*.68)
-        sprite(0,-23.5+(r()-.5)*.3,10.65,-41.8+(r()-.5)*.3,
+        sprite(0,furnace.x+(r()-.5)*.17,furnace.y+.82,furnace.z+(r()-.5)*.17,
           -.23+(r()-.5)*q*1.94,.72+r()*.72,(r()-.5)*q*1.63+.13*sin(time*3.5),
           -.086,w,w*1.66,2.2,.41+q*.16,pick([0xb0b9b7,0xe9ede7,0xc8d2cf,0xf5eee0]),2.66+r(),.46,true)
       }

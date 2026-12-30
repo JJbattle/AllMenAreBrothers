@@ -47,7 +47,7 @@ function plant(o,a,r){
    // The actor leaves the ground. Keep its penumbra on the flagstones.
    const d=Math.hypot(a.x+23.5,a.z+41.8),k=clamp(1-(a.y-9)*.21,.42,1)
    o.position.set(a.x+.11,9.019,a.z+.07)
-   o.visible=d>1.06;o.scale.set(2*k,1.13*k,1)
+   o.visible=d>.43;o.scale.set(2*k,1.13*k,1)
    return
  }
  const step=(a.x>4.44&&a.x<7.6&&((a.z< -6&&a.z> -10)||(a.z< -23&&a.z> -27)))||(a.y>3&&a.y<9)

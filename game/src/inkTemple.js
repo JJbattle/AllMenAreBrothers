@@ -23,15 +23,15 @@ export function buildTemple(scene,pavilion,clock){
   const shade=contactShadow()
   const fallenShade=new T.Mesh(shade.geometry,shade.material)
   fallenShade.rotation.x=-Math.PI/2
-  fallenShade.position.set(1.94,.025,.015)
-  fallenShade.scale.set(2.55,2.21,1)
+  fallenShade.position.set(1.34,.024,.08)
+  fallenShade.scale.set(2.41,1.19,1)
   burner.add(fallenShade)
   for(const base of art.children){
     const plane=new T.Mesh(shade.geometry,shade.material)
     plane.rotation.x=-Math.PI/2
     plane.position.copy(base.position)
     plane.position.y=.024
-    plane.scale.setScalar(base===burner?2.95:4.3)
+    plane.scale.setScalar(base===burner?1.16:4.3)
     temple.add(plane)
   }
   function update(state){
@@ -83,7 +83,7 @@ function censerMotion(burner,smoke){
     const hit=state.ring,t=state.time-hit.time
     if(t<0||t>=.67)return
     const angle=(state.throws>=6?1.13:1)*
-      (arc(t,.28,.12)-arc(t-.28,.185,.046)+arc(t-.465,.121,.016)-arc(t-.586,.084,.0045))
+      (arc(t,.28,.093)-arc(t-.28,.185,.046)+arc(t-.465,.121,.016)-arc(t-.586,.084,.0045))
     // Inverse of the temple's quarter turn.
     const x=-hit.z,z=hit.x,s=Math.sin(angle),c=Math.cos(angle)
     let foot=0

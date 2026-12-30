@@ -43,16 +43,31 @@ assert.equal(tips.length,3);
 incenseTips.forEach((tip,i)=>{
   assert(tips[i].position.distanceTo(new T.Vector3(...tip).add(urn.position))<1e-6);
 });
-// A capped decorative band makes the overturned pot look like a solid drum.
-// A ray through the opening must first meet the dark floor of the chamber.
-const cast=r=>new T.Raycaster(new T.Vector3(urn.position.x+r,2,urn.position.z),
+// Compare to a 1.70 m monk, allowing a little extra height for the finial.
+const size=standing.getSize(new T.Vector3());
+assert(standing.max.y>1.75&&standing.max.y<1.90&&size.x<.80&&size.x>.69&&size.y>size.x*2.2);
+assert(base.max.x-base.min.x<.60);
+// Look through the incense chamber and check both dragon columns.
+const fromGate=x=>new T.Raycaster(new T.Vector3(urn.position.x+x,.76,urn.position.z+1),
+  new T.Vector3(0,0,-1)).intersectObject(bowl);
+assert(!fromGate(0).length&&fromGate(.16).length&&fromGate(-.16).length);
+const roofAt=x=>new T.Raycaster(new T.Vector3(urn.position.x+x,2,urn.position.z),
   new T.Vector3(0,-1,0)).intersectObject(bowl)[0].point.y;
-assert(cast(0)<.73&&cast(.31)<.8&&cast(.71)>1.5);
+assert(roofAt(.338)>1.04&&roofAt(.338)<1.15&&roofAt(.22)>1.33&&roofAt(.22)<1.47);
+assert(roofAt(.14)>1.59&&roofAt(.14)<1.69&&roofAt(0)>1.8);
 urn.topple(true);
 assert(!sticks.visible&&spill.visible);
 assert(bounds(stone).equals(base));
 const lying=bounds(bowl);
-assert(lying.min.y>.005&&lying.min.y<.02&&lying.min.x>base.max.x);
+assert(lying.min.y>.005&&lying.min.y<.02&&lying.min.x>base.max.x&&lying.max.y<.8);
+const vertices=bowl.geometry.attributes.position,point=new T.Vector3();
+let lower=Infinity,upper=Infinity;
+for(let i=0;i<vertices.count;i++){
+  const y=point.fromBufferAttribute(vertices,i).applyMatrix4(bowl.matrixWorld).y;
+  if(vertices.getY(i)<.8)lower=Math.min(lower,y);
+  else upper=Math.min(upper,y);
+}
+assert(Math.abs(upper-lower)<.002);
 team.reset();
 assert(bounds(bowl).equals(standing)&&!spill.visible&&sticks.visible);
 assert.equal(clearSmoke(0),echoSmoke(callEnd));

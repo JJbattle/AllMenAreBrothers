@@ -125,13 +125,15 @@ function throwLane(h,used,crash){
      const clearance=dist(furnace,{x:h.x+dx*t,z:h.z+dz*t})
      // If a near-side slot is already occupied, a short lob into the next
      // vacant space is preferable to pulling the body through a handle.
-     cost+=Math.max(0,1.045-clearance)*48
+     cost+=Math.max(0,.86-clearance)*48
    }
    if(cost>=best)continue
    best=cost
    const theta=angle+clamp(diff,-.63,.63)
    const normal={x:Math.sin(theta),z:Math.cos(theta)}
-   const rim={x:furnace.x+normal.x*.83,z:furnace.z+normal.z*.83,y:10.35}
+   // Land the head at the low eave. The tumbling body origin is
+   // another 0.8 m out, on the far side of the shoulder.
+   const rim={x:furnace.x+normal.x*1.18,z:furnace.z+normal.z*1.18,y:furnace.y+.84}
    choice={slot,normal,end,crash,dst:crash?rim:end}
  }
  return choice
@@ -549,7 +551,7 @@ export class Stage {
  bounds(a){
   const box=areas[this.phase]
   if(!box)return
-  if(this.environment==='temple')separate(a,furnace,1.25)
+  if(this.environment==='temple')separate(a,furnace,.93)
   a.x=clamp(a.x,box[0],box[1]);a.z=clamp(a.z,box[2],box[3])
  }
  stagger(a,contact){
@@ -762,7 +764,7 @@ export class Stage {
    const pivot=ahead({...h,yaw:facing},clamp(dist(h,a)-.93,0,.28))
    this.bounds(pivot)
    // Lean away from the vessel before turning a close grab into a throw.
-   separate(pivot,furnace,crash?2.09:1.62)
+   separate(pivot,furnace,crash?2.42:1.62)
    const lane=throwLane(pivot,this.thrown,crash)
    a.slot=lane.slot
    a.flight={...lane,finish:this.phase==='court2'&&crash}
@@ -806,7 +808,7 @@ export class Stage {
    const d=dist(f.start,f.dst)
    const time=f.crash?clamp(.18+d*.09,.205,.9):clamp(.43+d*.057,.51,.99)
    // Solve the vertical velocity for a single descending contact. The
-   // shorter throw to the rim should not balloon over a nearby opponent.
+   // shorter throw to the eave should not balloon over a nearby opponent.
    f.vy=(f.dst.y-a.y)/time+4.905*time
    a.flag='body';a.contact=this.time;waiting(a,'fly',time)
    this.throws++;this.thrown.push(a);this.prisoner=null;this.emit('toss')
@@ -874,7 +876,7 @@ export class Stage {
     const f=a.flight
     const dst=f.dst
     a.x=mix(f.start.x,dst.x,u);a.z=mix(f.start.z,dst.z,u)
-    a.yaw=f.yaw+turn(f.yaw,look(furnace,f.end))*smooth(u)
+    a.yaw=f.yaw+turn(f.yaw,look(furnace,f.crash?f.dst:f.end))*smooth(u)
     const t=u*a.duration
     a.y=f.start.y+t*(f.vy-4.905*t)
     // The plinth can block a sidestep. Resolve the last bit of clearance
@@ -899,7 +901,7 @@ export class Stage {
     const f=a.flight
     if(f.crash&&!f.landed){
       const u=clamp(a.t/.61),q=1-(1-u)**1.5
-      const angle=look(furnace,f.dst),r=mix(.83,dist(furnace,f.end),q)
+      const angle=look(furnace,f.dst),r=mix(dist(furnace,f.dst),dist(furnace,f.end),q)
       const yaw=angle+turn(angle,look(furnace,f.end))*smooth(u)
       a.x=furnace.x+Math.sin(yaw)*r;a.z=furnace.z+Math.cos(yaw)*r
       a.y=mix(f.dst.y,9,u)+1.825*u*(1-u)

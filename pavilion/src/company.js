@@ -91,8 +91,8 @@ export function company(scene,temple,pavilion){
  }
  const statues=temple.art.children,urn=statues[2];
  const fallenShadow=temple.artShadows[2].clone();
- fallenShadow.position.set(-.48,.023,-10.96);
- fallenShadow.scale.set(2.45,2.35,1);temple.temple.add(fallenShadow);
+ fallenShadow.position.set(-.86,.023,-10.92);
+ fallenShadow.scale.set(2.41,1.19,1);temple.temple.add(fallenShadow);
  function clear(){
   for(const m of [...corps,boss,sage])m.root.visible=false;
   focus.visible=aim.visible=false;marks.clear();

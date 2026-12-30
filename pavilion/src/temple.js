@@ -19,7 +19,7 @@ export function incenseSmoke(clock){
         v=uv;
         float h=uv.y;
         float a=h*9.-t*1.32;
-        vec3 p=vec3(h*h*.78+h*sin(a)*.19,2.05*h,.17*sin(1.45*a)*h);
+        vec3 p=vec3(h*h*.55+h*sin(a)*.15,1.78*h,.26*smoothstep(0.,.17,h)+.14*sin(1.45*a)*h);
         vec4 mv=modelViewMatrix*vec4(p,1.);
         mv.x+=position.x*(.031+(.42+.13*sin(a*2.))*h);
         gl_Position=projectionMatrix*mv;
@@ -39,7 +39,7 @@ export function incenseSmoke(clock){
   for(const s of [-1,0,1]){
     const w=new T.Mesh(geometry,material);
     w.scale.setScalar(1-.22*Math.abs(s)+.09*s);
-    w.rotation.y=.59*s;w.frustumCulled=false;
+    w.rotation.y=.36*s;w.frustumCulled=false;
     const [x,y,z]=incenseTips[s+1];
     w.position.set(-2.2+x,y,-11+z);
     group.add(w);
@@ -73,7 +73,7 @@ export function mountTemple(scene,pavilion,clock,gate,patrol,fight){
   }
   const leaves=doors.map((door,i)=>hull(door,i?-1:1,2.1,0,2,4.2,.24));
   hull(temple,0,2.45,-22,19.1,5.15,4.18);
-  hull(temple,-2.2,.72,-11,1.22,1.38,1.22);
+  hull(temple,-2.2,.9,-11,.66,1.82,.66);
   const alphaMap=shadowMap();
   const artShadows=art.children.slice(0,3).map((m,i)=>{
     const shadow=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
@@ -82,7 +82,7 @@ export function mountTemple(scene,pavilion,clock,gate,patrol,fight){
     }));
     shadow.rotation.x=-Math.PI/2;
     shadow.position.set(i===2?-2.2:i===0?-4.5:4.5,.024,i===2?-11:2.5);
-    shadow.scale.setScalar(i===2?2.95:4.3);
+    shadow.scale.setScalar(i===2?1.16:4.3);
     return shadow;
   });
   temple.add(...artShadows);

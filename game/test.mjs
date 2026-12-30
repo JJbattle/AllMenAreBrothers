@@ -122,8 +122,8 @@ assert.equal(events.filter(e=>e.type==='toss').length,6)
 const collisions=events.filter(e=>e.type==='toss'||e.type==='bronze')
 assert.deepEqual(collisions.map(e=>e.type),['toss','toss','toss','bronze','toss','toss','toss','bronze'])
 for(const e of collisions.filter(e=>e.type==='bronze')){
-  assert.ok(Math.abs(dist(e,furnace)-.83)<1e-6)
-  assert.equal(e.y,10.35)
+  assert.ok(Math.abs(dist(e,furnace)-1.18)<1e-6)
+  assert.equal(e.y,9.84)
 }
 const finale=events.filter(e=>['blow','call','quiet'].includes(e.type)||(e.type==='whoosh'&&e.kind==='slam'))
 assert.deepEqual(finale.map(e=>e.type+(e.round??'')),['whoosh1','blow1','whoosh2','blow2','whoosh3','call','quiet'])
