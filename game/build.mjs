@@ -34,7 +34,7 @@ for(const name of ['simulation','world','hero','impact','cast','fx','audio','dir
   const sources=Object.keys(result.metafile.inputs)
   if(sources.some(f=>/pavilion\/src\/(app|monk|boxing|market)\.js$/.test(f)))throw Error('Unexpected prototype runtime in '+entry)
   if(name==='world'){
-    for(const src of ['land','landscape','oldStairs','pathSurface','stoneCourt','valley','architecture','templeWood','battlefield','marketLane']){
+    for(const src of ['land','landscape','oldStairs','pathSurface','stoneCourt','valley','architecture','templeWood','censer','battlefield','marketLane']){
       if(!sources.includes('../pavilion/src/'+src+'.js'))throw Error('Missing scene source: '+src)
     }
   }

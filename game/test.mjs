@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {Stage,dist,post} from './src/simulation.js'
+import {Stage,dist,post,furnace} from './src/simulation.js'
 import {atPavilion,underRoof} from '../pavilion/src/terrace.js'
 import {onThreshold} from '../pavilion/src/wake.js'
 import {createSong} from './src/song.js'
@@ -50,6 +50,7 @@ function play(skip){
           break
         case 'court1':case 'court2':
           assert.equal(s.environment,'temple')
+          assert.equal(s.fallen,false)
           assert.equal(count('monk','crowd'),6)
           assert.equal(count('monk','enemy'),3)
           break
@@ -63,6 +64,14 @@ function play(skip){
           assert.equal(s.rival.kind,'zheng')
           break
         case 'halt':assert.equal(s.punches,3);break
+        case 'wake':
+          assert.equal(s.fallen,true)
+          assert.equal(s.thrown.length,6)
+          for(const a of s.thrown){
+            const d=Math.hypot(a.x-furnace.x,a.z-(furnace.z-2))
+            assert.ok(d>1.91,'A monk is under the fallen burner')
+          }
+          break
         case 'end':
           assert.equal(s.environment,'temple')
           assert.equal(count('elder'),1)
@@ -110,6 +119,12 @@ for(const phase of route.split(' ')){
   cursor=index+1
 }
 assert.equal(events.filter(e=>e.type==='toss').length,6)
+const collisions=events.filter(e=>e.type==='toss'||e.type==='bronze')
+assert.deepEqual(collisions.map(e=>e.type),['toss','toss','toss','bronze','toss','toss','toss','bronze'])
+for(const e of collisions.filter(e=>e.type==='bronze')){
+  assert.ok(Math.abs(dist(e,furnace)-.83)<1e-6)
+  assert.equal(e.y,10.35)
+}
 const finale=events.filter(e=>['blow','call','quiet'].includes(e.type)||(e.type==='whoosh'&&e.kind==='slam'))
 assert.deepEqual(finale.map(e=>e.type+(e.round??'')),['whoosh1','blow1','whoosh2','blow2','whoosh3','call','quiet'])
 console.log('Grey Song OK: both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')

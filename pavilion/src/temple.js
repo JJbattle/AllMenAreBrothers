@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {buildTempleWood} from './templeWood.js';
 import {buildTempleArt} from './templeArt.js';
+import {incenseTips} from './censer.js';
 import {assembly} from './assembly.js';
 import {watchmen} from './gateMonks.js';
 
@@ -39,7 +40,8 @@ export function incenseSmoke(clock){
     const w=new T.Mesh(geometry,material);
     w.scale.setScalar(1-.22*Math.abs(s)+.09*s);
     w.rotation.y=.59*s;w.frustumCulled=false;
-    w.position.set(-2.2+.08*s,s?1.76:1.81,-11-.01*Math.abs(s));
+    const [x,y,z]=incenseTips[s+1];
+    w.position.set(-2.2+x,y,-11+z);
     group.add(w);
   }
   return group;

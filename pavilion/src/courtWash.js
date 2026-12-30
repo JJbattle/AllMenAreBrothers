@@ -78,14 +78,19 @@ const paints={
       -(.34*drag.r+.48*drag.g+.114*rim)*(.88-.62*shine);
   `,
   bronze:/* glsl */`
-    // Leave the raised gilt cloud scrolls clear against muted verdigris.
-    float gilt=smoothstep(.02,.20,vColor.r-vColor.b);
-    vec3 body=mix(vec3(.161,.204,.217),vec3(.552,.666,.61),
-      clamp(.12+.32*sun+.31*hue+.89*tone,0.,1.));
-    float green=smoothstep(.01,.056,vColor.g-vColor.r);
-    colour=mix(old,body,.54*green);
-    colour=mix(colour,vec3(1.,.834,.537),.26*gilt*sun);
-    colour+=.13*wet+.079*hue-.15*rim-.16*stroke.r-.32*stroke.g;
+    // Verdigris runs down the casting. Keep the gilding broken and quiet
+    // on its shaded side, with ochre showing through the rubbed lip.
+    vec2 uvCast=vec2(p.x+.69*p.z,p.y-.44*p.z);
+    vec3 stain=texture2D(courtPaper,uvCast*vec2(1.26,.68)+.07*wet).rgb;
+    float dry=stain.b-.5+.31*hue+.22*wet;
+    float gilt=smoothstep(.09,.26,vColor.r-vColor.b);
+    float green=smoothstep(.005,.037,vColor.g-vColor.r);
+    vec3 copper=mix(vec3(.158,.195,.206),vec3(.56,.651,.601),
+      clamp(.036+.35*sun+.57*dry+.86*tone,0.,1.));
+    colour=mix(old,copper,.58*green);
+    colour=mix(colour,vec3(.52,.389,.252),green*.55*smoothstep(.15,.31,dry));
+    colour=mix(colour,vec3(.26,.302,.29),gilt*(.2+.54*smoothstep(.025,.27,-dry)));
+    colour+=.123*wet+.081*hue+.091*dry-.139*rim-.13*stain.r-.235*stain.g;
   `,
   shrine:/* glsl */`
     // The seated Buddha already carries a hand-lit gradient. No external

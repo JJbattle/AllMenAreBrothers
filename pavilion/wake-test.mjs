@@ -1,6 +1,8 @@
 import * as T from 'three';
 import {company} from './src/company.js';
 import {buildTempleArt} from './src/templeArt.js';
+import {incenseSmoke} from './src/temple.js';
+import {incenseTips} from './src/censer.js';
 const scene=new T.Scene(),temple={art:buildTempleArt(),temple:new T.Group(),shell:new T.Group(),artShadows:Array.from({length:3},()=>new T.Group())};
 const team=company(scene,temple,new T.Group());
 const a={i:0,x:0,n:0,dir:0,hurt:1,run:0,hp:0,swing:0,fly:0,variant:0};
@@ -32,13 +34,27 @@ for(let v=0;v<4;v++){
 console.log('Captain fall, 404 poses. Min ground offsets (m)',lowest.toFixed(4),'face',clearance.toFixed(4));
 const urn=temple.art.children[2],stone=urn.getObjectByName('香炉石座'),bowl=urn.getObjectByName('首院 · 铜香炉');
 const bounds=m=>new T.Box3().setFromObject(m,true);
+urn.updateWorldMatrix(true,true);
 const standing=bounds(bowl),base=bounds(stone);
+const sticks=urn.getObjectByName('线香'),spill=urn.getObjectByName('散香');
+assert(sticks.visible&&!spill.visible&&Math.abs(standing.min.y-base.max.y)<.001);
+const tips=incenseSmoke({value:0}).children;
+assert.equal(tips.length,3);
+incenseTips.forEach((tip,i)=>{
+  assert(tips[i].position.distanceTo(new T.Vector3(...tip).add(urn.position))<1e-6);
+});
+// A capped decorative band makes the overturned pot look like a solid drum.
+// A ray through the opening must first meet the dark floor of the chamber.
+const cast=r=>new T.Raycaster(new T.Vector3(urn.position.x+r,2,urn.position.z),
+  new T.Vector3(0,-1,0)).intersectObject(bowl)[0].point.y;
+assert(cast(0)<.73&&cast(.31)<.8&&cast(.71)>1.5);
 urn.topple(true);
+assert(!sticks.visible&&spill.visible);
 assert(bounds(stone).equals(base));
 const lying=bounds(bowl);
 assert(lying.min.y>.005&&lying.min.y<.02&&lying.min.x>base.max.x);
 team.reset();
-assert(bounds(bowl).equals(standing)&&!urn.getObjectByName('散香').visible);
+assert(bounds(bowl).equals(standing)&&!spill.visible&&sticks.visible);
 assert.equal(clearSmoke(0),echoSmoke(callEnd));
 assert(clearSmoke(0)>=1.3&&clearSmoke(0)<1.61);
 assert.equal(clearSmoke(1.06),0);

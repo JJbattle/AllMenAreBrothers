@@ -1,11 +1,11 @@
 // The pedestal stays put. Waist, head and arms have separate pivots facing
 // the stairs (+Z). Sculpt both in an inward-facing frame, then mirror one.
 import * as T from 'three';
+import {makeCenser} from './censer.js';
 
 const {sin,cos,PI}=Math,tau=PI*2;
 const gold=0xc6a267,rim=0xe9c986,ochre=0x93673f,umber=0x5b3e32;
 const black=0x332c2b,hair=0x4b3830,ivory=0xffefcb,ruby=0xac422e,jade=0x528585;
-const patina=0x557775,brass=0xb99155,deep=0x354b4e;
 
 function glaze(){
   // Linear RGB, a scattering of chalky specks over a broad run of ochre.
@@ -43,7 +43,7 @@ function glaze(){
 function sculpture(material,name){
   const points=[],tints=[],tri=[],uv=[];
   let transform=new T.Matrix4();
-  function loft(col,rows){
+  function loft(col,rows,caps=true){
     const start=points.length/3,k=rows[0].length;
     const base=new T.Color(col);
     for(let j=0;j<rows.length;j++)for(let i=0;i<k;i++){
@@ -57,6 +57,7 @@ function sculpture(material,name){
         tri.push(a,b,b+k,a,b+k,a+k);
       }
     }
+    if(!caps)return;
     const last=start+k*(rows.length-1);
     for(let j=2;j<k;j++)tri.push(start,start+j,start+j-1,last,last+j-1,last+j);
   }
@@ -118,7 +119,7 @@ function sculpture(material,name){
     points.length=tints.length=tri.length=uv.length=0;
     return part;
   }
-  return {vessel,oval,cord,within,medal,mesh,cut};
+  return {vessel,oval,cord,within,medal,mesh,cut,loft};
 }
 
 function guardian(mat,open,pedestalOnly=false){
@@ -373,106 +374,11 @@ function guardian(mat,open,pedestalOnly=false){
   return statue;
 }
 
-function burner(mat){
-  const {vessel,oval,cord,within,medal,mesh,cut}=sculpture(mat,'首院 · 铜香炉');
-  // Weathered granite base, slightly battered at the top edge.
-  vessel(0xc9c0ad,0,0,0,[[-.066,.882,.882,.46],[.064,.9,.9,.72],
-    [.157,.877,.877,.85],[.182,.839,.839,1.32]],24);
-  for(let i=0;i<12;i++){
-    const a=i*tau/12;
-    cord(0x89877f,[[.887*sin(a),.007,.887*cos(a),.005],
-      [.904*sin(a),.065,.904*cos(a),.007],[.88*sin(a),.146,.88*cos(a),.002]],4);
-  }
-  const plinth=cut();plinth.name='香炉石座';
-  // Three beast feet, chased knee plates and gilded claws.
-  for(let i=0;i<3;i++)within(0,0,0,0,tau*i/3,()=>{
-    vessel(deep,0,0,.338,[[.173,.102,.089,.58],[.221,.107,.085],
-      [.301,.072,.068,1,0,-.016],[.478,.102,.109,.86,0,-.052],
-      [.564,.157,.15,1,0,-.039],[.671,.106,.129,1,0,-.036]],9);
-    vessel(brass,0,.243,.331,[[0,.093,.087,.69],[.028,.084,.077]],9);
-    for(const s of [-1,0,1])oval(brass,s*.055,.21,.405,.029,.026,.058,6);
-    medal(0,.543,.421,.1,patina);
-    for(const s of [-1,1])cord(gold,[[s*.035,.274,.399,.008],
-      [s*.049,.389,.39,.009],[s*.086,.483,.43,.006]],5);
-  });
-  // The vessel is hollow down to its bed of ash.
-  vessel(patina,0,0,0,[[.493,.26,.26,.51],[.563,.419,.419,.72],
-    [.694,.558,.558,.81],[.81,.59,.59,1.05],[.936,.548,.548,1.08],
-    [1.037,.459,.459,.85],[1.146,.493,.493],[1.173,.528,.528,1.09]],32);
-  for(const [y,r,h] of [[.565,.435,.027],[.702,.571,.031],[.771,.594,.018],
-    [.985,.521,.025],[1.018,.496,.018],[1.106,.498,.025],[1.154,.558,.055]]){
-    vessel(brass,0,y,0,[[0,r*.996,r*.996,.65],[h*.48,r*1.016,r*1.016,1.03],
-      [h,r*.998,r*.998,1.28]],32);
-  }
-  // Relief cloud frets sit proud of the rounded belly. Follow the changing
-  // radius so each end of a curl meets the bronze at the same depth.
-  for(let k=0;k<10;k++)within(0,0,0,0,k*tau/10,()=>{
-    const relief=(points,r)=>cord(brass,points.map(([u,h,v=1])=>{
-      const d=(h<.694?.558-1.06*(.694-h):h<.81?.59-.28*(.81-h):.59-.316*(h-.81)-.44*(h-.81)**2)+.002;
-      return [d*sin(u),h,d*cos(u),r*v];
-    }),5);
-    relief([[-.308,.836,.26],[-.221,.851],[-.155,.928],[-.078,.9],[-.023,.958],
-      [.029,.94],[.104,.897],[.178,.936],[.228,.865],[.312,.839,.25]],.012);
-    for(const s of [-1,1]){
-      relief([[0,.839,.19],[s*.069,.842],[s*.142,.894],[s*.189,.862],
-        [s*.176,.821],[s*.128,.82],[s*.135,.85,.2]],.01);
-      relief([[s*.069,.68,.4],[s*.104,.646],[s*.227,.617],[s*.29,.68,.3]],.011);
-    }
-    oval(gold,0,.909,.558,.02,.024,.016,6);
-  });
-  for(const s of [-1,1]){
-    const ear=[[s*.46,.913,0,.072],[s*.639,.995,0,.078],[s*.688,1.377,0,.068],
-      [s*.481,1.377,0,.073],[s*.421,1.191,0,.061]];
-    cord(patina,ear,8,1.38);
-    cord(brass,ear.map(([x,y,z,r])=>[x,y,z+r*1.26,r*.45]),6,.45);
-    cord(brass,ear.map(([x,y,z,r])=>[x,y,z-r*1.26,r*.45]),6,.45);
-    medal(s*.674,1.362,.068,.049,ochre);
-  }
-  vessel(deep,0,0,0,[[1.195,.481],[1.212,.478]],30);
-  vessel(brass,0,0,0,[[1.189,.566],[1.233,.551],[1.233,.48],[1.194,.474]],32);
-  oval(0xb7ada0,0,1.21,0,.436,.034,.436,26);
-  const bronze=cut();
-  bronze.geometry.computeBoundingBox();
-  for(const s of [-1,0,1]){
-    const x=.08*s,y=s?1.76:1.81,z=-.01*Math.abs(s);
-    cord(0x8d452c,[[x*.57,1.211,0,.008],[x,y,z,.007]],6);
-    cord(0xff8b43,[[x,y-.014,z,.009],[x,y,z,.008]],6);
-    oval(0xbcb4a5,x,y+.004,z,.008,.009,.008,5);
-  }
-  const incense=cut();incense.name='线香';
-  // Ash collects just beyond the fallen rim. Keep the granite plinth
-  // upright and the ears sideways so the lip rests clear of the stone.
-  for(let i=0;i<36;i++){
-    const s=.026+(i%7)*.014;
-    oval(i%3?0xaa9c89:0x675c55,2.49+.38*sin(i*1.58)+.18*cos(i*3),
-      .014,.04+.48*cos(i*2.37),s,.013,s*.58,7);
-  }
-  for(let i=0;i<3;i++){
-    cord(0x653e2b,[[2.19+.17*i,.04,-.23+i*.18,.012],[2.66+i*.14,.036,.25-i*.23,.01]],6);
-  }
-  const ash=mesh();ash.name='散香';
-  const item=new T.Group();item.name='首院 · 炉台';
-  item.add(plinth,bronze,incense,ash);
-  item.position.set(-2.2,0,-11);
-  item.topple=down=>{
-    incense.visible=!down;ash.visible=down;
-    if(down){
-      bronze.rotation.set(PI/2,PI/2,0,'YXZ');
-      bronze.position.set(.91,bronze.geometry.boundingBox.max.z+.013,.04);
-    }else{
-      bronze.rotation.set(0,0,0);
-      bronze.position.set(0,0,0);
-    }
-  };
-  item.topple(false);
-  return item;
-}
-
 export function buildTempleArt({pedestalOnly=false}={}){
   const material=new T.MeshLambertMaterial({map:glaze(),vertexColors:true,
     color:new T.Color().setScalar(1.12),side:T.DoubleSide});
   const art=new T.Group();
-  art.add(guardian(material,false,pedestalOnly),guardian(material,true,pedestalOnly),burner(material));
+  art.add(guardian(material,false,pedestalOnly),guardian(material,true,pedestalOnly),makeCenser(sculpture(material,'首院 · 铜香炉')));
   if(pedestalOnly)return art;
   for(const m of art.children.slice(0,2)){
     m.base.position.copy(m.position);m.base.rotation.copy(m.rotation);

@@ -1,4 +1,4 @@
-import {innX,innZ} from 'app/simulation.js'
+import {innX,innZ,furnace} from 'app/simulation.js'
 import * as T from 'three'
 
 const TAU=2*Math.PI, {sin,cos}=Math, clip=x=>Math.min(1,Math.max(0,x))
@@ -922,10 +922,15 @@ export function createFX(scene,model) {
         break
       case 'stoneWake':statueDust(e,false);break
       case 'stoneLand':statueDust(e,true);break
-      case 'bronze':
-        puff(at(-23.5,10.54,-41.8),14,1.48,0xdddcd1)
-        marks(at(e.x,10.49,e.z),gold,18,.77,3)
+      case 'bronze':{
+        // The flight event tracks the monk's centre. Cast the strike
+        // marks onto the raised lip, and lift ash out of the open bowl.
+        const dx=e.x-furnace.x,dz=e.z-furnace.z
+        const k=.727/Math.max(.01,Math.hypot(dx,dz))
+        puff(at(furnace.x,furnace.y+1.52,furnace.z),14,1.48,0xdddcd1)
+        marks(at(furnace.x+k*dx,furnace.y+1.5,furnace.z+k*dz),gold,18,.77,3)
         break
+      }
       case 'thud':puff(e,8,.75);break
       case 'sand':
         kickSand(e,11,1.53,0,stage?Math.atan2(stage.hero.x-e.x,stage.hero.z-e.z):0)

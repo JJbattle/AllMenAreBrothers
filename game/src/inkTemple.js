@@ -21,6 +21,11 @@ export function buildTemple(scene,pavilion,clock){
   const burner=art.getObjectByName('首院 · 炉台')
   const ring=censerMotion(burner,smoke)
   const shade=contactShadow()
+  const fallenShade=new T.Mesh(shade.geometry,shade.material)
+  fallenShade.rotation.x=-Math.PI/2
+  fallenShade.position.set(1.94,.025,.015)
+  fallenShade.scale.set(2.55,2.21,1)
+  burner.add(fallenShade)
   for(const base of art.children){
     const plane=new T.Mesh(shade.geometry,shade.material)
     plane.rotation.x=-Math.PI/2
@@ -43,6 +48,7 @@ export function buildTemple(scene,pavilion,clock){
       environment==='temple'?1:0
     closePassages(closing)
     ring(state)
+    fallenShade.visible=state.fallen
     smoke.visible=!state.fallen&&hero.x< -6
   }
   return {temple,art,shell,smoke,doors,update}

@@ -104,6 +104,7 @@ function staffPose(h,a,t){
 const crowdPositions=[[-20,-51.8],[-24,-51.6],[-29.6,-49.2],[-30.7,-44],[-29.8,-38],[-25,-36.2]]
 const landings=[[-2.16,-.25],[-1.71,1.67],[-.04,2.28],[.99,-1.86],[2.61,-.54],[1.71,1.86],[-1.03,-2.24],
   [2.1,-2.05],[-.06,-2.93],[-2.41,-1.54],[-2.82,.74],[.89,2.77]]
+const returnSpots={3:[1.93,-2.91],6:[-1.92,-2.86],7:[3.45,-2.06],8:[-.39,-5.21],9:[-3.24,-1.75]}
 function besideFurnace(slot){
  const [x,z]=landings[slot]
  return {x:furnace.x+x,z:furnace.z+z,y:9}
@@ -337,7 +338,13 @@ export class Stage {
    case 'wake':
     this.actors=[...this.thrown];this.environment='temple';this.smoke=.07;this.fallen=true
     h.yaw=west;place(h,{x:-22.27,y:9,z:-41.8})
-    for(const a of this.actors){a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35}
+    for(const a of this.actors){
+      // Only the return tableau needs the space taken up by the fallen
+      // casting and spilled ash. Keep all original throws and retries.
+      const rest=returnSpots[a.slot]
+      if(rest)place(a,{x:furnace.x+rest[0],z:furnace.z+rest[1],y:9})
+      a.flight=null;waiting(a,'roll',1.7);a.t=(a.id%5)*.35
+    }
     this.elder=this.actor('elder',abbotAt(0).x,-44,PI/2,1,'elder',9.015)
     waiting(this.elder,'idle')
     h.face='shock';waiting(h,'stop',2.3);h.t=h.duration;this.emit('quiet');break
