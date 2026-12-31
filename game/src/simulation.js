@@ -1,5 +1,6 @@
 import {syncGuard,tactics,monkStep,guardStrike,soldierStep} from './tactics.js'
-import {origin} from '../../pavilion/src/terrace.js'
+import {origin,underRoof} from '../../pavilion/src/terrace.js'
+import {clear} from '../../pavilion/src/route.js'
 import {abbotAt} from '../../pavilion/src/wake.js'
 
 // Authored opening choreography is local to the four original pillars.
@@ -37,6 +38,61 @@ const paths={
 }
 const sentries=[[6.2,-32.9],[9,-33.7]]
 const downTrail=[[4.76,-18.89],[3.87,-16.9],[3.51,-15.88],[3.38,-14],[4.49,-12],[5.11,-10],[5.11,-6],[5.4,-1.24],[6.1,2.08]]
+// Use the terrain survey directly. Stage faces -Z uphill while the scenery
+// uses north-positive metres. The guide's waypoints never constrain manual play.
+// Only the apron and the terrace east of the pavilion are open during
+// practice. The old jar and bench outside the eaves were removed in inkPavilion.
+const eave={x:innX+4.35,z:innZ-1.64}
+function walkable(phase,x,z){
+  const n=-z
+  if(phase==='learn'){
+    if(n< -4.65||n>5.65||x< -6.35)return false
+    if(x<eave.x)return z>=eave.z
+  }
+  if(phase==='enter'){
+    // A clear doorway between the two plinths leads onto the combat floor.
+    if(x> -7.9||Math.abs(n-44)>7.4)return false
+  }else{
+    if(x< -7.9||underRoof(x,n,.22))return false
+    if(phase==='trail'&&n>=27&&x<areas.scouts[0])return false
+  }
+  return clear(x,n)
+}
+
+function slide(phase,h,dx,dz){
+  const steps=Math.ceil(Math.hypot(dx,dz)/.045)
+  if(!steps)return
+  dx/=steps;dz/=steps
+  for(let i=0;i<steps;i++){
+    if(walkable(phase,h.x+dx,h.z+dz)){h.x+=dx;h.z+=dz}
+    else{
+      if(walkable(phase,h.x+dx,h.z))h.x+=dx
+      if(walkable(phase,h.x,h.z+dz))h.z+=dz
+    }
+  }
+}
+
+// Match the five stair runs and the short flight below the terrace.
+// Keep the two uneven landings exactly at their nominal level: world.js
+// samples the actual soil and paving there, for the body and shoes separately.
+function walkHeight(h){
+  const n=-h.z
+  let d,base,length=4,uphill=Math.PI
+  if((n>=41&&h.x<12.82)||(n>=39.5&&h.x<=8.5)||(n>34&&h.x<=-2.86)){
+    uphill=-Math.PI/2
+    if(h.x>7){base=4.5;d=12.5-h.x}
+    else{base=6;d=5.5-h.x;length=8}
+  }else if(n>32){base=3;d=n-37}
+  else if(n>17){base=1.5;d=n-23}
+  else if(n>0){base=0;d=n-6}
+  else{base=-1.5;d=n+9}
+  h.y=base+.375*clamp(d,0,length)
+  // Project ankle offsets along the world stair axis even when walking
+  // across a tread or turning to head downhill.
+  const angle=uphill-h.yaw
+  h.stair=d>=-.8&&d<=length+.6?{d,length,across:Math.sin(angle),along:Math.cos(angle)}:null
+  h.slope=d>=0&&d<=length?.375:0
+}
 function stairAt(h,phase){
   const d=phase==='trail'?-h.z-(h.z> -17?6:23):phase==='bend'?(h.z> -42.4?-h.z-37:12.5-h.x):5.5-h.x
   const length=phase==='ascent'||phase==='gate'?8:4
@@ -190,6 +246,7 @@ const drinking=5.4
 const checkpoint={scouts:'scouts',help:'help',gods:'gods',court1:'court1',court2:'court2',army1:'army1',army2:'army2',duel:'duel'}
 export class Stage {
  constructor(){
+  this.freePractice=this.approaching=false
   this.time=0;this.phase='intro';this.elapsed=0;this.environment='mountain'
   this.door=0;this.smoke=0;this.dust=0;this.broken=0;this.fallen=false
   this.serial=0;this.events=[];this.actors=[];this.hits=0;this.punches=0;this.kills=0;this.throws=0
@@ -269,6 +326,7 @@ export class Stage {
   }
  }
  go(phase){
+  this.freePractice=this.approaching=false
   this.phase=phase;this.elapsed=0;this.lock=null;this.buffer=null;this.beat=0
   this.emit('phase',{phase})
   const h=this.hero
@@ -327,7 +385,7 @@ export class Stage {
    }
    case 'bend':this.actors=[];break
    case 'gate':h.yaw=west;this.gateCast();this.shutAt=null;break
-   case 'awaken':h.yaw=west;this.braced=false;waiting(h,'walk',.79);break
+   case 'awaken':this.approach={x:h.x,z:h.z};h.yaw=west;this.braced=false;waiting(h,'walk',.79);break
    case 'gods':for(const a of this.actors){a.flag='enemy';waiting(a,'idle');a.cooldown=a.kind==='red'?.52:1.54}break
    case 'ram':this.actors=[];this.courtCast();h.yaw=west;waiting(h,'ram',1.38);break
    case 'enter':this.door=0;this.environment='temple';this.smoke=.11;break
@@ -503,9 +561,17 @@ export class Stage {
    if(this.duelFinish)return
    if(key==='lock'){
      if(this.phase==='learn'){
-       if(this.beat===6&&free(h)){
-         this.beat=7;this.lock='column';this.buffer=null
-         this.lockTime=this.time;this.emit('postLock',post)
+       if(this.beat===6&&free(h)&&!this.approaching){
+         const goal=practice[6]
+         if(!this.freePractice||dist(h,goal)<1e-6)this.lockColumn()
+         else{
+           // A straight approach can cut across the pavilion's southeast
+           // corner. Turn there only if the segment would cross the eaves.
+           const around=h.z<eave.z&&mix(h.x,goal.x,(eave.z-h.z)/(goal.z-h.z))<eave.x
+           this.practiceTarget=around?eave:goal
+           this.approaching=true
+           h.lessonHold=null
+         }
        }
      }else this.cycle()
      return
@@ -592,6 +658,12 @@ export class Stage {
   if(!box)return
   if(this.environment==='temple')separate(a,furnace,.93)
   a.x=clamp(a.x,box[0],box[1]);a.z=clamp(a.z,box[2],box[3])
+  // Trim the corners that intersect the pine and the retaining stones.
+  // A fight may end here, so the next step must still have ground under it.
+  if((this.phase==='scouts'||this.phase==='help')&&!clear(a.x,-a.z)){
+    if(a.z> -30)a.z=-28.34
+    else if(a.x<4.5)while(a.x<4.5&&!clear(a.x,-a.z))a.x+=.01
+  }
  }
  stagger(a,contact){
    if(!this.lock)this.lock=a.id
@@ -1118,7 +1190,11 @@ export class Stage {
     let forward=advanceFor(name,reach,u,timing)+(aim?.extra||0)*smooth(u/timing)
     if(learn){
       const i=this.lessonStep
-      if(i>=0){
+      if(this.freePractice){
+        const step=forward-h.prev
+        slide('learn',h,step*Math.sin(h.yaw),step*Math.cos(h.yaw))
+        h.prev=forward
+      }else if(i>=0){
         const a=practice[i],b=practice[i+1],k=forward/reach
         h.x=mix(a.x,b.x,k);h.z=mix(a.z,b.z,k)
         h.yaw=mix(lessonYaw[i],lessonYaw[i+1],smooth((u-.61)/.39))
@@ -1176,7 +1252,7 @@ export class Stage {
     if(h.t>=h.duration)waiting(h,'idle')
    }else{
     const charging=h.action==='charge'
-    if(learn&&!charging)return
+    if(learn&&!charging)return this.practiceWalk(dt,input)
     if(!learn&&!charging&&this.time>h.until)h.combo=0
     if(charging){
      h.charge=clamp(h.t/.47)
@@ -1230,6 +1306,36 @@ export class Stage {
    const next={help:'bend',court1:'court2',army1:'army2',army2:'rival'}[this.phase]
    if(next)this.go(next)
  }
+ lockColumn(){
+   const h=this.hero
+   this.approaching=false
+   if(this.freePractice){
+     h.yaw=lessonYaw[6];h.forward=h.lateral=h.speed=0
+     waiting(h,'idle')
+   }
+   this.beat=7;this.lock='column';this.buffer=null
+   this.lockTime=this.time;this.emit('postLock',post)
+ }
+ practiceWalk(dt,input){
+   if(this.beat>=7)return
+   const h=this.hero
+   if(input.free===true&&Math.hypot(input.x,input.z)>.08){
+     this.approaching=false
+     this.freePractice=true
+     h.lessonHold=null
+     this.walk(dt,input)
+   }else if(this.approaching){
+     const point=this.practiceTarget,goal=practice[6]
+     const aim=point===goal&&dist(h,goal)<.52?lessonYaw[6]:look(h,point)
+     face(h,aim,dt)
+     if(h.action!=='walk')waiting(h,'walk',.79)
+     h.speed=h.forward=2.8;h.lateral=0
+     if(move(h,point.x,point.z,dt*h.speed)){
+       if(point===goal)this.lockColumn()
+       else this.practiceTarget=goal
+     }
+   }else if(h.action==='walk')this.walk(dt,{})
+ }
  skipPractice(){
    if(!['drink','learn'].includes(this.phase))return
    if(this.phase==='drink')this.go('learn')
@@ -1240,7 +1346,7 @@ export class Stage {
    }
    this.hero.practicing=false;this.hero.lessonHold=this.hero.lessonPose=null
    this.beat=6;this.lessonStep=-1
-   Object.assign(this.hero,practice[6],{yaw:lessonYaw[6]})
+   if(!this.freePractice)Object.assign(this.hero,practice[6],{yaw:lessonYaw[6]})
  }
  leaveSeat(t,dt){
    const h=this.hero
@@ -1260,7 +1366,7 @@ export class Stage {
    face(h,mix(heading,lessonYaw[0],smooth((time-2)/.27)),dt*.37)
    if(time>=2.35)this.go('learn')
  }
- hillside(dt){
+ hillside(dt,manual=false){
    const h=this.hero
    if(!this.passing&&h.z<=-3){
      this.emit('woodStep',{distance:12})
@@ -1282,7 +1388,7 @@ export class Stage {
        this.emit('woodStep',{distance:d,behind:a.z>h.z});a.foot+=.434
      }
    }
-   if(h.z<=-14){
+   if(h.z<=(manual?-13:-14)||this.actors.some(a=>a.flag==='sentry'&&a.descent>0)){
      for(const [i,[x,z]] of sentries.entries()){
        const a=this.actors.find(b=>b.flag==='sentry'&&b.trailSlot===i)
        const from=13.48+i*.95,top=-41.16-i*1.34
@@ -1332,7 +1438,53 @@ export class Stage {
      Object.assign(this,{node,path,travelled});Object.assign(h,step)
    }
  }
+ walk(dt,input){
+   const h=this.hero,phase=this.phase
+   const vx=input.x||0,vz=input.z||0,mag=Math.hypot(vx,vz)
+   const startX=h.x,startZ=h.z
+   if(mag>.08){
+     const rate=2.8*dt/Math.max(mag,1)
+     slide(phase,h,vx*rate,vz*rate)
+   }
+   const moved=Math.hypot(h.x-startX,h.z-startZ)
+   h.speed=h.forward=dt?moved/dt:0;h.lateral=0
+   this.travelled+=moved
+   const walking=h.speed>.015
+   if(walking)face(h,Math.atan2(h.x-startX,h.z-startZ),dt)
+   const action=walking?'walk':'idle'
+   if(h.action!==action)waiting(h,action,walking?.79:1)
+ }
+ roam(dt,input){
+   const h=this.hero,phase=this.phase
+   this.walk(dt,input)
+   walkHeight(h)
+
+   // Crossing a landing advances the story regardless of the path taken
+   // there. Backtracking must not re-spawn a defeated patrol or open a gate.
+   if(phase==='trail'){
+     this.hillside(dt,true)
+     if(h.z<=-28.15)this.go('scouts')
+   }else if(phase==='bend'){
+     if(h.z< -35)this.gateCast()
+     if(h.z< -41&&h.x<=7.6)this.go('gate')
+   }else if(phase==='ascent'){
+     if(h.x<=-4.2&&Math.abs(h.z+44)<=2.15)this.go('awaken')
+   }else if(phase==='enter'){
+     const k=smooth((-h.x-9.21)/6.83)
+     for(const a of this.actors){
+       if(a.flag==='forming'){
+         const x=a.mark.x-3.1*(1-k)
+         const walking=x>a.x+1e-5
+         if(a.action!==(walking?'walk':'idle'))waiting(a,walking?'walk':'idle')
+         if(walking){a.x=x;a.z=a.mark.z-.32*(1-k)}
+       }
+       a.t+=dt
+     }
+     if(h.x<=-16.6)this.go('court1')
+   }
+ }
  follow(dt,input){
+   if(input.free===true){this.roam(dt,input);return}
    if(this.phase==='ascent'&&this.node>=this.path.length){this.go('awaken');return}
    const h=this.hero,pt=this.path[this.node],old=this.path[this.node-1]
    if(this.phase==='trail')this.hillside(dt)
@@ -1390,7 +1542,8 @@ export class Stage {
     case 'awaken':{
      const blue=this.actors.find(a=>a.kind==='blue')
      const walk=smooth(t/1.12),turning=smooth((t-2.51)/.66),back=smooth((t-6.36)/1.05)
-     h.x=-4.2-3.34*walk+2.05*back;h.z=-44-2.68*smooth((t-4.21)/1.03)+2.68*back
+     h.x=mix(this.approach.x,-7.54,walk)+2.05*back
+     h.z=mix(this.approach.z,-44,walk)-2.68*smooth((t-4.21)/1.03)+2.68*back
      h.yaw=west+turning*(-1.05+.43*smooth((t-4.21)/1.03))*(1-back)
      const action=t<1.12?'walk':t<1.8?'punch':t<2.55?'hook':t<4.21?'taunt':t<5.24?'walk':t<5.78?'idle':t<6.36?'guard':t<7.4?'walk':'idle'
      if(h.action!==action)waiting(h,action,action==='taunt'?1.66:action==='guard'?.58:.69)

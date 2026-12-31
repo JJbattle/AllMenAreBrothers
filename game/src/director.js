@@ -20,8 +20,37 @@ export function director(camera, model){
    impact=e.type==='clasp'?.064:e.type==='brace'?.045:.024;epoch=0
   }
  }
- function update(s,dt){
+ // Keep manual rotation in world space. Turning the player, locking a new
+ // target and playing a cutaway must not rotate the player's viewing axis.
+ let free=null,canTurn=false,lessonPost=0,practiceYaw=north
+ function center(){free=null}
+ function beginOrbit(){
+  if(!canTurn)return false
+  if(!free){
+   const axis=camera.getWorldDirection(V())
+   // Preserve the existing view direction on the first drag. The new pivot
+   // slides from the previous composition to the player's upper body.
+   free={yaw:Math.atan2(axis.x,axis.z),tilt:Math.asin(clamp(-axis.y,-1,1)),
+    reach:clamp(position.distanceTo(focus),3.15,7.6),start:focus.clone(),lens,age:0}
+  }
+  return true
+ }
+ function turn(dx,dy){
+  if(!(dx||dy)||!beginOrbit())return
+  free.yaw+=dx*3.8/clamp(camera.aspect,.68,1.72)
+  free.tilt=clamp(free.tilt-dy*1.72,-.15,1.08)
+ }
+ function zoom(d){
+  if(!d||!beginOrbit())return
+  free.reach=clamp(free.reach*Math.exp(d),2.4,8.1)
+ }
+ function update(s,dt,manual=false){
   const h=s.hero,p=s.phase,t=s.elapsed
+  const practicing=p==='learn'&&s.freePractice&&!s.lock
+  const post=p==='learn'&&!practicing&&s.beat>=6?s.beat:0
+  if(!manual||p==='intro'||p==='break'||post&&post!==lessonPost)center()
+  lessonPost=post
+  canTurn=false
   // Let the kicked man's weight leave the ground before looking for the
   // next threat. On the final blow this also delays the cut to the escape.
   if(p==='wake'||p==='end'){
@@ -38,6 +67,9 @@ export function director(camera, model){
   const carrying=s.prisoner?.flight?s.prisoner:null
   const ringing=s.ring&&s.time-s.ring.time<.61
   const flight=carrying||((launched?.action==='fly'||p==='drums'||h.action==='throw'||ringing)?launched:null)
+  const road=manual&&(p==='trail'||p==='bend'||p==='ascent'||p==='gate')
+  canTurn=(road||p==='learn'||p==='enter'||s.fighting)&&!s.duelFinish&&!s.prisoner&&!flight
+  const orbiting=manual&&canTurn&&free
   let eye,aim,angle=42,shot=p,speed=7
   const move=(v,d,up,q=0)=>v.clone().addScaledVector(forward(h.yaw),d).addScaledVector(forward(h.yaw+Math.PI/2),q).add(V(0,up,0))
   const head=model.point('head')
@@ -47,7 +79,17 @@ export function director(camera, model){
   const closeFace=(name,k,side)=>{
    shot=name;eye=move(head,1.41-k*.26,.06,side);aim=head.clone().add(V(0,-.055,0));angle=31;speed=13
   }
-  if(p==='intro'||p==='drink'&&t<.46){
+  if(orbiting){
+   shot='orbit'
+   const {yaw,tilt,reach}=free
+   if(previous!=='orbit'&&free.age>0)free.age=1
+   free.age+=dt
+   const settle=reduce?1:smooth(free.age/.22)
+   aim=free.start.clone().lerp(P(h,1.16),settle)
+   eye=aim.clone().addScaledVector(forward(yaw),-reach*Math.cos(tilt))
+   eye.y+=reach*Math.sin(tilt)
+   angle=mix(free.lens,49+10*clamp((1.27-camera.aspect)*1.2),settle)
+  }else if(p==='intro'||p==='drink'&&t<.46){
    // Keep the original valley bearing. Leave the left third for the book title.
    shot='view'
    const narrow=smooth((1.61-camera.aspect)/1.1)
@@ -61,6 +103,16 @@ export function director(camera, model){
    const rise=smooth((t-3)/1.18)
    eye=local(-1.5-.58*rise,1.43+.56*m,-1.91+.48*m)
    aim=P(h,1.1+.09*m-.33*rise);angle=39+6*m
+  }else if(practicing){
+   shot='practice'
+   // Keep forward input continuous when stepping out of the fixed lesson.
+   if(previous!==shot){
+    practiceYaw=previous==='terrace'||previous==='sleeve'?
+      Math.atan2(focus.x-position.x,focus.z-position.z):north
+   }
+   aim=P(h,1.16)
+   eye=P(h,2.87).addScaledVector(forward(practiceYaw),-4.22)
+   angle=50
   }else if(p==='drink'||p==='learn'){
    const walk=p==='drink'
    const exit=walk?smooth((t-5.4)/2.2):1
@@ -85,7 +137,7 @@ export function director(camera, model){
    eye=local(-.30+1.1*tight-3.15*wide,1.72-.43*tight+1.59*wide,1.94-2.51*tight+4.26*wide)
    aim=local(3.53-.27*wide,1.08+.17*tight+.61*wide,-1.29-.41*tight-.46*wide)
    angle=37+5*wide;speed=13
-  }else if(patrol&&patrol.descent>.15&&patrol.descent<2.44){
+  }else if(!manual&&patrol&&patrol.descent>.15&&patrol.descent<2.44){
    // The spur hides the upper flight from the lower steps. One moving
    // insert shows both guards arriving, while the uphill input stays live.
    shot='patrol'
@@ -93,13 +145,21 @@ export function director(camera, model){
    eye=V(12.38-.76*k,4.21+.61*k,-34.12+2.14*k)
    aim=V(14-.44*k,5.37-1.31*k,-40.4+4.8*k)
    angle=37+5*k;speed=10
-  }else if(p==='trail'){
-   const turn=smooth((-h.z-1.5)/3.2),q=smooth((-h.z-.8)/5),r=smooth((-h.z-20)/6)
+  }else if(road?h.z> -27:p==='trail'){
+   shot='trail'
+   // From the terrace the steps lie across the screen. Keep the first
+   // flight in sight until we reach its foot. No steering is applied.
+   const turn=road?smooth((-h.z-4.28)/1.64):smooth((-h.z-1.5)/3.2)
+   const q=smooth((-h.z-.8)/5),r=smooth((-h.z-20)/6)
    const pass=smooth((-h.z-7.1)/3.8)*smooth((h.z+19.8)/3.8)
    const pitch=1-smooth((-h.z-8.6)/3)+smooth((-h.z-19)/3)
-   eye=P(h,2.55+r*.32-.28*pass).add(V(mix(-3.46,.15,turn)-.35*pass,0,mix(3.45,3.55,q)+.32*pass))
-   aim=P(h,1.13).add(V(1.4*(1-turn)-.65*pass+.77*smooth((-h.z-22)/3.1),.48*pitch*turn,-1.2-.7*turn))
+   eye=P(h,2.55+r*.32-.28*pass).add(V(mix(road?-4.11:-3.46,.15,turn)-.35*pass,0,mix(3.45,3.55,q)+.32*pass))
+   aim=P(h,1.13).add(V((road?2.14:1.4)*(1-turn)-.65*pass+.77*smooth((-h.z-22)/3.1),.48*pitch*turn,-1.2-.7*turn))
    angle=49;speed=9
+  }else if(manual&&(routing.length||entering&&!a)){
+   // NPC cutaways would take the player out of frame during free movement.
+   shot='landing';eye=P(h,3.04).add(V(-.85,0,4.1))
+   aim=P(h,1.1).add(V(.6,0,-.91));angle=51
   }else if(entering&&!a&&t<1.94){
    // Stay with the previous blow and recovery. Then lead the runner
    // to the outside of the stair where the three fresh men pass him.
@@ -122,15 +182,16 @@ export function director(camera, model){
    eye=mid.clone().add(V((-1.3+1.29*approach)*(1-.62*tall),2.37+span*.35,4.33+span*(.57+1.14*tall)))
    aim=mid.clone().add(V(.39*(1-approach)*(1-tall),.83,.16))
    angle=46;speed=7
-  }else if(p==='bend'){
+  }else if(road?(h.z> -40||h.x>8.5):p==='bend'){
+   shot='bend'
    const q=smooth((-h.z-40.8)/3.2)
    eye=P(h,2.84).add(V(3.2*q,0,3.48*(1-q)))
    aim=P(h,1.5).add(V(-2.4*q,.32,-2.2*(1-q)));angle=52;speed=9
-  }else if(p==='gate'&&t<.58){
+  }else if(!manual&&p==='gate'&&t<.58){
    // Keep the centre of the opening clear as the runners turn.
    shot='gate';eye=P(h,1.69).add(V(1.76,0,-.96))
    aim=V(-9,11.3,-44);angle=33-2*smooth(t/.58)
-  }else if(p==='gate'&&(s.shutAt===null||t-s.shutAt<.57)){
+  }else if(!manual&&p==='gate'&&(s.shutAt===null||t-s.shutAt<.57)){
    // Follow the last man through the opening. The rear hall stays
    // framed on the axis until the two leaves meet.
    shot='threshold'
@@ -138,11 +199,11 @@ export function director(camera, model){
    eye=V(-.4-2.79*k,10.32+.27*k,-44)
    aim=V(-9.9,10.94+.21*k,-44);angle=37+4*k;speed=15
    if(camera.aspect<1.12)angle+=12*clamp((1.12-camera.aspect)*1.38)
-  }else if(p==='gate'||p==='ascent'||p==='awaken'&&t<.44){
+  }else if(road||p==='gate'||p==='ascent'||p==='awaken'&&t<.44){
    shot='ascent'
    const rise=smooth((6-h.x)/9)
    eye=P(h,1.75+.38*rise).add(V(3.84,0,.5))
-   aim=V(-9.3,mix(11.9,11.18,rise),-44);angle=49+4*rise
+   aim=V(-9.3,mix(11.9,11.18,rise),road?h.z:-44);angle=49+4*rise
   }else if(p==='awaken'){
    if(t<2.85){
     shot='knocking';eye=V(-5.72,10.5,-40.6);aim=P(h,1.23);angle=42
@@ -372,8 +433,8 @@ export function director(camera, model){
   }
   // Horizontal space for the two fists and the opposing line in portrait.
   const tall=clamp((1.26-camera.aspect)*1.16)
-  if(tall&&shot!=='view'){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
-  if(tall&&['gods','leap','ascent'].includes(shot)){
+  if(tall&&!orbiting&&shot!=='view'){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
+  if(tall&&!road&&['gods','leap','ascent'].includes(shot)){
    aim.z=mix(aim.z,-44,tall);eye.z=mix(eye.z,-44,tall)
    eye.lerp(aim,-.47*tall);angle+=11*tall
   }
@@ -392,11 +453,11 @@ export function director(camera, model){
     eye.lerp(aim,-.32*tall)
     aim.x-=.17*tall
   }
-  if(s.environment==='temple'&&p!=='enter'){
+  if(!orbiting&&s.environment==='temple'&&p!=='enter'){
     eye.x=clamp(eye.x,-31.6,-13.1);eye.z=clamp(eye.z,-52,-36)
   }
   if(p==='ink'){eye.x=Math.max(eye.x,-7.82);eye.z=clamp(eye.z,-49.2,-38.8);impact=0}
-  const hardCut=shot!==previous||dt===0||p==='final'&&s.hitAge===0
+  const hardCut=orbiting||practicing||shot!==previous||dt===0||p==='final'&&s.hitAge===0
   const alpha=hardCut||p==='ink'?1:s.lag>0?0:1-Math.exp(-speed*dt)
   position.lerp(eye,alpha);focus.lerp(aim,alpha);lens=mix(lens,angle,alpha)
   previous=shot
@@ -411,5 +472,5 @@ export function director(camera, model){
   camera.updateProjectionMatrix()
   return shot
  }
- return {event,update}
+ return {event,update,turn,zoom,center,get orbiting(){return canTurn&&!!free}}
 }

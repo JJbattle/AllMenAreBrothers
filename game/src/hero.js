@@ -684,9 +684,9 @@ const lowerJar=[
 // stone just past the opposite heel strike. A moving root passes over
 // that planted foot. Swing clearance is measured against the treads.
 function stridePose(h,phase,dx,dz,trail=false) {
-  const {d=0,length=0}=trail&&h.stair||{};
+  const {d=0,length=0,across=0,along=1}=trail&&h.stair||{};
   const hill=length?ease(-.7,.35,d)*(1-ease(length-.5,length+.5,d)):0;
-  const floor=z=>length?.15*T.MathUtils.clamp(Math.ceil((d+z)/.4),0,length/.4)
+  const floor=(x,z)=>length?.15*T.MathUtils.clamp(Math.ceil((d+across*x+along*z)/.4),0,length/.4)
                         -.375*T.MathUtils.clamp(d,0,length):0;
   const angle=Math.PI*phase, side=Math.abs(dx), war=!trail&&h.war;
   const carry=Math.cos(angle+.08)*dz, lean=Math.sin(angle+.35);
@@ -723,9 +723,9 @@ function stridePose(h,phase,dx,dz,trail=false) {
     const pitch=(dz>0?37*toe-10*heel:9*heel-12*toe)*Math.abs(dz);
     const c=Math.cos(pitch*rad),sn=Math.sin(pitch*rad);
     const roll=(pitch>0?.227:-.116)*(1-c)+.108*sn;
-    const start=floor(z-2*s*dz),end=floor(z+2*(1-s)*dz);
+    const start=floor(x,z-2*s*dz),end=floor(x,z+2*(1-s)*dz);
     const lift=Math.sin(Math.PI*f)*(.078+.031*Math.abs(dz))+
-      Math.min(.18,end-start)*ease(0,.09,f)*(1-ease(.60,.94,f));
+      Math.min(.18,Math.abs(end-start))*ease(0,.09,f)*(1-ease(.60,.94,f));
     const level=start+s*(end-start)+lift+Math.max(.11*c-.116*sn,.11*c+.223*sn-.006);
     p[foot]=[x,level,z+roll];
     p[foot+'f']=[sign*(4+8*side),pitch,0];
@@ -735,15 +735,20 @@ function stridePose(h,phase,dx,dz,trail=false) {
 function trailPose(h,travel,moving) {
   const phase=travel/1.2;
   if(moving)return stridePose(h,phase,0,1.2,true);
-  const {d=0,length=0}=h.stair||{};
+  const {d=0,length=0,across=0,along=1}=h.stair||{};
   const hill=h.slope?1:0;
   const pose=at({hip:[-.035,.831+.044*hill,-.009],chest:[-12,7*hill-2,5],head:[2,-6-5*hill,-4]});
   for(const key of ['r','l']){
     const sign=key==='r'?-1:1;
-    const z=length&&d>-.43&&d<length+.4?.116+.4*Math.round((d-.116)/.4)-d:
-      sign*(Math.cos(phase*Math.PI)>0?-.2:.2);
-    const top=.15*T.MathUtils.clamp(Math.ceil((d+z)/.4),0,length/.4);
-    pose[key]=[sign*.271,.11+top-.375*T.MathUtils.clamp(d,0,length),z];
+    // Snap each sole to a tread in stair coordinates, not the facing axis.
+    let x=sign*.271,z=sign*(Math.cos(phase*Math.PI)>0?-.2:.2);
+    if(length&&d>-.43&&d<length+.4){
+      const u=d+across*x,center=.2-.084*along;
+      const shift=center+.4*Math.round((u-center)/.4)-u;
+      x+=shift*across;z=shift*along;
+    }
+    const top=.15*T.MathUtils.clamp(Math.ceil((d+across*x+along*z)/.4),0,length/.4);
+    pose[key]=[x,.11+top-.375*T.MathUtils.clamp(d,0,length),z];
     pose[key+'f']=[6*sign,0,0];
   }
   return pose;
@@ -753,11 +758,11 @@ function trailPose(h,travel,moving) {
 // Blending the two knee angles directly can drag a shoe through a riser.
 function settleTrail(h,from,to,w) {
   const pose=mix(from,to,w);
-  const {d=0,length=0}=h.stair||{};
+  const {d=0,length=0,across=0,along=1}=h.stair||{};
   // Lift before the riser reaches the actual sole edge. Rounding the
   // toe up to the next stone would pop a resting ankle up by 15 cm.
-  const support=z=>{
-    const q=(d+z)/.4,f=Math.floor(q);
+  const support=(x,z)=>{
+    const q=(d+across*x+along*z)/.4,f=Math.floor(q);
     return .15*T.MathUtils.clamp(f+ease(.923,1,q-f),0,length/.4)
       -.375*T.MathUtils.clamp(d,0,length);
   };
@@ -767,8 +772,8 @@ function settleTrail(h,from,to,w) {
     const move=Math.abs(from[side][2]-to[side][2]);
     foot[1]+=Math.min(.212,move*.51)*Math.sin(Math.PI*w);
     const base=foot[2]-.11*s;
-    const heel= support(base-.116*c)+.11*c-.116*s;
-    const toe= support(base+.223*c)+.11*c+.223*s-.006;
+    const heel= support(foot[0],base-.116*c)+.11*c-.116*s;
+    const toe= support(foot[0],base+.223*c)+.11*c+.223*s-.006;
     foot[1]=Math.max(foot[1],heel,toe);
   }
   return pose;

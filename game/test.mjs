@@ -237,7 +237,120 @@ function checkNearest(hz){
   assert.ok(switches&&unlocked&&offTurn)
   console.log(hz+' Hz: '+guarded+' guarding frames, '+switches+' distance changes, '+unlocked+' while locked elsewhere')
 }
+function checkPracticeWalk(hz){
+  const s=new Stage(),h=s.hero
+  const step=(x=0,z=0)=>s.step(1/hz,{free:true,x,z})
+  const walk=(x,z,seconds)=>{for(let j=0;j<hz*seconds;j++)step(x,z);step()}
+  s.start()
+  for(let i=0;i<9*hz&&s.phase==='drink';i++)step()
+  assert.equal(s.phase,'learn')
+  assert.equal(s.freePractice,false)
+  walk(1,0,1)
+  assert.ok(s.freePractice&&h.x> -2&&h.x< -1.9)
+  for(let i=0;i<6;i++){
+    const start={x:h.x,z:h.z}
+    s.press(i===4?'kick':'attack')
+    if(i===5)for(let j=0;j<hz/2;j++)step()
+    s.release()
+    for(let j=0;j<2*hz&&s.beat===i;j++)step()
+    assert.equal(s.beat,i+1)
+    assert.ok(h.x>start.x+.5&&Math.abs(start.z-h.z)<.01,'strike from the new stance')
+  }
+  walk(-1,0,1.1);walk(0,-1,3);walk(-1,0,1)
+  assert.ok(h.x>=-.901&&h.x<-.8&&h.z>=-5.65&&h.z< -5.5,'east side of the pavilion')
+  s.press('lock');step()
+  assert.ok(s.approaching&&!s.lock)
+  step(1,0)
+  assert.ok(!s.approaching&&!s.lock)
+  s.press('lock');s.press('attack')
+  assert.equal(s.phase,'learn')
+  for(let i=0;i<5*hz&&s.approaching;i++){
+    const prev={x:h.x,z:h.z}
+    step()
+    assert.ok(dist(prev,h)<=2.8/hz+.0001&&!underRoof(h.x,-h.z,.3),'walk around the post')
+  }
+  assert.equal(s.lock,'column')
+  assert.equal(s.events.filter(e=>e.type==='postLock').length,1)
+  const locked={x:h.x,z:h.z}
+  step(1,0)
+  assert.equal(dist(locked,h),0)
+  s.press('attack');step()
+  assert.equal(s.phase,'break')
+  assert.ok(!s.freePractice&&dist(locked,h)<.001)
+  // Skipping should leave a freely positioned hero where he is.
+  s.go('learn');walk(-1,0,1)
+  const atEdge={x:h.x,z:h.z}
+  s.press('attack')
+  for(let j=0;j<hz;j++)step()
+  assert.ok(h.x>=-6.35&&dist(h,atEdge)<.05,'strike at the cliff edge')
+  s.skipPractice()
+  assert.ok(dist(h,atEdge)<.05)
+  s.press('lock')
+  for(let i=0;i<3*hz&&s.approaching;i++)step()
+  assert.equal(s.lock,'column')
+  const skip=new Stage()
+  skip.start();skip.skipPractice()
+  skip.step(1/hz,{free:true,x:1})
+  assert.ok(skip.freePractice&&skip.hero.x>locked.x)
+}
+function checkRoam(hz){
+  const s=new Stage(),h=s.hero
+  const step=(x,z)=>s.step(1/hz,{free:true,x,z})
+  const to=(x,z)=>{
+    const phase=s.phase
+    for(let i=0;phase===s.phase;i++){
+      const d=dist(h,{x,z})
+      if(d<.1)return
+      assert.ok(i<12*hz,phase+' blocked going to '+[x,z]+' from '+[h.x,h.z])
+      const prev={x:h.x,z:h.z,y:h.y}
+      step((x-h.x)/d,(z-h.z)/d)
+      assert.ok(dist(h,prev)<=2.8/hz+.0001,'manual movement must be speed limited')
+      assert.ok(Math.abs(h.y-prev.y)<=1.06/hz,'stairs must not teleport')
+    }
+  }
+  s.start();s.skipPractice();s.press('lock');s.press('attack')
+  for(let i=0;i<3*hz&&s.phase==='break';i++)step(0,0)
+  assert.equal(s.phase,'trail')
+  to(0,1.5);to(6,1.5);to(6,-8)
+  assert.ok(h.y>.69&&h.y<.81)
+  to(6,-5)
+  assert.equal(h.y,0)
+  to(6,-14);to(3.45,-14)
+  for(let i=0;i<hz;i++)step(-1,0)
+  assert.ok(h.x>=2&&h.x<2.2,'slope edge')
+  const parked=[h.x,h.z,h.y]
+  for(let i=0;i<hz;i++)s.step(1/hz,{free:true,forward:true})
+  assert.deepEqual([h.x,h.z,h.y],parked)
+  assert.equal(h.speed,0)
+  to(5.8,-14);to(5.8,-24);to(5.8,-29)
+  assert.equal(s.phase,'scouts')
+  assert.ok(s.actors.every(a=>a.y===3&&a.z<=-32))
+  // Combat is covered by play(). Exercise the freely chosen route between bouts.
+  s.go('bend')
+  to(14,-33.5);to(12.7,-36);to(12.7,-40);to(14,-44);to(7,-44)
+  assert.equal(s.phase,'gate')
+  to(0,-44)
+  assert.equal(s.phase,'ascent')
+  const climb=h.y
+  to(3,-44)
+  assert.ok(h.y<climb-.8)
+  to(0,-46.5);to(-5,-46.5);to(-5,-44)
+  assert.equal(s.phase,'awaken')
+  const start={x:h.x,z:h.z}
+  step(0,0)
+  assert.ok(dist(start,h)<.05,'walk into the knock from the arrival point')
+  h.x=-7.05;h.z=-44;s.go('ram')
+  for(let i=0;i<3*hz&&s.phase==='ram';i++)step(0,0)
+  assert.equal(s.phase,'enter')
+  for(let i=0;i<hz;i++)step(0,-1)
+  assert.ok(h.z>=-45.5&&h.z< -45.35,'doorway collision')
+  to(-13.5,-44);to(-13.5,-47);to(-14.5,-47);to(-16.8,-47)
+  assert.equal(s.phase,'court1')
+  assert.ok(h.z< -46.8)
+}
 for(const hz of [30,60,120]){
+  checkPracticeWalk(hz)
+  checkRoam(hz)
   checkNearest(hz)
   checkTiming(hz)
   if(hz!==60)play(null,hz)

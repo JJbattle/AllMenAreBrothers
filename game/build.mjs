@@ -24,7 +24,7 @@ const imports={
   [utils]:utilsURI,
   'three/addons/utils/BufferGeometryUtils.js':utilsURI
 }
-for(const name of ['simulation','world','hero','impact','cast','fx','audio','director','song','entrances','memory']){
+for(const name of ['simulation','world','hero','impact','cast','fx','audio','director','song','entrances','memory','updates','look']){
   const entry='src/'+name+'.js'
   const result=await build({
     absWorkingDir:fileURLToPath(local('.')),entryPoints:[entry],format:'esm',target:'es2022',
@@ -45,9 +45,22 @@ const assets={
   scenery:'wutai-ink-c',
   glb:read('private/GreyRobe.glb').toString('base64')
 }
-const page=text('shell.html')
+// Keep the private host address with the local build inputs.
+const host=process.env.WUTAI_SITE_URL||(existsSync(local('private/site.txt'))&&text('private/site.txt').trim())
+if(!host)throw Error('请设置 WUTAI_SITE_URL 或在 game/private/site.txt 中填写站点根地址')
+const target=new URL(host)
+if(target.protocol!=='https:'||target.pathname!=='/'||target.username||target.password||target.search||target.hash)throw Error('请输入无参数的 HTTPS 站点根地址')
+const home=target.href
+const version=Number(process.argv.find(x=>x.startsWith('--version='))?.slice(10)??JSON.parse(text('baseline.json')).siteVersion)
+if(!Number.isSafeInteger(version)||version<1)throw Error('Pass --version=<release number>')
+const page=text('shell.html').replace(/\r\n/g,'\n')
+  .replace('__VERSION__',String(version)).replace('__HOME__',home)
   .replace('__WUTAI_IMPORTS__',()=>JSON.stringify({imports}))
   .replace('__WUTAI_DATA__',()=>JSON.stringify(assets).replace(/<\/script/gi,'<\\/script'))
 mkdirSync(local('dist/'),{recursive:true})
 writeFileSync(local('dist/index.html'),page)
-console.log('game/dist/index.html',Buffer.byteLength(page),createHash('sha256').update(page).digest('hex'))
+const release={game:'wutai-grey',version,bytes:Buffer.byteLength(page),sha256:createHash('sha256').update(page).digest('hex')}
+mkdirSync(local('dist/play/'),{recursive:true})
+writeFileSync(local('dist/play/index.html'),text('play.html').replace(/\r\n/g,'\n').replace('__HOME__',home))
+writeFileSync(local('dist/version.json'),JSON.stringify(release)+'\n')
+console.log('game/dist/index.html',release)

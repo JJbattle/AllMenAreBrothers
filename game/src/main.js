@@ -11,6 +11,8 @@ import {createSong} from 'app/song.js'
 import {makeEntrances} from 'app/entrances.js'
 import {createMemory,blinkAmount} from 'app/memory.js'
 import {director} from 'app/director.js'
+import {watchRelease} from 'app/updates.js'
+import {bindLook} from 'app/look.js'
 
 const $=id=>document.getElementById(id)
 const assets=JSON.parse($('data').textContent);$('data').remove()
@@ -128,6 +130,10 @@ function updateActors(dt){
 const pressed=new Set(),stick={x:0,y:0}
 let sound=true,paused=false,auto=false,manualClock=false,shot='',short=0,flash=0,hitTint='',stone=0
 const command={KeyJ:'attack',Space:'attack',KeyK:'kick',KeyL:'guard',KeyQ:'lock',Enter:'attack'}
+const checkAtHome=watchRelease({
+ cover:$('checkUpdate'),menu:$('updateNow'),pause:$('pause'),
+ home:document.documentElement.dataset.home,canRestart:()=>stage.phase==='intro'
+})
 const opening=()=>{audio.unlock();song.unlock(audio.context);stage.start()}
 function takeOver(){
  if(!auto)return
@@ -135,6 +141,7 @@ function takeOver(){
  if(stage.chargeHeld)stage.cancelHold()
 }
 function clearMovement(){
+ lookControls.clear()
  pressed.clear();stick.x=stick.y=0
  joystick.firstElementChild.style.transform=''
 }
@@ -145,9 +152,9 @@ function pause(set){
  hud()
 }
 function reset(){
- audio.stopVoices();song.reset()
+ audio.stopVoices();song.reset();lookControls.center()
  paused=auto=false;audio.pause(false);Object.assign(stage,new Stage());clearMovement();short=flash=stone=0
- advance(0);paint()
+ advance(0);paint();checkAtHome()
 }
 function act(key){
  if(paused)return
@@ -168,6 +175,7 @@ $('sound').onclick=()=>{
 }
 $('pause').onclick=()=>pause(!paused)
 addEventListener('keydown',e=>{
+ if(e.target instanceof HTMLButtonElement&&['Space','Enter'].includes(e.code))return
  if(e.code==='Escape'||e.code==='KeyP'){if(!e.repeat)pause(!paused);return}
  if(paused)return
  if(e.code in command||e.code.startsWith('Arrow'))e.preventDefault()
@@ -195,13 +203,10 @@ function drag(e){
 joystick.onpointerdown=e=>{takeOver();joystick.setPointerCapture(e.pointerId);drag(e)}
 joystick.onpointermove=drag
 joystick.onlostpointercapture=()=>{stick.x=stick.y=0;joystick.firstElementChild.style.transform=''}
-$('ui').onpointerdown=e=>{
- if(e.target!==$('ui')||paused||stage.phase==='intro'||!['learn','final',...fights,...tracks].includes(stage.phase))return
- e.target.setPointerCapture(e.pointerId)
- if(tracks.includes(stage.phase)){takeOver();pressed.add('ahead');return}
- act(e.button===2?'kick':'attack')
-}
-$('ui').onlostpointercapture=e=>{if(e.target===$('ui')){pressed.delete('ahead');stage.release()}}
+const lookControls=bindLook({
+ area:$('ui'),reset:$('centerView'),film,stage,takeOver,act,
+ enabled:()=>!paused&&!stage.duelFinish&&(stage.fighting||tracks.includes(stage.phase)||['learn','final'].includes(stage.phase))
+})
 document.oncontextmenu=e=>e.preventDefault()
 function input(){
  const includes=(...keys)=>keys.some(k=>pressed.has(k))
@@ -209,7 +214,7 @@ function input(){
  const iy=Number(includes('KeyW','ArrowUp'))-Number(includes('KeyS','ArrowDown'))-stick.y
  const len=Math.max(1,Math.hypot(ix,iy))
  const f=camera.getWorldDirection(new T.Vector3());f.y=0;f.normalize()
- return {x:(iy*f.x-ix*f.z)/len,z:(iy*f.z+ix*f.x)/len,guard:includes('guard','KeyL'),forward:iy>.08||auto||includes('ahead')}
+ return {x:(iy*f.x-ix*f.z)/len,z:(iy*f.z+ix*f.x)/len,guard:includes('guard','KeyL'),free:!auto,forward:auto||iy>.08}
 }
 const rooms={
  learn:['壹','半山酒亭','太祖长拳'],trail:['贰','松阴山道','循山歌上山'],scouts:['贰','盘山石台','两僧拦路'],help:['贰','盘山石台','冲开援僧'],bend:['贰','盘山石台','沿右后石阶上行'],
@@ -222,7 +227,9 @@ const marker=new T.Vector3(post.x,post.y,post.z)
 function lessonHint(s){
  const fist=coarse?'「拳」':' J '
  const i=s.beat
- if(s.hero.action!=='idle'&&!s.chargeHeld)return ['右直拳','左摆拳','踏步','右冲拳','正蹬','斜摆拳'][i]||''
+ if(s.approaching)return coarse?'走向亭柱　推摇杆可停下':'走向亭柱　按方向键可停下'
+ if(i===6&&s.freePractice)return coarse?'点「锁柱」走近亭柱':'按 Q 走近并锁定亭柱'
+ if(!['idle','walk'].includes(s.hero.action)&&!s.chargeHeld)return ['右直拳','左摆拳','踏步','右冲拳','正蹬','斜摆拳'][i]||''
  if(i<4)return (i?'再点':'点')+fist+['打右直拳','接左摆拳','踏步震地','进身冲拳'][i]
  if(i===4)return coarse?'点「蹬」迎面蹬踹':'按 K 迎面蹬踹'
  if(i===5)return s.chargeHeld?(s.hero.charge>=.235?'松手，抡出去！':'把拳举高'):'按住'+fist+'举拳蓄力'
@@ -231,6 +238,7 @@ function lessonHint(s){
 }
 const nav=document.querySelector('nav')
 function hud(){
+ lookControls.refresh()
  const s=stage,p=s.phase,h=s.hero,t=s.elapsed,r=rooms[p],a=s.target
  const terminal=p==='end'||p==='defeat',intro=p==='intro',playing=p==='awaken'||!!r&&!s.duelFinish||p==='final'||p==='gate'
  $('cover').hidden=!intro;$('hud').hidden=!r||paused||!!s.duelFinish||p==='ascent'&&t<.18
@@ -239,12 +247,15 @@ function hud(){
  $('pad').classList.toggle('parry',p==='awaken')
  if(p==='awaken'&&(t<5.3||s.braced))$('pad').hidden=true
  $('pad').classList.toggle('practice',p==='learn')
+ $('pad').classList.toggle('locked',p==='learn'&&s.beat===7)
  $('pad').classList.toggle('climb',tracks.includes(p))
  $('skip').hidden=auto||paused||!(p==='drink'||p==='learn'&&s.beat<6)
- $('post').hidden=auto||paused||p!=='learn'||s.beat<6
+ $('post').hidden=auto||paused||p!=='learn'||s.beat<6||!!s.approaching
  if(!$('post').hidden){
    const q=marker.clone().project(camera)
-   $('post').style.left=(q.x+1)*50+'%';$('post').style.top=(1-q.y)*50+'%'
+   const dock=s.beat===6&&(s.freePractice||film.orbiting)||Math.abs(q.x)>.78||Math.abs(q.y)>.7||Math.abs(q.z)>1
+   $('post').classList.toggle('docked',dock&&s.beat===6)
+   $('post').style.left=dock?'50%':(q.x+1)*50+'%';$('post').style.top=dock?'68%':(1-q.y)*50+'%'
    $('post').classList.toggle('locked',s.beat===7)
    $('post').setAttribute('aria-label',s.beat===7?'出拳击柱':'锁定亭柱')
  }
@@ -269,7 +280,7 @@ function hud(){
  if(a&&s.fighting){$('enemy').firstElementChild.textContent=p.startsWith('court')?'知客僧':names[a.kind];$('enemy').style.setProperty('--pct',a.hp/a.max)}
  let hint='',line=''
  if(p==='learn')hint=lessonHint(s)
- if(tracks.includes(p)&&p!=='gate'&&!(p==='ascent'&&t<.18))hint=coarse?'向上推动摇杆':'按住 W 或鼠标左键前行'
+ if(tracks.includes(p)&&p!=='gate'&&t<5)hint=coarse?'左手摇杆移动　右手滑动转视角':'WASD 自由移动　拖动转视角　R 回正'
  if(s.fighting&&p==='scouts'&&t<5)hint=coarse?'按住拳蓄力，松开出击':'WASD 走位　J 拳　K 蹬　L 架　Q 换人'
  if(p==='help'&&t>2.6&&t<7)hint=coarse?'等收势再按「拳」接招':'收势时再按 J 接下一招'
  if(a?.kind==='monk'&&a.action==='guard')hint=coarse?'按「蹬」踹开横棍':'横棍招架　按 K 蹬开'
@@ -378,7 +389,7 @@ function resize(){
  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix()
 }
 resize()
-addEventListener('resize',()=>{resize();shot=film.update(stage,0);paint()})
+addEventListener('resize',()=>{resize();shot=film.update(stage,0,!auto);paint()})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();pause(true)})
 canvas.addEventListener('webglcontextrestored',()=>location.reload())
 
@@ -474,7 +485,7 @@ function advance(dt,controls){
  const clock=stage.time
  stage.step(dt,move||input());events()
  const delta=clamp(stage.time-clock,0,dt)
- updateActors(delta);shot=film.update(stage,dt)
+ updateActors(delta);shot=film.update(stage,dt,!auto)
  fx.update(stage,delta,camera);audio.update(stage,delta,hero.trailFoot)
  song.update(stage,delta);pigment.step(dt)
  short=Math.max(0,short-dt);stone=Math.max(0,stone-dt);flash=Math.max(0,flash-2.85*dt)
@@ -548,10 +559,11 @@ if(testing){
     })
   },
   project(x,y,z){return new T.Vector3(x,y,z).project(camera).toArray()},
+  view(){return {eye:camera.position.toArray(),forward:camera.getWorldDirection(new T.Vector3()).toArray(),auto}},
   state:stage,manual(v){manualClock=v},demo(v){auto=v}
  }
 }
 T.DefaultLoadingManager.onLoad=()=>{if(stage.phase==='intro')paint()}
-updateActors(.1);shot=film.update(stage,.1);paint()
+updateActors(.1);shot=film.update(stage,.1,!auto);paint()
 $('loader').hidden=true;$('ui').hidden=false
 requestAnimationFrame(tick)

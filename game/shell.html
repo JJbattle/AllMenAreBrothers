@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-version="__VERSION__" data-home="__HOME__">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#e8e1d0">
@@ -30,9 +30,12 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 #skip{width:auto;padding:0 .8em;border-radius:2em;font-size:14px}
 #post{position:absolute;width:60px;height:60px;transform:translate(-50%,-50%);display:grid;place-items:center;color:var(--ivory)}
 #post i{display:grid;place-items:center;width:25px;height:25px;transform:rotate(45deg);border:2px solid currentColor;box-shadow:0 0 4px #492a18,0 0 8px inset #5b3019a8;transition:transform .16s}
+#post.docked{width:88px;display:flex;gap:9px;justify-content:center;height:40px;background:#312f23cf;border:1px solid #fff8da9c;border-radius:3px}
+#post.docked i{width:15px;height:15px}
+#post.docked:after{content:"锁柱";font-size:16px}
 #post i:after{content:'';width:6px;height:6px;background:currentColor;box-shadow:0 0 3px #3e1a17}
 #post.locked i{background:#a72e19c9;transform:rotate(45deg) scale(.72)}
-#pad.practice #joystick,#pad.practice [data-key="guard"]{display:none}
+#pad.locked #joystick,#pad.practice [data-key="guard"]{display:none}
 #hud{position:absolute;top:max(22px,4vh,env(safe-area-inset-top));left:var(--margin);color:var(--ivory);text-shadow:0 1px 4px #111e19,0 0 11px #1d1a13;font-size:clamp(20px,2vw,31px)}
 #hud:before{content:"";position:absolute;z-index:-1;left:calc(0px - var(--margin));inset-block:-7vh -4vh;width:min(450px,68vw);background:radial-gradient(ellipse at top left,#191d1ada,transparent 69%);pointer-events:none}
 .chapterName{display:flex;align-items:center;gap:.63em;letter-spacing:.12em}
@@ -66,6 +69,27 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 
 #pad.parry>:not([data-key=kick]){display:none}
 #pad.parry [data-key=kick]{right:9%;bottom:14%;outline:2px solid #f5d796}
+#hud{pointer-events:none}
+.version{font:15px/1.5 var(--brush);min-height:38px;letter-spacing:.08em;color:#533d2d}
+#checkUpdate{position:absolute;bottom:max(2.7vh,env(safe-area-inset-bottom));left:clamp(30px,8vw,130px)}
+#updateNow{margin-top:1vh}
+#pause{position:relative}
+#pause.newVersion:after{content:"新";position:absolute;top:-7px;right:-7px;width:21px;line-height:21px;border-radius:50%;font-size:13px;color:#fff7de;background:var(--red)}
+#centerView{display:grid;place-items:center}
+#centerView svg{width:23px;height:23px}
+@media(max-aspect-ratio:4/5){
+ #checkUpdate{left:50%;transform:translateX(-50%);white-space:nowrap;bottom:max(1vh,env(safe-area-inset-bottom))}
+ #cover{padding-bottom:max(9vh,calc(env(safe-area-inset-bottom) + 54px))}
+ #hud{max-width:47vw}
+ #hint{bottom:max(24%,145px)}
+}
+@media(max-height:480px){
+ #cover{padding-bottom:26px}
+ #checkUpdate{bottom:0;font-size:14px}
+ #help{font-size:14px;line-height:1.32}
+ #updateNow{margin-top:0}
+ #modal .secondary{margin-top:0;min-height:34px}
+}
 </style>
 <script type="importmap">__WUTAI_IMPORTS__</script>
 </head>
@@ -78,6 +102,7 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
  <p class="chapter">花和尚大鬧五臺山</p>
  <button class="ink" id="begin">开坛饮酒</button>
  <button class="secondary" id="watch">观战演示</button>
+ <button class="version" id="checkUpdate" aria-live="polite"></button>
 </section>
 <section id="hud" hidden>
  <div class="chapterName"><span class="stamp" id="index"></span><span id="where"></span></div>
@@ -89,16 +114,17 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 <div id="charging" hidden><i></i></div>
 <div id="line" aria-live="polite"></div>
 <button id="post" hidden aria-label="锁定亭柱"><i></i></button>
-<nav><button id="skip" hidden>略过练拳</button><button id="sound" aria-label="音效开关">声</button><button id="pause" aria-label="暂停和操作说明">Ⅱ</button></nav>
+<nav><button id="skip" hidden>略过练拳</button><button id="centerView" hidden title="镜头回正（R）" aria-label="镜头回正"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/><path fill="currentColor" d="m12 8 3 7-3-1.6L9 15Z"/></svg></button><button id="sound" aria-label="音效开关">声</button><button id="pause" aria-label="暂停和操作说明">Ⅱ</button></nav>
 <div id="pad" hidden>
  <div id="joystick"><i></i></div>
  <button data-key="guard">架</button><button data-key="kick">蹬</button><button data-key="attack">拳</button>
 </div>
 <section id="modal" hidden>
  <h2 id="heading"></h2>
- <div id="help">行走 <b>W A S D</b>　　换人 <b>Q</b><br>出拳 <b>J</b>　　蹬踹 <b>K</b>　　架挡 <b>L</b><br>连点拳键，右拳、左摆、踏步、右冲。<br>按住当前一招蓄力，松开就打。<br>山路按住前进，交手时可自由走位。</div>
+ <div id="help">行走 <b>W A S D</b>　　换人 <b>Q</b><br>出拳 <b>J</b>　　蹬踹 <b>K</b>　　架挡 <b>L</b><br>连点拳键，右拳、左摆、踏步、右冲。<br>按住当前一招蓄力，松开就打。<br>摇杆移动，拖动画面转视角。<br>双指或滚轮缩放，点罗盘或按 R 回正。</div>
  <button id="resume" class="ink">继续</button>
  <button id="home" class="secondary">回到酒亭</button>
+ <button id="updateNow" class="version" aria-live="polite"></button>
 </section>
 </main>
 <script type="application/json" id="data">__WUTAI_DATA__</script>

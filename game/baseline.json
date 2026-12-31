@@ -1,9 +1,9 @@
 {
-  "id": "grey-song-recognition-20261231-r3",
-  "siteVersion": 27,
+  "id": "grey-song-mobile-20261231",
+  "siteVersion": 28,
   "entry": "dist/index.html",
-  "bytes": 17161320,
-  "sha256": "f253f41c84c25e6c47ebbff26e282a4e1f7b621aa6dbafabc90f26ce23b281cf",
+  "bytes": 17187135,
+  "sha256": "03602db7e3e5f02d00f05f00e15df09269f6ba30deb4c5f367692d435c3407f8",
   "assetSource": {
     "archive": "Wutai-Grey-Song.zip",
     "sha256": "c95cd87a7fa27beb89e1bbb32d4873836937ea3b759ea86d55552a7957f77b39",
@@ -12,12 +12,12 @@
     "landscape": "621d22aa540ab41bcb7866ef58562e6379155aa654ddb83292113ccfb0faf602"
   },
   "previous": {
-    "id": "grey-song-guard-20261230",
-    "siteVersion": 26,
-    "bytes": 16086520,
-    "sha256": "e9dce9ff67f1d19acf61e38dd37bec8452c5a810bb65c784ada869468750b7e1",
-    "git": "470855ecbe32dfdb72735551c587d26ced213fb6",
-    "siteSource": "61d63eda85b948f6acfa3e7df29c44a591e5e75e"
+    "id": "grey-song-recognition-20261231-r3",
+    "siteVersion": 27,
+    "bytes": 17161320,
+    "sha256": "f253f41c84c25e6c47ebbff26e282a4e1f7b621aa6dbafabc90f26ce23b281cf",
+    "git": "87edf05398f5be6e8b448dd6c05cd5fca6ec6702",
+    "siteSource": "b7f05e2e91fb6f7f859df8e6476449f5986e6b69"
   },
-  "siteSource": "b7f05e2e91fb6f7f859df8e6476449f5986e6b69"
+  "siteSource": "36120510b2d991b8d6889aaaef638d091c0fa92c"
 }

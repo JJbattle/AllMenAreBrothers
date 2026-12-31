@@ -2,6 +2,8 @@ import * as T from 'three'
 import {terrain} from '../../pavilion/src/land.js'
 import {valley} from '../../pavilion/src/valley.js'
 import {applyLandscape} from '../../pavilion/src/landscape.js'
+import {height} from '../../pavilion/src/route.js'
+import {origin} from '../../pavilion/src/terrace.js'
 import {soilHeight} from '../../pavilion/src/soil.js'
 import {trailContact,trailBody} from '../../pavilion/src/pathSurface.js'
 import {buildPavilion} from './inkPavilion.js'
@@ -85,6 +87,61 @@ export async function createWorld(scene,renderer,coarse) {
   field.setAtlas(applyLandscape(village,court.temple,field.root))
   scene.updateMatrixWorld(true)
   const ray=new T.Raycaster(),target=new T.Vector3(),hits=[]
+  // Match the temple's quarter-turn and the inn's post spacing. Query
+  // simple hulls so a phone never raycasts every lattice and roof tile.
+  const box=(x,y,z,w,h,d)=>new T.Box3().setFromCenterAndSize(
+    new T.Vector3(x,y,z),new T.Vector3(w,h,d))
+  const hall=[box(-10.5,14.61,-44,5.2,2.84,15.6),box(-34.5,11.45,-44,4.18,5.15,19.1),
+    box(-23.5,9.9,-41.8,.66,1.82,.66)]
+  const roof=box(origin.x+2,3.68,-origin.n-4,5.1,2.16,5.1),pavilion=[roof]
+  const shut=box(-8.5,11.1,-44,.24,4.2,4),open=[]
+  for(const side of [-1,1]){
+    hall.push(box(-10.5,11,-44+side*4.56,4.12,4.5,5.17),
+      box(-22.7,11.1,-44+side*9.38,20.4,4.9,1),
+      box(-12.4,10.4,-44+side*8.6,.3,3,3.3))
+    open.push(box(-9.5,11.1,-44+side*2,2,4.2,.24))
+    for(const n of [2.2,5.8])pavilion.push(box(origin.x+2+side*1.8,1.4,-origin.n-n,.33,2.8,.33))
+  }
+  const hit=new T.Vector3()
+  let reach=Infinity,lastOrbit=-1
+  function clearOrbit(state,camera){
+    const {hero:h,time}=state,eye=camera.position
+    target.set(h.x,h.y+1.16,h.z)
+    ray.ray.origin.copy(target)
+    ray.ray.direction.subVectors(eye,target)
+    const requested=ray.far=ray.ray.direction.length()
+    ray.ray.direction.normalize()
+    let limit=requested
+    if(village.visible){
+      hits.length=0
+      ray.intersectObjects(cliffs,false,hits)
+      if(hits.length)limit=Math.min(limit,hits[0].distance-.22)
+      const clip=hull=>{
+        if(ray.ray.intersectBox(hull,hit))limit=Math.min(limit,target.distanceTo(hit)-.18)
+      }
+      if(!state.broken)for(const hull of pavilion)clip(hull)
+      if(court.temple.visible){
+        for(const hull of hall)clip(hull)
+        if(state.door>.5)clip(shut)
+        else for(const leaf of open)clip(leaf)
+      }
+    }
+    // Pull in immediately. Ease back out when a rock or post clears. At
+    // touching distance lift over the shoulder instead of entering the body.
+    const dt=time-lastOrbit
+    if(dt>=0&&dt<.2&&reach<requested)limit=Math.min(limit,reach+(requested-reach)*(1-Math.exp(-12*dt)))
+    lastOrbit=time
+    reach=Math.max(.12,limit)
+    ray.ray.at(reach,eye)
+    const floor=village.visible?height(eye.x,-eye.z):h.y
+    const lift=1-smooth(reach,.45,2.7)
+    const y=Math.max(eye.y,floor+.4,h.y+.4+3.15*lift)
+    if(reach<requested||y>eye.y){
+      eye.y=y
+      if(!state.broken&&roof.containsPoint(eye))eye.y=roof.min.y-.16
+      camera.lookAt(target)
+    }
+  }
   function clearCliffs(h,camera){
     target.set(h.x,h.y+1.21,h.z)
     ray.ray.origin.copy(target)
@@ -107,7 +164,8 @@ export async function createWorld(scene,renderer,coarse) {
     field.update(state,camera)
     // A cutaway looks up the other flight. Never pull that lens back
     // to the player behind the intervening cliff.
-    if(shot!=='patrol'&&['trail','bend','scouts','help'].includes(state.phase))clearCliffs(state.hero,camera)
+    if(shot==='orbit'||shot==='practice')clearOrbit(state,camera)
+    else if(shot==='trail'||shot==='bend'||shot!=='patrol'&&['scouts','help'].includes(state.phase))clearCliffs(state.hero,camera)
     camera.updateMatrixWorld()
   }
   return {update}

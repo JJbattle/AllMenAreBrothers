@@ -15,6 +15,11 @@ assert.ok(source('main').includes('头一路 · 太祖长拳'),'练拳流程不�
 for(const name of ['simulation','world','hero','director','entrances','song']){
   assert.ok(imports['app/'+name+'.js'],'缺少模块 '+name)
 }
+if(spec.siteVersion>=28){
+  assert.ok(s.includes('data-version="'+spec.siteVersion+'"'),'标题版本错误')
+  assert.ok(s.includes('id="checkUpdate"')&&s.includes('id="centerView"'),'缺少更新或回正按钮')
+  for(const name of ['updates','look'])assert.ok(imports['app/'+name+'.js'],'缺少模块 '+name)
+}
 const digest=buffer=>createHash('sha256').update(buffer).digest('hex')
 const data=JSON.parse(s.match(/<script type="application\/json" id="data">([\s\S]+?)<\/script>/)[1])
 assert.equal(data.scenery,'wutai-ink-c','不是皴染场景构建')
