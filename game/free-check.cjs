@@ -45,8 +45,16 @@ async function main(){
   else await page.keyboard.press('q')
   await frame(3)
   assert.equal(await page.evaluate(()=>review.state.lock),'column')
-  if(mobile)await tap('post')
-  else await page.keyboard.press('j')
+  if(mobile){
+    const b=await page.locator('#post').boundingBox()
+    const point={x:b.x+b.width/2,y:b.y+b.height/2,id:1}
+    await touch('touchStart',point);await frame(.85);await touch('touchCancel')
+    assert.equal((await frame(.2)).phase,'learn','cancelled touch should not break column')
+    await touch('touchStart',point)
+  }else await page.keyboard.down('j')
+  assert.equal((await frame(.9)).phase,'learn')
+  if(mobile)await touch('touchEnd')
+  else await page.keyboard.up('j')
   const start=await frame(2.68)
   assert.equal(start.phase,'trail')
   await capture('start')

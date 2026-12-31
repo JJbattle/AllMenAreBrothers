@@ -1,9 +1,9 @@
 {
-  "id": "grey-song-three-blinks-20261231",
-  "siteVersion": 29,
+  "id": "grey-song-extension-20270101",
+  "siteVersion": 30,
   "entry": "dist/index.html",
-  "bytes": 17199363,
-  "sha256": "f9156d671ce2b1e7f166485d682efc8c3644c4e5cd6348dcc3a1d2c7f143399e",
+  "bytes": 17201051,
+  "sha256": "78b5cf3416b9ac4bb11c375d5352977f5028ac8ccf991c9f42008ccae0b1b782",
   "assetSource": {
     "archive": "Wutai-Grey-Song.zip",
     "sha256": "c95cd87a7fa27beb89e1bbb32d4873836937ea3b759ea86d55552a7957f77b39",
@@ -12,11 +12,11 @@
     "landscape": "621d22aa540ab41bcb7866ef58562e6379155aa654ddb83292113ccfb0faf602"
   },
   "previous": {
-    "id": "grey-song-mobile-20261231",
-    "siteVersion": 28,
-    "bytes": 17187135,
-    "sha256": "03602db7e3e5f02d00f05f00e15df09269f6ba30deb4c5f367692d435c3407f8",
-    "git": "67eda22e670efbf43f82bcd00f33761d206d27c6",
-    "siteSource": "36120510b2d991b8d6889aaaef638d091c0fa92c"
+    "id": "grey-song-three-blinks-20261231",
+    "siteVersion": 29,
+    "bytes": 17199363,
+    "sha256": "f9156d671ce2b1e7f166485d682efc8c3644c4e5cd6348dcc3a1d2c7f143399e",
+    "git": "0f49a486b7250517901423c1cfbb304dab31e6d7",
+    "siteSource": "203df19fdb7d209078e28e4c878e10b177a4fa79"
   }
 }

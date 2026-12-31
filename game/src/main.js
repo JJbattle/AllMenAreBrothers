@@ -170,7 +170,13 @@ function act(key){
 $('begin').onclick=opening
 $('watch').onclick=()=>{auto=true;opening()}
 $('skip').onclick=()=>{if(!paused){takeOver();stage.skipPractice();clearMovement();advance(0);paint()}}
-$('post').onclick=()=>act(stage.lock==='column'?'attack':'lock')
+// The diamond locks on the first press. A new press owns the wind-up.
+const postButton=$('post')
+postButton.onkeydown=e=>{
+ if(!['Space','Enter'].includes(e.code))return
+ e.preventDefault()
+ if(!e.repeat)act(stage.lock==='column'?'attack':'lock')
+}
 $('home').onclick=reset
 $('resume').onclick=()=>{if(paused)pause(false);else if(stage.phase==='end')reset();else act('attack')}
 $('sound').onclick=()=>{
@@ -194,10 +200,23 @@ addEventListener('keyup',e=>{
  if(!paused&&command[e.code]==='attack')stage.release()
 })
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&!testing)pause(true)})
-for(const btn of document.querySelectorAll('[data-key]')){
- const key=btn.dataset.key
- btn.onpointerdown=e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);pressed.add(key);act(key)}
- btn.onlostpointercapture=()=>{pressed.delete(key);if(key==='attack'&&!paused)stage.release()}
+for(const btn of [postButton,...document.querySelectorAll('[data-key]')]){
+ let pointer=null,key
+ btn.onpointerdown=e=>{
+   e.preventDefault()
+   if(pointer!==null)return
+   key=btn===postButton?(stage.lock==='column'?'attack':'lock'):btn.dataset.key
+   if(key==='attack'&&stage.chargeHeld&&!auto)return
+   pointer=e.pointerId;btn.setPointerCapture(pointer);pressed.add(key);act(key)
+ }
+ btn.onpointerup=btn.onpointercancel=btn.onlostpointercapture=e=>{
+   if(pointer!==e.pointerId)return
+   pointer=null;pressed.delete(key)
+   if(key==='attack'&&!paused){
+     if(e.type==='pointerup')stage.release()
+     else if(stage.chargeHeld)stage.cancelHold()
+   }
+ }
 }
 const joystick=$('joystick')
 function drag(e){
@@ -239,7 +258,9 @@ function lessonHint(s){
  if(i===4)return coarse?'点「蹬」迎面蹬踹':'按 K 迎面蹬踹'
  if(i===5)return s.chargeHeld?(s.hero.charge>=.235?'松手，抡出去！':'把拳举高'):'按住'+fist+'举拳蓄力'
  if(i===6)return coarse?'点亭柱上的菱形，锁定它':'按 Q 或点菱形，锁定亭柱'
- return '点'+fist+'一拳打塌凉亭'
+ if(s.chargeHeld)return s.hero.charge===1?'松手，一拳打塌凉亭！':'蓄满再松手'
+ if(short>0)return '蓄力不足，按住'+fist+'等蓄满'
+ return coarse?'按住「拳」或菱形蓄力':'按住 J 蓄力击柱'
 }
 const nav=document.querySelector('nav')
 function hud(){
@@ -262,7 +283,8 @@ function hud(){
    $('post').classList.toggle('docked',dock&&s.beat===6)
    $('post').style.left=dock?'50%':(q.x+1)*50+'%';$('post').style.top=dock?'68%':(1-q.y)*50+'%'
    $('post').classList.toggle('locked',s.beat===7)
-   $('post').setAttribute('aria-label',s.beat===7?'出拳击柱':'锁定亭柱')
+   $('post').classList.toggle('ready',h.action==='postCharge'&&h.charge===1)
+   $('post').setAttribute('aria-label',s.beat===7?'按住蓄力，松手击柱':'锁定亭柱')
  }
  $('pause').hidden=intro||terminal;$('sound').hidden=terminal
  // Let the eyelids cover the corner buttons and the warm paper vignette too.
@@ -277,7 +299,7 @@ function hud(){
  }
  if(r){
   label('index',r[0]);label('where',r[1])
-  const lesson=s.beat<4?'头一路 · 太祖长拳':s.beat<6?'第二路 · 蹬踹接摆拳':'锁定亭柱'
+  const lesson=s.beat<4?'头一路 · 太祖长拳':s.beat<6?'第二路 · 蹬踹接摆拳':s.beat===6?'锁定亭柱':'蓄力断柱'
   label('objective',(auto?'观战 · ':'')+(p==='learn'?lesson:s.disarmed&&p==='duel'?'太祖长拳':r[2])+(p.startsWith('court')?'　'+(s.defeated.length-(p==='court2'?3:0))+' / 3':''))
   $('life').hidden=!s.fighting;$('life').style.setProperty('--pct',h.hp/h.max)
  }
@@ -310,6 +332,7 @@ function hud(){
  if(p==='halt'&&t<1.66)line='智深！'
  label('hint',hint);$('hint').hidden=!hint||paused;label('line',line)
  $('charging').hidden=!s.chargeHeld||paused
+ $('charging').classList.toggle('ready',h.action==='postCharge'&&h.charge===1)
  $('charging').style.setProperty('--pct',h.charge)
  $('flash').style.background=hitTint;$('flash').style.opacity=flash
  const dust=p==='drums'?smooth((t-2.41)/.8):p==='front'?1-smooth(t/.74):0
@@ -326,9 +349,9 @@ function demo(s){
      if(s.beat===6)s.press('lock')
      else if(s.beat<7||s.time-s.lockTime>.43){
        s.press(s.beat===4?'kick':'attack')
-       if(s.beat!==5)s.release()
+       if(s.beat<5)s.release()
      }
-   }else if(h.action==='charge'&&h.charge===1)s.release()
+   }else if(h.action==='charge'&&h.charge===1||h.action==='postCharge'&&h.t>=h.duration+.22)s.release()
  }
  if(s.fighting&&s.foes.length){
   const a=s.target,d=dist(h,a),giant=s.phase==='gods'
@@ -404,7 +427,7 @@ function brushwork(){
  layer.style.cssText='position:fixed;inset:0;width:100%;height:100%;pointer-events:none'
  canvas.after(layer)
  const {sin,cos,PI}=Math,rand=i=>.5+.5*sin(i*173.451+1.97)
- const hand={punch:'right',swing:'left',hook:'left',drive:'right',stamp:'stamp',kick:'foot'}
+ const hand={smash:'right',punch:'right',swing:'left',hook:'left',drive:'right',stamp:'stamp',kick:'foot'}
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
  let time=0,hit,trace=[],dirty=false
  function event(e){
@@ -425,7 +448,7 @@ function brushwork(){
    }
  }
  function draw(){
-   const h=stage.hero,charge=h.action==='charge'&&h.combo!==2
+   const h=stage.hero,charge=h.action==='postCharge'||h.action==='charge'&&h.combo!==2
    if(!charge&&!trace.length&&(!hit||time-hit.start>.33)){
      if(dirty)c.clearRect(0,0,layer.width,layer.height)
      dirty=false;return
@@ -444,7 +467,7 @@ function brushwork(){
    }
    c.save();c.lineCap='round';c.lineJoin='round'
    if(charge){
-     const fist=hero.point(h.combo===3?'right':'left'),[x,y]=project(fist),u=unit(fist)
+     const fist=hero.point(h.action==='postCharge'||h.combo===3?'right':'left'),[x,y]=project(fist),u=unit(fist)
      for(let i=0;i<19;i++){
        const k=(time*1.75+i*.385)%1,a=i*2.4+time*2.8,r=u*(.09+.31*(1-k))
        const pts=Array.from({length:9},(_,j)=>[x+r*(1-j*.052)*cos(a+j*.092),y+.71*r*(1-j*.052)*sin(a+j*.092)])

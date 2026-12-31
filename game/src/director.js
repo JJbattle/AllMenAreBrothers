@@ -113,30 +113,40 @@ export function director(camera, model){
    aim=P(h,1.16)
    eye=P(h,2.87).addScaledVector(forward(practiceYaw),-4.22)
    angle=50
-  }else if(p==='drink'||p==='learn'){
+  }else if(p==='drink'||p==='learn'&&h.action!=='postCharge'){
    const walk=p==='drink'
    const exit=walk?smooth((t-5.4)/2.2):1
    const pivot=walk?0:smooth((h.x-innX-.64)/1.4)
    shot='terrace'
    eye=local(mix(2.99,h.x-innX+.85,exit)+.42*pivot,2.16-.45*exit-.27*pivot,1.61+2.33*exit+.54*pivot)
    aim=P(h,1.02).add(V(.29*exit+.38*pivot,0,.38*(1-pivot)-.21*pivot))
-   angle=41;speed=9
-   if(!walk&&s.beat>=5&&!(h.action==='kick'&&s.lessonStep===4)){
-     // Cut on the planted heel, then keep the raised fist and the
+   // Stay on the striking side through the held kick. Ease from a
+   // three-quarter view of the first fist to the side of the drive.
+   const start=exit*(1-smooth((h.x-innX-.79)/1.4))
+   eye.x-=3.71*start;eye.z+=.3*start
+   aim.x-=.22*start+.26*pivot
+   angle=41-4*start;speed=9
+   if(!walk&&(s.beat>5||s.beat===5&&h.lessonHold?.kind!=='kick')){
+     // Cut as the player draws the next punch. Keep the fist and the
      // breakable upright apart as the body turns towards the wood.
      const locked=s.lock==='column'?smooth((s.time-s.lockTime)/.31):0
      shot='sleeve'
-     eye=local(-.93+.52*locked,1.64,.24+.95*locked)
-     aim=P(h,1.11).add(V(.12,0,-.76-.13*locked))
-     angle=42-4*locked
+     eye=local(8.16-.33*locked,1.64-.07*locked,.97-1.59*locked)
+     aim=P(h,1.11).add(V(.17,0,-.61+.02*locked))
+     angle=42-3*locked
    }
-   if(camera.aspect<1)eye.lerp(aim,-.21*(1-smooth((camera.aspect-.5)/.5)))
-  }else if(p==='break'){
-   const tight=smooth(t/.67),wide=smooth((t-.8)/.71)
-   shot='column'
-   eye=local(-.30+1.1*tight-3.15*wide,1.72-.43*tight+1.59*wide,1.94-2.51*tight+4.26*wide)
-   aim=local(3.53-.27*wide,1.08+.17*tight+.61*wide,-1.29-.41*tight-.46*wide)
-   angle=37+5*wide;speed=13
+   if(camera.aspect<1)eye.lerp(aim,-(shot==='sleeve'?.36:.13)*(1-smooth((camera.aspect-.5)/.5)))
+  }else if(p==='break'||h.action==='postCharge'){
+   // The camera follows the player's wind-up, then opens on impact.
+   const tight=p==='break'?1:smooth(h.charge),wide=p==='break'?smooth((t-.24)/.71):0
+   shot='sleeve'
+   eye=local(7.83-.92*tight+2.6*wide,1.57-.29*tight+1.72*wide,-.62-.78*tight+3.75*wide)
+   aim=local(3.62-.28*wide,1.11+.10*tight+.65*wide,-1.13-.52*wide)
+   angle=39-tight+5*wide;speed=13
+   if(camera.aspect<1){
+     const extra=.36+.34*tight-.43*wide
+     eye.lerp(aim,-extra*(1-smooth((camera.aspect-.5)/.5)))
+   }
   }else if(!manual&&patrol&&patrol.descent>.15&&patrol.descent<2.44){
    // The spur hides the upper flight from the lower steps. One moving
    // insert shows both guards arriving, while the uphill input stays live.

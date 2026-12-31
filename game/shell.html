@@ -35,7 +35,8 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 #post.docked:after{content:"锁柱";font-size:16px}
 #post i:after{content:'';width:6px;height:6px;background:currentColor;box-shadow:0 0 3px #3e1a17}
 #post.locked i{background:#a72e19c9;transform:rotate(45deg) scale(.72)}
-#pad.locked #joystick,#pad.practice [data-key="guard"]{display:none}
+#post.locked.ready i{background:#db6725;color:#fffbcd;box-shadow:0 0 16px #ffbd5c,0 0 4px inset #fff6ba}
+#pad.locked [data-key="kick"],#pad.locked #joystick,#pad.practice [data-key="guard"]{display:none}
 #hud{position:absolute;top:max(22px,4vh,env(safe-area-inset-top));left:var(--margin);color:var(--ivory);text-shadow:0 1px 4px #111e19,0 0 11px #1d1a13;font-size:clamp(20px,2vw,31px)}
 #hud:before{content:"";position:absolute;z-index:-1;left:calc(0px - var(--margin));inset-block:-7vh -4vh;width:min(450px,68vw);background:radial-gradient(ellipse at top left,#191d1ada,transparent 69%);pointer-events:none}
 .chapterName{display:flex;align-items:center;gap:.63em;letter-spacing:.12em}
@@ -48,6 +49,7 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 #enemy i{width:19vw;height:5px}#enemy i:before{background:#b33f2b}
 #hint{bottom:6.7%;font-size:clamp(15px,1.55vw,24px);letter-spacing:.1em;padding:6px 2em;background:linear-gradient(90deg,transparent,#151b19bc 12%,#151b19bc 88%,transparent);text-shadow:0 1px 2px #181811}
 #charging{bottom:5.1%;background:#301f17ac;height:5px}#charging i{background:#ffbd64}
+#charging.ready i{background:#fff4b3;box-shadow:0 0 9px #ffab42}
 #line{bottom:14.7%;font-size:clamp(24px,2.7vw,42px);letter-spacing:.17em;font-weight:bold;color:#fff9e5;text-shadow:0 2px 5px #000,1px 0 10px #171c18,0 0 18px #261a13}
 #modal{background:radial-gradient(ellipse,#f7f0dedb 15%,#f0e9d7af 60%,#e8e0ca97);backdrop-filter:blur(5px)}
 #heading{font-size:clamp(38px,6vw,85px);letter-spacing:.13em}

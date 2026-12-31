@@ -133,6 +133,7 @@ function play(skip,hz=60){
   const lessons=events.filter(e=>e.type==='lesson').map(e=>e.kind)
   assert.deepEqual(lessons,skip==='drink'?[]:skip==='learn'?moves.slice(0,2):moves)
   assert.equal(events.filter(e=>e.type==='postLock').length,1)
+  assert.equal(events.filter(e=>e.type==='crack'&&dist(e,post)<1e-6).length,1)
   if(!skip){
     const order=events.filter(e=>['daze','recognize','accuse','fist','final','halt','wake'].includes(e.phase)||['recognize','groan','blow','call'].includes(e.type))
     assert.deepEqual(order.map(e=>e.phase??e.type),[
@@ -162,8 +163,8 @@ function play(skip,hz=60){
   return {phases,events}
 }
 
-// First press starts a single movement. Neither a second key nor a
-// held key during recovery is a request for the next lesson.
+// The lesson stops at contact. Neither a second key during the hold
+// nor a held key is a request for the next lesson.
 function checkTiming(hz){
   const s=new Stage(),h=s.hero
   const wait=(test,max=5)=>{
@@ -171,24 +172,40 @@ function checkTiming(hz){
     assert.ok(test(),s.phase+' '+h.action+' '+h.t)
   }
   s.start();wait(()=>s.phase==='learn',10)
-  for(const [i,name] of ['punch','hook','stamp','drive','kick','swing'].entries()){
-    const key=i===4?'kick':'attack'
-    s.press(key)
+  const lessons=[
+    // Name, contact time, next input time, normalized contact pose.
+    ['punch',.33,.54,.4],['hook',.39,.58,.38],['stamp',.47,.64,.41],
+    ['drive',.415,.66,.35],['kick',.365,.52,.47],['swing',.127,.31,.31]
+  ]
+  for(const [i,[name,contact,end,pose]] of lessons.entries()){
+    s.press(name==='kick'?'kick':'attack')
+    assert.equal(h.lessonHold,null)
     if(name==='swing'){wait(()=>h.charge===1);s.release()}
     assert.equal(h.action,name)
-    const [contact,end]=[[.33,.86],[.39,.96],[.47,1.02],[.415,1.08],[.68*.47,.68],[.127,.64]][i]
     assert.equal(h.duration,end)
     wait(()=>h.struck)
     assert.ok(h.t>=contact-1e-6&&h.t<contact+1.01/hz,name+' contact time')
+    assert.equal(h.lessonPose,pose)
+    const planted=[h.x,h.z,h.yaw]
     wait(()=>h.t>=h.duration*.86)
+    assert.equal(h.lessonPose,pose)
     assert.equal(s.beat,i)
-    s.press('attack');s.release()
+    s.press('attack')
     assert.equal(s.buffer,null)
     wait(()=>h.action==='idle')
-    assert.equal(s.beat,i+1);assert.equal(h.lessonHold.kind,name)
+    const held={kind:name,charge:name==='swing'?1:0,duration:end,pose}
+    assert.deepEqual(h.lessonHold,held)
     for(let j=0;j<hz;j++)s.step(1/hz,{guard:true,x:1})
-    assert.equal(h.action,'idle');assert.equal(h.lessonHold.kind,name)
+    s.release()
+    assert.equal(s.beat,i+1);assert.equal(h.action,'idle')
+    assert.deepEqual(h.lessonHold,held)
+    assert.deepEqual([h.x,h.z,h.yaw],planted)
   }
+  s.press('attack');s.release()
+  assert.equal(s.phase,'learn');assert.equal(s.beat,6)
+  s.press('lock')
+  assert.equal(h.lessonHold,null);assert.equal(h.charge,0)
+  assert.equal(s.lock,'column');assert.equal(h.action,'idle')
   s.checkpoint('duel')
   const tap=()=>{s.press('attack');s.release()}
   tap();wait(()=>h.t>=.29)
@@ -267,6 +284,7 @@ function checkPracticeWalk(hz){
     assert.ok(h.x>start.x+.5&&Math.abs(start.z-h.z)<.01,'strike from the new stance')
   }
   walk(-1,0,1.1);walk(0,-1,3);walk(-1,0,1)
+  assert.equal(h.lessonHold,null)
   assert.ok(h.x>=-.901&&h.x<-.8&&h.z>=-5.65&&h.z< -5.5,'east side of the pavilion')
   s.press('lock');step()
   assert.ok(s.approaching&&!s.lock)
@@ -284,7 +302,10 @@ function checkPracticeWalk(hz){
   const locked={x:h.x,z:h.z}
   step(1,0)
   assert.equal(dist(locked,h),0)
-  s.press('attack');step()
+  s.press('attack')
+  for(let i=0;i<Math.ceil(.72*hz);i++)step(1,0)
+  assert.equal(dist(locked,h),0)
+  s.release()
   assert.equal(s.phase,'break')
   assert.ok(!s.freePractice&&dist(locked,h)<.001)
   // Skipping should leave a freely positioned hero where he is.
@@ -303,6 +324,52 @@ function checkPracticeWalk(hz){
   skip.step(1/hz,{free:true,x:1})
   assert.ok(skip.freePractice&&skip.hero.x>locked.x)
 }
+function checkPost(s,hz){
+  const h=s.hero,frames=Math.ceil(.72*hz)
+  const run=n=>{for(let i=0;i<n;i++)s.step(1/hz)}
+  const ready=()=>{
+    assert.equal(s.phase,'learn');assert.equal(s.lock,'column')
+    assert.equal(h.action,'idle');assert.equal(h.charge,0)
+    assert.equal(s.chargeHeld,false);assert.equal(s.broken,0)
+  }
+  ready()
+  s.press('attack');s.release()
+  ready()
+  s.press('attack');run(frames-1)
+  assert.ok(h.charge>0&&h.charge<1)
+  s.release()
+  ready()
+  // Cancelling even a full charge (e.g. on blur) must not fire on keyup.
+  s.press('attack');run(frames)
+  assert.equal(h.charge,1)
+  s.cancelHold();s.release()
+  ready()
+  s.press('attack');run(frames-1)
+  assert.ok(h.charge>0&&h.charge<1)
+  run(1)
+  assert.equal(h.charge,1)
+  run(2*hz)
+  assert.equal(s.phase,'learn');assert.equal(h.action,'postCharge')
+  assert.equal(h.charge,1);assert.equal(s.broken,0)
+  assert.ok(!s.events.some(e=>e.type==='crack'||e.phase==='break'))
+  s.release()
+  assert.equal(s.phase,'break');assert.equal(h.action,'smash')
+  assert.equal(h.t,.56);assert.equal(h.charge,1)
+  const start=s.time
+  for(let i=0;i<2*hz&&s.phase==='break';i++){
+    if(s.elapsed<.24)assert.equal(s.broken,0)
+    s.press('attack');s.release()
+    run(1)
+  }
+  assert.equal(s.phase,'trail');assert.equal(s.broken,1)
+  assert.equal(s.events.filter(e=>e.phase==='break').length,1)
+  assert.equal(s.events.filter(e=>e.type==='whoosh'&&e.kind==='smash').length,1)
+  const cracks=s.events.filter(e=>e.type==='crack')
+  assert.equal(cracks.length,1)
+  const hit=cracks[0].time-start,end=s.time-start
+  assert.ok(hit>=.24-1e-6&&hit<.24+1.01/hz)
+  assert.ok(end>=1.36-1e-6&&end<1.36+1.01/hz)
+}
 function checkRoam(hz){
   const s=new Stage(),h=s.hero
   const step=(x,z)=>s.step(1/hz,{free:true,x,z})
@@ -318,9 +385,8 @@ function checkRoam(hz){
       assert.ok(Math.abs(h.y-prev.y)<=1.06/hz,'stairs must not teleport')
     }
   }
-  s.start();s.skipPractice();s.press('lock');s.press('attack')
-  for(let i=0;i<3*hz&&s.phase==='break';i++)step(0,0)
-  assert.equal(s.phase,'trail')
+  s.start();s.skipPractice();s.press('lock')
+  checkPost(s,hz)
   to(0,1.5);to(6,1.5);to(6,-8)
   assert.ok(h.y>.69&&h.y<.81)
   to(6,-5)
@@ -409,4 +475,4 @@ for(const e of collisions.filter(e=>e.type==='bronze')){
 }
 const finale=events.filter(e=>['blow','call','quiet'].includes(e.type)||(e.type==='whoosh'&&e.kind==='slam'))
 assert.deepEqual(finale.map(e=>e.type+(e.round??'')),['whoosh1','blow1','whoosh2','blow2','whoosh3','call','quiet'])
-console.log('Grey Song OK: 30/60/120 Hz, held poses, recovery, kick miss, guard and counter, two throws, both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')
+console.log('Grey Song OK: 30/60/120 Hz, held contact poses, charged pillar punch, recovery, kick miss, guard and counter, two throws, both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')

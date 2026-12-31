@@ -250,22 +250,17 @@ const practice=[[.51,-.71],[.53,-.16],[.76,.35],[1.27,.65],[2.22,.70],[3.05,.37]
   .map(innPoint)
 const lessonYaw=practice.map((p,i)=>look(p,practice[i+1]||post))
 const lessonMoves=[...chain,'kick','swing']
-// The courtyard lesson has room to load the standing leg and show the
-// follow-through. Only the short extension is fast. Times in seconds:
-// end of preparation, contact, end of pressure, planted finish.
+// Preparation, contact and next input (seconds). Stop both the skeleton
+// and the planted foot at contact. Combat keeps its own recovery clock.
 const lessonTiming={
-  punch:[.205,.33,.46,.86],
-  hook: [.255,.39,.54,.96],
-  stamp:[.325,.47,.61,1.02],
-  drive:[.295,.415,.596,1.08],
-  swing:[0,.127,.265,.64]
+  punch:[.205,.33,.54],hook:[.255,.39,.58],
+  stamp:[.325,.47,.64],drive:[.295,.415,.66],
+  kick:[.22,.365,.52],swing:[0,.127,.31]
 }
-function lessonClock(t,hit,[load,contact,through,end]){
+function lessonClock(t,hit,[load,contact]){
+  if(t>=contact)return hit
   const ready=load?hit*.49:0
-  if(t<load)return ready*t/load
-  if(t<contact)return mix(ready,hit,(t-load)/(contact-load))
-  if(t<through)return mix(hit,hit+.055,(t-contact)/(through-contact))
-  return mix(hit+.055,1,clamp((t-through)/(end-through)))
+  return t<load?ready*t/load:mix(ready,hit,(t-load)/(contact-load))
 }
 const drinking=5.4
 const checkpoint={scouts:'scouts',help:'help',gods:'gods',court1:'court1',court2:'court2',army1:'army1',army2:'army2',duel:'duel'}
@@ -372,7 +367,7 @@ export class Stage {
   switch(phase){
    case 'drink':waiting(h,'drink',drinking);break
    case 'learn':Object.assign(h,practice[0],{yaw:lessonYaw[0]});break
-   case 'break':waiting(h,'smash',1.38);break
+   case 'break':waiting(h,'smash',1.38);h.t=.56;h.charge=1;break
    case 'trail':{
      // The traveller is already around the bend. The sentries are on the
      // next landing well before the camera can see over the last riser.
@@ -621,7 +616,10 @@ export class Stage {
      return
    }
    if(this.phase==='learn'&&this.beat>=6){
-     if(this.lock==='column'&&key==='attack')this.go('break')
+     if(this.lock==='column'&&key==='attack'){
+       waiting(h,'postCharge',.72);h.charge=0
+       this.chargeHeld=true;this.heldFor=0;this.emit('wind')
+     }
      return
    }
    if(this.phase==='learn'){
@@ -634,14 +632,14 @@ export class Stage {
    if(key==='kick'){h.charge=h.combo=0;this.strike('kick');return}
    if(key==='attack'){
     const target=this.target;if(target)h.yaw=look(h,target)
-    h.charge=0;waiting(h,'charge',.47);this.chargeHeld=true
+    h.lessonHold=null;h.charge=0;waiting(h,'charge',.47);this.chargeHeld=true
    }
  }
  cancelHold(){
    const h=this.hero
    this.chargeHeld=false;this.heldFor=h.charge=0
    if(this.phase==='final'&&h.action==='raise')h.t=this.punches?0:h.duration
-   if(h.action==='charge')waiting(h,'idle',1)
+   if(h.action==='charge'||h.action==='postCharge')waiting(h,'idle',1)
  }
  release(){
    const h=this.hero
@@ -652,6 +650,10 @@ export class Stage {
     if(this.heldFor<.24){this.cancelHold();this.emit('short');return}
     h.round=++this.punches;waiting(h,'slam',.5);this.emit('whoosh',{kind:'slam',round:h.round});return
    }
+   if(h.action==='postCharge'){
+     if(h.charge<1){this.cancelHold();this.emit('short');return}
+     this.go('break');this.emit('whoosh',{kind:'smash',charge:1});return
+   }
    if(this.phase==='learn'&&h.action==='charge'&&h.charge<holdThreshold){
      this.cancelHold();this.emit('short');return
    }
@@ -661,13 +663,13 @@ export class Stage {
   const h=this.hero,t=this.target
   if(this.phase==='learn'){
     const i=this.beat
-    this.lessonStep=lessonMoves[i]===kind?i:-1
+    this.lessonFrom=h.yaw;this.lessonStep=lessonMoves[i]===kind?i:-1
   }
   if(t){h.yaw=look(h,t);this.lock=t.id}
   h.miss=false;h.lessonHold=null
   const timing=h.practicing&&lessonTiming[kind]
   h.lessonPose=timing?0:null
-  waiting(h,kind,timing?timing[3]:skills[kind][0]);h.prev=h.speed=0
+  waiting(h,kind,timing?timing[2]:skills[kind][0]);h.prev=h.speed=0
   h.aim=null
   if(t&&!gods[t.kind]&&handToHand[kind]){
     const [,timing,,reach,travel]=skills[kind]
@@ -887,7 +889,6 @@ export class Stage {
   const h=this.hero
   if(this.phase==='learn'){
     if(this.lessonStep===this.beat){
-     // Keep the prompt on this movement until the arm has come back.
      if(kind==='stamp')this.emit('stamp',{...ahead(h,.27),y:h.y,yaw:h.yaw,floor:h.y,heavy:h.charge>=holdThreshold})
     }
     return
@@ -1193,6 +1194,10 @@ export class Stage {
  }
  combat(dt,input){
    const h=this.hero,learn=this.phase==='learn',t=this.target
+   if(learn&&h.action==='postCharge'){
+     this.heldFor=h.t;h.charge=clamp(h.t/h.duration)
+     return
+   }
    if(h.parry&&((h.parry.t+=dt)>.36||h.action!=='guard'))h.parry=null
    h.hurt=Math.max(0,(h.hurt||0)-dt)
    if(this.prisoner&&h.action!=='throw'){
@@ -1216,7 +1221,7 @@ export class Stage {
       if(pace[0]&&h.t>=pace[0]&&h.t-dt<pace[0])this.emit('whoosh',{kind:name,charge:h.charge})
     }
     const aim=h.aim
-    let forward=advanceFor(name,reach,u,timing)+(aim?.extra||0)*smooth(u/timing)
+    let forward=pace?reach*smooth(h.t/pace[1]):advanceFor(name,reach,u,timing)+(aim?.extra||0)*smooth(u/timing)
     if(learn){
       const i=this.lessonStep
       if(this.freePractice){
@@ -1226,7 +1231,7 @@ export class Stage {
       }else if(i>=0){
         const a=practice[i],b=practice[i+1],k=forward/reach
         h.x=mix(a.x,b.x,k);h.z=mix(a.z,b.z,k)
-        h.yaw=mix(lessonYaw[i],lessonYaw[i+1],smooth((u-.61)/.39))
+        h.yaw=this.lessonFrom+turn(this.lessonFrom,lessonYaw[i])*smooth(h.t/Math.min(.18,pace[1]))
       }
     }else{
      // Keep a full stride under the hero when meeting the much wider
@@ -1268,7 +1273,7 @@ export class Stage {
         this.beat++
         this.emit('lesson',{kind:name,beat:this.beat})
         h.lessonPose=null
-        h.lessonHold={kind:name,charge:h.charge,duration:h.duration}
+        h.lessonHold={kind:name,charge:h.charge,duration:h.duration,pose:timing}
       }
       h.miss=false
       // Resolve the next link only at recovery. A buffered press then
@@ -1285,6 +1290,7 @@ export class Stage {
     if(!learn&&!charging&&this.time>h.until)h.combo=0
     if(charging){
      h.charge=clamp(h.t/.47)
+     if(learn&&!this.freePractice)face(h,lessonYaw[5],dt*.63)
      if(h.t>=.135&&!h.struck){this.emit('wind');h.struck=true}
     }
     let vx=input.x,vz=input.z
@@ -1338,10 +1344,9 @@ export class Stage {
  lockColumn(){
    const h=this.hero
    this.approaching=false
-   if(this.freePractice){
-     h.yaw=lessonYaw[6];h.forward=h.lateral=h.speed=0
-     waiting(h,'idle')
-   }
+   h.lessonHold=null;h.charge=0
+   h.yaw=lessonYaw[6];h.forward=h.lateral=h.speed=0
+   waiting(h,'idle')
    this.beat=7;this.lock='column';this.buffer=null
    this.lockTime=this.time;this.emit('postLock',post)
  }
@@ -1561,12 +1566,13 @@ export class Stage {
    switch(this.phase){
     case 'drink':this.leaveSeat(t,dt);break
     case 'break':{
-     const plant=smooth((t-.33)/.47)
-     h.yaw=mix(lessonYaw[6],PI-.24,smooth(t/.46))
+     // The player has already wound up to 0.56 s in the 1.38 s clip.
+     const plant=smooth(t/.24)
+     h.yaw=mix(lessonYaw[6],PI-.24,plant)
      h.x=practice[6].x+.12*plant;h.z=practice[6].z-.382*plant
-     if(t>=.80&&!this.beat){this.beat=1;this.emit('crack',post);this.lag=.093}
-     this.broken=smooth((t-.8)/.88)
-     if(t>1.33){h.t=h.duration;if(t>1.92)this.go('trail')}
+     if(t>=.24&&!this.beat){this.beat=1;this.emit('crack',post);this.lag=.093}
+     this.broken=smooth((t-.24)/.88)
+     if(t>1.38-.56){h.t=h.duration;if(t>1.36)this.go('trail')}
      break}
     case 'awaken':{
      const blue=this.actors.find(a=>a.kind==='blue')

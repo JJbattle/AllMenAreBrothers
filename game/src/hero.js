@@ -218,23 +218,6 @@ function drive(u,charge) {
   ],u);
 }
 
-// The player sees the completion of each teaching stroke for as long
-// as needed. Both soles are down, with the weight and hands already
-// prepared for the following motion. Do not loop the idle animation.
-const lessonEnds = {
-  punch:at({hip:[.035,.814,.058],belt:[8,2,-2],chest:[12,8,-4],head:[-3,1,-1],
-    R:[-.236,1.258,.636],L:[.596,1.176,.094],grip:[.94,.69],l:[.26,.11,.23]}),
-  hook:at({hip:[-.061,.764,.061],belt:[-20,3,4],chest:[-39,14,8],head:[-6,6,2],
-    R:[-.453,1.021,.051],L:[-.262,1.315,.68],LE:[1,-.34,-.41],grip:[.63,.98]}),
-  stamp:at({...chamber,hip:[.041,.718,.065],chest:[-23,10,3],
-    R:[-.493,1.031,.047],L:[.319,1.241,.724],grip:[.93,.26]}),
-  drive:at({hip:[.078,.744,.095],belt:[21,2,-3],chest:[32,12,-5],head:[2,3,1],
-    R:[-.048,1.272,.962],L:[.506,1.001,.247],grip:[.95,.36],l:[.239,.11,.28]}),
-  kick:kick[7][1],
-  swing:at({hip:[-.06,.773,.062],belt:[-21,1,2],chest:[-36,13,9],head:[0,4,2],
-    R:[-.51,.936,.033],L:[-.092,1.088,.667],grip:[.29,.82]})
-};
-
 // One contact per actual finishing blow. Local +X is Lu Zhishen's left;
 // his right sole hits the near shin, his left stamps the other instep.
 // The action clock stops at impact. The scene clock takes over for the
@@ -1102,9 +1085,13 @@ export function createHero(gltf) {
     return m[13]-.11*m[5]+Math.min(-.115*along,.223*along+.006);
   }
   function update(h,dt=0) {
-    const {action='idle',t=0,duration=1,war=false,speed=0,face='normal'}=h;
-    const u=h.lessonPose??clamp(t/Math.max(.001,duration));
-    const charge=clamp(h.charge||0);
+    const {t=0,duration=1,war=false,speed=0,face='normal'}=h;
+    // Input is idle between lessons. Keep sampling the same strike, including
+    // its original start position, planted ankle and charged shoulder.
+    const hold=h.action==='idle'?h.lessonHold:null;
+    const action=hold?.kind??h.action??'idle';
+    const u=hold?.pose??h.lessonPose??clamp(t/Math.max(.001,duration));
+    const charge=clamp(hold?.charge??h.charge??0);
     const trail=h.trail && (action==='walk'||action==='idle');
     const moving=action==='walk'||action==='charge'||(action==='guard'&&duration<1&&!h.parry);
     const distance=Math.hypot(h.x-root.position.x,h.z-root.position.z);
@@ -1156,8 +1143,9 @@ export function createHero(gltf) {
         hook:.065,stamp:.066,drive:.053,
         swing:.043,slam:.045,stop:.024,hit:.036,stun:.055,raise:lowered?.23:.085})[action]??.092;
       if(trail&&action==='idle')blendDuration=.24;
-      if(h.practicing&&['punch','hook','stamp','drive'].includes(action))blendDuration=.16;
+      if(h.practicing&&['punch','hook','stamp','drive','kick','charge','postCharge'].includes(action))blendDuration=.16;
       blend=previous && action!=='drink'?clamp(Math.min(t,dt)/blendDuration):1;
+      if(hold || (previous==='postCharge'&&action==='smash'))blend=1;
       // Skipping practice cuts straight from the stool to the front
       // post. A seated pose must never be blended over open ground.
       if(action==='idle'&&t===0&&root.position.distanceToSquared(startPosition)>.81)blend=1;
@@ -1231,10 +1219,19 @@ export function createHero(gltf) {
         solve(drive(u,charge));
         step(action,u,root.position.distanceTo(startPosition));
         break;
-      case 'smash':
-        play('Pavilion',remap(u,.58,.781,1.762));
-        b.Hips.position.z-=.255*ease(.31,.65,u);
+      case 'postCharge':
+      case 'smash': {
+        // At 30% of Pavilion the waist is wound back and both feet are
+        // still flat. Save the forward step for release, merging into
+        // the original clip at impact with its original velocity.
+        const planted=.30,releaseAt=.56/1.38;
+        const remaining=1-clamp((u-releaseAt)/(.58-releaseAt));
+        const phase=action==='postCharge'?planted*charge*(1.6-.6*charge)
+          :u-(releaseAt-planted)*remaining**2;
+        play('Pavilion',remap(phase,.58,.781,1.762));
+        b.Hips.position.z-=.255*ease(.31,.65,phase);
         break;
+      }
       case 'charge':
         lastCharge=charge;
         if(h.combo===2) {
@@ -1328,26 +1325,10 @@ export function createHero(gltf) {
         }
         solve(pose);openHand(t);break;
       }
-      case 'idle':
-        if(h.lessonHold&&lessonEnds[h.lessonHold.kind]){
-          play('Idle',0);
-          solve(lessonEnds[h.lessonHold.kind]);
-          blend=1;
-          break;
-        }
-        // Fall through for an ordinary idle, including when practice is skipped.
       default:
         play(war?'Guard':'Idle',0);
         b.Chest.rotation.x+=.012*Math.sin(time*2.25);
         b.Eyes.scale.y-=.94*Math.exp(-Math.pow(((time%3.89)-3.57)/.061,2));
-    }
-    if(h.practicing&&lessonEnds[action]){
-      const weight=action==='kick'?ease(.867,.99,u):ease(.587,.92,u);
-      if(weight>0){
-        copyPose(strike);
-        solve(lessonEnds[action]);
-        if(weight<1)applyPose(strike,1-weight);
-      }
     }
     if(trail) {
       const pose=trailPose(h,stride,action==='walk');

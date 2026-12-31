@@ -62,7 +62,11 @@ export function bindLook({area,reset,film,stage,enabled,takeOver,act}){
    if(stage.fighting||p.phase==='learn')swing(p)
    else takeOver()
   }
-  if(held&&p.acted){stage.release();held=false}
+  if(held&&p.acted){
+   if(e.type==='pointerup'&&!p.dragging)stage.release()
+   else if(stage.chargeHeld)stage.cancelHold()
+   held=false
+  }
  }
  for(const name of ['pointerup','pointercancel','lostpointercapture'])area.addEventListener(name,finish)
  area.addEventListener('wheel',e=>{

@@ -353,18 +353,17 @@ export function createAudio(offline=null) {
       [4.91,()=>{step(.81);rustle(1437,319,.17,.57,.087,.084);}]
     ],
     break:[
-      [.47,()=>step(1.06)],
-      [.616,()=>rustle(1234,111,.59,.309,0,.132,.73,true)],
-      [1.0,()=>{timber(.56);roofTiles(7,.69);}],
-      [1.29,()=>{
+      [.086,()=>step(1.06)],
+      [.44,()=>{timber(.56);roofTiles(7,.69);}],
+      [.73,()=>{
         roofTiles(11,1.2);mode(116,49,.36,.588,0,true);
         rustle(171,68,.57,1.02,.012,.21,.63,true);
       }],
-      [1.55,()=>{
+      [.99,()=>{
         timber(1.17);mode(97,34,.47,.737,0,true);
         rustle(328,47,.81,.834,0,.027,.62,true);
       }],
-      [1.69,()=>{timber(.56);roofTiles(6,.81);}]
+      [1.13,()=>{timber(.56);roofTiles(6,.81);}]
     ]
   };
   function drum() {
