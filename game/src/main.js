@@ -9,7 +9,7 @@ import {createFX} from 'app/fx.js'
 import {createAudio} from 'app/audio.js'
 import {createSong} from 'app/song.js'
 import {makeEntrances} from 'app/entrances.js'
-import {createMemory} from 'app/memory.js'
+import {createMemory,blinkAmount} from 'app/memory.js'
 import {director} from 'app/director.js'
 
 const $=id=>document.getElementById(id)
@@ -112,6 +112,7 @@ function updateActors(dt){
   }
   const pose=entrances.pose(s,a)
   render.root.visible=true;render.update(onSurface(pose),dt)
+  if(a.action==='held'&&(s.phase==='daze'||s.phase==='recognize'))a.eyePoint=render.point('eyes')
   if(a.kind==='zheng')a.facePoint=render.point('face')
   groundFeet(render,pose,false)
   if(a.kind==='soldier'&&a.flag==='enemy')a.tip=render.point('spearTip')
@@ -228,6 +229,7 @@ function lessonHint(s){
  if(i===6)return coarse?'点亭柱上的菱形，锁定它':'按 Q 或点菱形，锁定亭柱'
  return '点'+fist+'一拳打塌凉亭'
 }
+const nav=document.querySelector('nav')
 function hud(){
  const s=stage,p=s.phase,h=s.hero,t=s.elapsed,r=rooms[p],a=s.target
  const terminal=p==='end'||p==='defeat',intro=p==='intro',playing=p==='awaken'||!!r&&!s.duelFinish||p==='final'||p==='gate'
@@ -247,6 +249,9 @@ function hud(){
    $('post').setAttribute('aria-label',s.beat===7?'出拳击柱':'锁定亭柱')
  }
  $('pause').hidden=intro||terminal;$('sound').hidden=terminal
+ // Let the eyelids cover the corner buttons and the warm paper vignette too.
+ const blink=blinkAmount(s)
+ nav.style.opacity=$('shade').style.opacity=blink?1-smooth(blink*3):''
  $('modal').hidden=!(terminal||paused)
  $('help').hidden=terminal
  if(terminal||paused){

@@ -2313,6 +2313,8 @@ export function createActor(kind,variant=0) {
     impactPose?.drop(a);
   }
   function point(name){
+    // Midpoint of the two pupils, in the same local coordinates as carveHead.
+    if(name==='eyes')return head.localToWorld(new V(0,.004,.11));
     if((soldier||monk)&&(name==='spearBase'||name==='spearTip'))
       return weapon.localToWorld(new V(0,name==='spearBase'?(soldier?-.65:-.86):(soldier?1.672:.95),0));
     if(officer&&(name==='staffBase'||name==='staffTip'))

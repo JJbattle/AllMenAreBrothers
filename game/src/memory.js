@@ -34,7 +34,7 @@ const compose=`
    vec3 orig=rgb(v);
    if(mode==1){
      // Defocus drifts outwards before the eyelids meet. The set switches in black.
-     float b=focus*(.19+.81*smoothstep(.075,.58,r));
+     float b=focus*mix(.19+.24*smoothstep(.58,1.,focus),1.,smoothstep(.075,.58,r));
      vec2 wave=vec2(.018*sin(clock*4.+v.y*3.),.008*cos(clock*3.3+v.x*4.))*quiet;
      vec2 p=v+b*wave;vec3 col=vec3(0.);
      for(int i=0;i<12;i++){
@@ -77,6 +77,13 @@ const compose=`
  }
 `
 
+// Fully shut on both sides of the scene change, even at 100 ms per frame.
+export function blinkAmount({phase,elapsed:t}){
+  if(phase==='daze')return smooth((t-1.3)/.24)
+  if(phase==='recognize')return 1-smooth((t-.08)/.25)
+  return 0
+}
+
 export function createMemory(renderer,scene,camera,hero){
  const rt=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
  const mask=new T.WebGLRenderTarget(1,1)
@@ -92,7 +99,8 @@ export function createMemory(renderer,scene,camera,hero){
  const effects=makeBurst(u,plane)
  let actor,still
  function draw(s,zheng){
-   const t=s.elapsed,p=s.phase,blur=p==='daze'||p==='recognize'||p==='awaken'&&t>2.7&&t<3.83
+   const t=s.elapsed,p=s.phase,pov=p==='daze'||p==='recognize'
+   const blur=pov||p==='awaken'&&t>2.7&&t<3.83
    const blow=p==='final'&&s.hitAge!=null&&s.punches===s.rival.round&&s.punches<=2
    if(!blur&&(!blow||s.hitAge>1.19)){still=null;return false}
    const age=s.hitAge||0,hold=s.hitHold||.4
@@ -106,16 +114,14 @@ export function createMemory(renderer,scene,camera,hero){
    const {x:w,y:h}=u.res.value
    if(rt.width!==w||rt.height!==h){rt.setSize(w,h);mask.setSize(w,h);still=null}
    u.mode.value=blur?1:2;u.clock.value=t
-   u.focus.value=p==='daze'?smooth((t-.41)/1.02):p==='recognize'?1-smooth((t-.08)/.63):.58*smooth((t-2.7)/.38)*(1-smooth((t-3.45)/.38))
-   u.shut.value=p==='daze'?smooth((t-1.33)/.24):p==='recognize'?1-smooth((t-.03)/.25):0
+   u.focus.value=p==='daze'?smooth((t-.53)/.8):p==='recognize'?1-smooth((t-.09)/.58):.58*smooth((t-2.7)/.38)*(1-smooth((t-3.45)/.38))
+   u.shut.value=blinkAmount(s)
    u.age.value=age;u.hold.value=hold
    const key=blow&&s.lag>0?s.punches:null
    if(!key||key!==still){
-     // Subjective view through Lu's eyes. Do not render his own head over Zheng.
-     const visible=hero.root.visible
-     if(p==='recognize')hero.root.visible=false
+     if(pov)hero.firstPerson(true)
      renderer.setRenderTarget(rt);renderer.render(scene,camera)
-     hero.root.visible=visible
+     if(pov)hero.firstPerson(false)
      if(live){
        if(actor!==zheng){
          actor=zheng

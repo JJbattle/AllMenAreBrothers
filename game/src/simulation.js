@@ -361,7 +361,10 @@ export class Stage {
    case 'fist':waiting(h,'raise',.66);h.face='anger';break
    case 'recognize':
     this.environment='market';this.dust=0;this.actors=[];this.punches=0
-    const pos=ahead(h,1.22);this.rival=this.actor('zheng',pos.x,pos.z,h.yaw,0,'rival',9)
+    // The eyes are shut. Keep the pinned man's position as the world changes.
+    const pos=this.rival
+    this.rival=this.actor('zheng',pos.x,pos.z,pos.yaw,0,'rival',pos.y)
+    h.face='normal'
     waiting(this.rival,'held',.8);this.rival.t=.8;this.rival.grabStrength=1
     waiting(h,'grab',1.02);h.t=h.duration;break
    case 'final':this.hitAge=null;waiting(h,'raise',.54);h.t=h.duration;h.face='anger';break

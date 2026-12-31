@@ -981,16 +981,32 @@ function poseSolver(b, clips) {
   return {solve,step,openHand,finishHands,clearSeat};
 }
 
+// Keep the gripping forearm in Lu Zhishen's downward view. Reuse the
+// live skin and its vertices; only the triangle list changes for this shot.
+function grippingArm(mesh) {
+  const full=mesh.geometry,arm=new T.BufferGeometry();
+  const limb=mesh.skeleton.bones.map(b=>/^(Forearm|Hand|Finger[1-4]|Curl[1-4]|Thumb|ThumbTip)L$/.test(b.name));
+  const {skinIndex}=full.attributes,tri=full.index.array,indices=[];
+  for(let i=0;i<tri.length;i+=3) {
+    if(limb[skinIndex.getX(tri[i])]||limb[skinIndex.getX(tri[i+1])]||limb[skinIndex.getX(tri[i+2])])
+      indices.push(tri[i],tri[i+1],tri[i+2]);
+  }
+  for(const [name,attribute] of Object.entries(full.attributes))arm.setAttribute(name,attribute);
+  arm.setIndex(indices);
+  return firstPerson=>{mesh.geometry=firstPerson?arm:full;};
+}
+
 export function createHero(gltf) {
   const root = new T.Group();
   root.name='鲁智深';
   const model=gltf.scene;
   root.add(model);
-  const bones={};
+  const bones={},armViews=[];
   model.traverse(o=>{
     if(o.isBone) bones[o.name]=o;
     if(o.isSkinnedMesh) {
       shapeHands(o);
+      armViews.push(grippingArm(o));
       o.frustumCulled=false;
       o.castShadow=true;
       o.receiveShadow=true;
@@ -1379,7 +1395,8 @@ export function createHero(gltf) {
       }
     }
   }
-  return {root,update,point,get trailFoot(){return footfall}};
+  function firstPerson(on){for(const showArm of armViews)showArm(on);}
+  return {root,update,point,firstPerson,get trailFoot(){return footfall}};
 }
 
 export {chain};

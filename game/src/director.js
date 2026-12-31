@@ -255,19 +255,19 @@ export function director(camera, model){
    const lean=smooth(t/1.04)
    shot='seize';eye=move(P(h),1.58-.17*lean,1.48+.15*lean,2.74-.68*lean)
    aim=move(P(h),.74,.92-.18*lean);angle=43
-  }else if(p==='daze'||p==='accuse'){
-   const dazed=p==='daze',u=smooth(t/1.34)
-   shot=dazed?'drunk':'accusation'
-   aim=head.clone().add(V(0,-.019,0))
-   eye=move(aim,dazed?.73-.17*u:.88-.1*u,dazed?-.49+.07*u:-.52,dazed?-.16+.13*u:-.28)
-   angle=dazed?28:32
-  }else if(p==='recognize'){
-   const u=smooth(t/1.27)
-   shot='butcher'
-   aim=s.rival.facePoint?.clone()||move(P(h),.56,.51)
-   aim.y-=.018
-   eye=move(aim,.20-.055*u,.60-.064*u,-.071)
+  }else if(p==='daze'||p==='recognize'){
+   // One downward POV. Match eye lines and compensate for the officer's larger head.
+   const officer=p==='daze',u=smooth(t/1.27)
+   const size=officer?1.21:1,range=size*(officer?1.07-.07*u:1-.065*u)
+   shot=officer?'officer':'butcher'
+   aim=move(s.rival.eyePoint,.024*size,0)
+   eye=move(aim,.19*range,.607*range,-.052*range)
    angle=35;speed=22
+  }else if(p==='accuse'){
+   shot='accusation'
+   aim=head.clone().add(V(0,-.019,0))
+   eye=move(aim,.88-.1*smooth(t/1.34),-.52,-.28)
+   angle=32
   }else if(p==='fist'||p==='final'&&s.punches===3||p==='halt'&&t<.11){
    const hand=model.point('right')
    const falling=p!=='fist'
@@ -406,7 +406,7 @@ export function director(camera, model){
   camera.position.x+=impact*Math.sin(epoch*77)
   camera.fov=lens-impact*9
   camera.lookAt(focus)
-  if(!reduce&&p==='daze')camera.rotateZ(.036*Math.sin(t*3.7)*smooth(t/.52))
+  if(!reduce&&p==='daze')camera.rotateZ(.046*Math.sin(t*3.1)*smooth((t-.38)/.58))
   if(!reduce&&p==='recognize')camera.rotateZ(-.046*(1-smooth(t/.97)))
   camera.updateProjectionMatrix()
   return shot

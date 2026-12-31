@@ -27,7 +27,7 @@ function play(skip,hz=60){
   const pillar=atPavilion(3.8,2.2)
   assert.ok(Math.abs(Math.hypot(post.x-pillar.x,post.z+pillar.n)-.128)<1e-6,'Hit must land on the near right pillar')
   s.start()
-  let skipped=false
+  let skipped=false,pinned
   for(let frame=0;frame<hz*300;frame++){
     if(s.phase!==phases.at(-1)){
       phases.push(s.phase)
@@ -63,7 +63,17 @@ function play(skip,hz=60){
           assert.equal(s.environment,'battle')
           assert.equal(s.rival.kind,'luda')
           break
+        case 'daze':
+          assert.equal(s.environment,'battle')
+          assert.equal(s.rival.kind,'luda')
+          assert.equal(s.rival.action,'held')
+          assert.equal(s.rival.grabStrength,1)
+          pinned=[s.rival.x,s.rival.y,s.rival.z,s.rival.yaw]
+          break
         case 'recognize':
+          assert.deepEqual([s.rival.x,s.rival.y,s.rival.z,s.rival.yaw],pinned)
+          assert.equal(s.rival.action,'held')
+          assert.equal(s.rival.grabStrength,1)
           assert.equal(s.environment,'market')
           assert.equal(s.rival.kind,'zheng')
           break

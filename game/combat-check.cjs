@@ -75,8 +75,32 @@ async function main(){
     help:{lastfall:.3,getup:1.45,cross:2.45,meet:3.12,join:3.66,third:4.84},
     gods:{gods:1.6},court1:{first:1.49,pair:2.54},court2:{next:1.3},
     drums:{smoke:1.26},army1:{line:1.83},army2:{formation:4.87},duel:{duel:1.16},struggle:{bind:.74},
-    final:{market:.59},halt:{halt:.43},wake:{wake:4.44}
-  }))for(const [name,t] of Object.entries(cues)){await until(phase,t);await shot(name)}
+    seize:{pin:.9},daze:{officer:.4,closing:1.43,closed:1.62},recognize:{swap:0,opening:.2,butcher:.83},
+    accuse:{accuse:.49},fist:{lift:.71},final:{market:.59},halt:{halt:.43},wake:{wake:4.44}
+  }))for(const [name,t] of Object.entries(cues)){
+    await until(phase,t);await shot(name)
+    if(phase==='daze'||phase==='recognize'){
+      // Check the last battlefield frame and first market frame in the live canvas.
+      const v=await page.evaluate(()=>{
+        const s=review.state,gl=document.getElementById('view').getContext('webgl2')
+        const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight,rgba=new Uint8Array(4*w*h)
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+        const black=!rgba.some((v,i)=>i%4!==3&&v>0)
+        return {black,actor:s.rival.kind,location:s.environment,eye:review.project(...s.rival.eyePoint.toArray()),
+          line:document.getElementById('line').textContent,nav:getComputedStyle(document.querySelector('nav')).opacity}
+      })
+      const dark=name==='closed'||name==='swap'
+      assert.equal(v.black,dark,name)
+      if(dark)assert.equal(v.nav,'0')
+      assert.equal(v.line,'')
+      assert.deepEqual([shots[name].shot,v.actor,v.location],phase==='daze'?['officer','luda','battle']:['butcher','zheng','market'])
+      shots[name].eye=v.eye
+    }
+  }
+  const [ox,oy]=shots.officer.eye,[bx,by]=shots.butcher.eye
+  assert.ok(Math.abs(ox)<.1&&Math.abs(oy)<.2&&Math.hypot(ox-bx,oy-by)<.04,'Eye lines should match through the blink')
+  assert.equal(shots.accuse.shot,'accusation')
+  assert.equal(shots.lift.shot,'lift')
   const end=await until('end')
   fs.writeFileSync(path.join(out,'shots.json'),JSON.stringify(shots,null,2))
   assert.deepEqual(errors,[])
