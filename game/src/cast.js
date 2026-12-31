@@ -69,7 +69,7 @@ function sculpt() {
       idx.push(a,b,a+stride,b,b+stride,a+stride);
     }
   }
-  function loft(color,rows,n=12,crease=0,arc=null) {
+  function loft(color,rows,n=12,crease=0,arc=null,relief=null) {
     const c=new T.Color(color),start=pos.length/3;
     const a0=arc?arc[0]:0,span=arc?arc[1]-arc[0]:TAU;
     for(let r=0;r<rows.length;r++) {
@@ -77,8 +77,13 @@ function sculpt() {
       for(let j=0;j<n+Number(!!arc);j++){
         const a=a0+span*j/n, s=sin(a), u=cos(a);
         const f=crease*(sin(a*6+r*.36)+.43*cos(a*9-r*.5));
-        point(x+w*s*(1+f), y+slope*s, z+d*u*(1+f), c,
-          (.86+.11*r/(rows.length-1)+f*2.6+.065*cos(3*a+r*.1))*(1+.06*u));
+        const px=x+w*s*(1+f), py=y+slope*s, pz=z+d*u*(1+f);
+        const tone=(.86+.11*r/(rows.length-1)+f*2.6+.065*cos(3*a+r*.1))*(1+.06*u);
+        if(!relief)point(px,py,pz,c,tone);
+        else {
+          const [dz,light]=relief(px,py,u);
+          point(px,py,pz+dz,c,tone*light);
+        }
       }
     }
     stitch(start,n,rows.length,!!arc);
@@ -143,13 +148,130 @@ function costume(kind) {
   return {kind,red,blue,deity,officer,soldier,armed,elder,attendant,butcher,wood,monk,w,flesh,coat,belt,pants,trim,iron};
 }
 
+// Zheng's cheek pads, compressed jowls and the lines running from each
+// nostril into the jaw are one continuous skin, also in the overhead shot.
+function butcherHead(g,{flesh}) {
+  const {loft,oval,stroke,band}=g;
+  const hair=0x251917,crease=0x894932;
+  const relief=(x,y,u)=>{
+    const p=Math.abs(x),bell=(d,w)=>Math.exp(-((d/w)**2));
+    const cheek=bell(p-.067,.037)*bell(y+.036,.028);
+    const jowl=bell(p-.066,.043)*bell(y+.081,.031);
+    const socket=bell(p-.044,.025)*bell(y-.005,.016);
+    const fold=p-.027+.66*(y+.036),ridge=bell(y+.059,.032);
+    const chin=bell(y+.129,.006)*bell(p,.075);
+    const dz=.026*cheek+.019*jowl-.014*socket-.006*chin+
+      ridge*(.007*bell(fold-.01,.015)-.005*bell(fold,.004));
+    const light=1-.25*socket-.21*chin-.31*ridge*bell(fold,.005)-.16*bell(y+.06,.005)*bell(p-.081,.022);
+    const front=smooth(u,0,.52);
+    return [dz*front,1+(light-1)*front];
+  }
+  const rings=[[-.162,.027,.034,.036],[-.151,.066,.066,.024],[-.129,.087,.085,.016],
+    [-.107,.103,.098,.011],[-.077,.112,.104,.008],[-.041,.116,.105,.009],
+    [-.016,.113,.106,.008],[.008,.107,.104,.004],[.033,.105,.11,.003],
+    [.071,.1,.115,-.005],[.114,.074,.097,-.006],[.142,.007,.014,-.006]];
+  const surface=[];
+  for(let i=1;i<rings.length;i++){
+    const a=rings[i-1],b=rings[i],n=Math.ceil((b[0]-a[0])/.004);
+    for(let j=0;j<n;j++)surface.push(a.map((x,k)=>mix(x,b[k],j/n)));
+  }
+  loft(flesh,[...surface,rings.at(-1)],64,0,null,relief);
+  function line(s,c,points,r){
+    stroke(c,points.map(([x,y,offset=.0013])=>{
+      const i=rings.findIndex(row=>row[0]>=y),a=rings[i-1],b=rings[i];
+      const k=(y-a[0])/(b[0]-a[0]),u=Math.sqrt(1-(x/mix(a[1],b[1],k))**2);
+      return [s*x,y,mix(a[3],b[3],k)+u*mix(a[2],b[2],k)+relief(s*x,y,u)[0]+offset];
+    }),r,6);
+  }
+  for(const s of sides){
+    const lift=s<0?.0025:0;
+    oval(flesh,.112*s,-.026,-.001,.022,.038,.023);
+    oval(0xa65939,.119*s,-.023,.018,.009,.024,.006);
+    // Upturned inner brows. The rim of the iris stays visible against
+    // the whites; the small point of light follows the same world side.
+    oval(0x824736,.043*s,.004,.091,.032,.021,.012,18,8);
+    oval(0xf3d4b6,.043*s,.004,.099,.025,.0123,.0115,24,10);
+    oval(0x35221a,.0405*s,.004,.110,.008,.0086,.003,16,8);
+    oval(0x100e0c,.0405*s,.004,.112,.0053,.006,.002,12,6);
+    oval(0xffefdb,.0405*s-.002,.007,.114,.00135,.00125,.0008);
+    stroke(hair,[[s*.017,.002,.108],[s*.027,.013,.107],[s*.042,.018,.104],
+      [s*.058,.015,.102],[s*.068,.005,.098],[s*.079,.002,.082]],[.001,.002,.0026,.002,.0017,.0004],7);
+    stroke(crease,[[s*.023,-.002,.107],[s*.036,-.009,.104],[s*.052,-.009,.105],
+      [s*.064,-.005,.098],[s*.072,.001,.091]],[.0004,.0014,.0016,.0011,.0003],6);
+    line(s,0x924f35,[[.027,-.011],[.045,-.015],[.063,-.014],[.073,-.01],[.081,-.003]],
+      [.0004,.0015,.0015,.001,.0003]);
+    line(s,0xe39a6b,[[.033,-.017],[.05,-.021],[.068,-.019],[.08,-.012]],[.0005,.002,.0018,.0003]);
+    line(s,0x9c553a,[[.057,-.022],[.073,-.022],[.087,-.013]],[.0004,.0011,.0003]);
+    stroke(hair,[[s*.009,.023+lift,.116],[s*.022,.032+lift,.114],[s*.039,.034+lift,.11],
+      [s*.06,.026,.098],[s*.078,.017,.079],[s*.091,.01,.055]],[.002,.008,.008,.007,.004,.0007],8);
+    stroke(0x523026,[[s*.012,.032,.116],[s*.035,.039+lift,.109],[s*.063,.032,.095],
+      [s*.077,.024,.081]],[.0004,.0024,.0017,.0004]);
+    stroke(crease,[[s*.007,.018,.115],[s*.01,.035,.115],[s*.02,.045,.111]],[.0004,.0013,.0002]);
+    stroke(crease,[[s*.07,.004,.093],[s*.081,.007,.077],[s*.088,.012,.062]],[.0003,.0012,.0002]);
+    // Deep nose wings and heavy downturned whiskers.
+    oval(0xc97b53,.021*s,-.035,.12,.016,.013,.015,15,8);
+    oval(0x49261f,.019*s,-.041,.131,.009,.004,.005,12,6);
+    line(s,0x834329,[[.033,-.035,.006],[.041,-.044,.003],[.05,-.058],[.059,-.074],[.061,-.089],[.058,-.098]],
+      [.0005,.002,.002,.002,.0014,.0004]);
+    line(s,0xe59c6c,[[.04,-.034],[.047,-.042],[.057,-.057],[.066,-.074],[.065,-.09]],
+      [.0003,.002,.003,.002,.0005]);
+    line(s,0x9a5035,[[.064,-.05],[.075,-.057],[.087,-.06],[.097,-.058]],[.0002,.0013,.0014,.0003]);
+    line(s,0x954d31,[[.065,-.095],[.074,-.084],[.076,-.072]],[.0002,.001,.0004]);
+    for(let i=0;i<5;i++){
+      const v=i*.0025;
+      stroke(i%2?hair:0x362218,[[s*.002,-.048-v,.122],[s*.022,-.052-v,.123],
+        [s*.039,-.058-v,.128],[s*(.051+i*.0006),-.067-v,.13],[s*(.067-i*.002),-.076-v,.127]],
+        [.001,.004,.004,.003,.0003],6);
+    }
+    // Closely clipped beard at the jaw line leaves the chin folds exposed.
+    stroke(hair,[[s*.1,.06,.035],[s*.106,-.013,.042],[s*.103,-.062,.042],
+      [s*.091,-.098,.061],[s*.068,-.119,.079],[s*.033,-.13,.092]],
+      [.018,.011,.01,.015,.016,.014],8);
+    for(let i=0;i<9;i++){
+      const x=.056+.005*i,y=-.107+.002*i+.004*cos(i*3);
+      line(s,0x40251c,[[x,y],[x-.004,y-.01],[x-.011,y-.02]],[.0003,.0018,.0035]);
+    }
+  }
+  loft(flesh,[[-.047,.014,.012,.123],[-.034,.023,.022,.125],[-.022,.018,.019,.119],
+    [.003,.013,.013,.109],[.022,.013,.007,.108]],14);
+  oval(0xd17e55,0,-.032,.127,.024,.017,.019,20,10);
+  stroke(crease,[[-.039,.044,.104],[-.016,.047,.111],[0,.045,.114],[.019,.047,.111],[.039,.044,.104]],
+    [.0003,.0011,.001,.0011,.0003]);
+  // The open mouth has a dark inner plane, an uneven line of upper
+  // incisors and a lower lip. Sink the corners into the surrounding skin.
+  loft(0x743429,[[-.103,.015,.004,.11],[-.097,.031,.009,.108],[-.085,.039,.013,.106],
+    [-.071,.034,.012,.11],[-.061,.018,.009,.114],[-.059,.002,.004,.116]],20);
+  loft(0x32191b,[[-.099,.015,.005,.115],[-.094,.027,.009,.113],[-.084,.036,.013,.11],
+    [-.072,.032,.013,.112],[-.064,.014,.009,.116],[-.063,.002,.003,.118]],24);
+  stroke(0xd7b18c,[[-.029,-.077,.12],[-.018,-.071,.123],[-.004,-.069,.125],
+    [.012,-.07,.125],[.022,-.073,.122],[.03,-.078,.119]],[.001,.0027,.0032,.0031,.0026,.0007],7);
+  oval(0x934a42,0,-.094,.12,.021,.004,.003,16);
+  stroke(0xb8694f,[[-.033,-.091,.112],[-.02,-.099,.119],[0,-.102,.122],
+    [.022,-.098,.118],[.033,-.092,.111]],[.0007,.003,.004,.0028,.0007],8);
+  loft(hair,[[-.147,.026,.024,.075],[-.134,.061,.037,.07],[-.113,.054,.023,.081]],18,.027);
+  for(let i=-9;i<=9;i++){
+    const x=i*.0064,edge=Math.abs(i)/9;
+    stroke(wash(hair,.93+.2*cos(i*6.4)),[[x,-.113-.004*sin(i*2.7),.108-.02*edge*edge],
+      [x,-.124,.105-.018*edge*edge],[x*.72,-.151+.012*edge-.009*sin(i*12),.096-.018*edge*edge]],
+      [.001,.007,.0006]);
+  }
+  const cap=0x55483e;
+  loft(cap,[[.054,.117,.125,0,0,.006],[.083,.114,.131,-.005],[.123,.098,.114,-.02],
+    [.156,.068,.077,-.031],[.163,.003,.003,-.03]],20,.032);
+  band(wash(cap,.65),.053,.118,.126,.012,.006);
+  band(wash(cap,1.35),.091,.112,.123,.008,-.009);
+  oval(cap,-.099,.048,-.081,.047,.03,.036);
+  for(const s of sides)stroke(cap,[[-.103,.042,-.083],[-.147,.023+s*.023,-.12],[-.165,-.03+s*.034,-.142]],[.015,.023,.009]);
+}
+
 function carveHead(g,p) {
   const {on,loft,oval,stroke,band}=g;
   const {elder,officer,wood,butcher,deity,soldier,red,blue,flesh,trim,iron}=p;
   on('head');
+  if(butcher)return butcherHead(g,p);
   const hair=elder?0xe9e3d7:0x211c1b, ink=0x32201c;
   const shade=wash(flesh,.55);
-  const f=deity?1.29:officer?1.15:butcher?1.09:elder?.9:1;
+  const f=deity?1.29:officer?1.15:elder?.9:1;
   loft(flesh,[[-.128,.029,.032,.06],[-.119,.05*f,.058,.052],[-.088,.072*f,.085,.025],
     [-.057,.084*f,.096,.014],[-.024,.094*f,.107,.008],[.005,.093*f,.104,.004],
     [.026,.095*f,.11,.001],[.064,.095*f,.111,-.005],[.103,.076*f,.093,-.006],
@@ -165,36 +287,20 @@ function carveHead(g,p) {
     oval(charcoal,.036*x,.004,.11,.006,deity?.008:.005,.003,8,4);
     stroke(ink,[[.016*x,.003,.111],[.038*x,.011,.112],[.07*x,.009,.091]],[.001,.003,.001]);
     const high=elder?.008:deity?-.005:.003;
-    stroke(hair,[[.008*x,.011+high,.114],[.028*x,.017+high,.114],[.055*x,.026+Number(butcher&&s<0)*.01,.103],
+    stroke(hair,[[.008*x,.011+high,.114],[.028*x,.017+high,.114],[.055*x,.026,.103],
       [.076*x,.023,.076],[.092*x,elder?.009:.029,.05]],[.003,deity?.014:.007,.008,.004,.0007]);
-    if(elder||butcher||deity) stroke(shade,[[.068*x,.001,.094],[.058*x,-.009,.103],[.032*x,-.01,.106]],[.0006,.002,.0004]);
+    if(elder||deity) stroke(shade,[[.068*x,.001,.094],[.058*x,-.009,.103],[.032*x,-.01,.106]],[.0006,.002,.0004]);
     oval(flesh,.016*x,-.036,.114,.014,.011,.014);
     oval(ink,.014*x,-.041,.125,.006,.0035,.004,6,4);
     stroke(shade,[[.021*x,-.042,.117],[.034*x,-.05,.108],[.048*x,-.073,.094]],[.001,.002,.0007]);
   }
-  if(elder||officer||butcher)for(let j=0;j<2;j++) {
+  if(elder||officer)for(let j=0;j<2;j++) {
     const y=.033+.011*j;
     stroke(wash(flesh,.72),[[-.044,y,.096],[-.015,y+.003,.11],[.012,y,.111],[.045,y+.001,.096]],
       [.0004,.0013,.0013,.0004]);
   }
-  loft(flesh,[[-.046,.012,.01,.118],[-.037,butcher?.026:.019,.021,.122],[-.025,.015,.021,.118],
+  loft(flesh,[[-.046,.012,.01,.118],[-.037,.019,.021,.122],[-.025,.015,.021,.118],
     [.003,.011,.013,.108],[.022,.014,.006,.104]],10);
-  if(butcher){
-    oval(0xcd8057,0,-.033,.127,.021,.017,.018,15,8);
-    for(const s of sides) {
-      const raised=s<0?.012:0;
-      stroke(0x543128,[[s*.01,.017,.112],[s*.034,.024+raised,.111],[s*.061,.026+raised,.099],
-        [s*.081,.019,.073]],[.001,.006,.007,.0005],7);
-      stroke(0x9e5839,[[s*.071,.007,.091],[s*.081,.006,.073],[s*.088,.012,.057]],[.0006,.0016,.0003]);
-      stroke(0xe19f76,[[s*.022,-.034,.119],[s*.037,-.044,.108],[s*.054,-.072,.093]],
-        [.001,.003,.001],7);
-      for(let i=0;i<5;i++) {
-        const r=i*.002;
-        stroke(i%2?0x33221c:0x432e22,[[s*.011,-.048-r,.118],[s*.032,-.055-r,.117],
-          [s*.058,-.061-r,.1],[s*(.073+.004*i),-.066-r*1.7,.091]],[.001,.003,.003,.0002]);
-      }
-    }
-  }
   if(red){
     oval(0x681910,0,-.076,.11,.055,.046,.019);
     oval(0x27151a,0,-.076,.123,.045,.04,.014);
@@ -205,10 +311,10 @@ function carveHead(g,p) {
       [.0008,elder||wood?.007:.003,.0008]);
     stroke(wash(flesh,.75),[[-.027,-.072,.107],[0,-.077,.115],[.027,-.072,.107]],[.001,.004,.001]);
   }
-  if(officer||elder||butcher||wood){
+  if(officer||elder||wood){
     for(const s of sides) {
       stroke(hair,[[.002*s,-.054,.119],[.021*s,-.054,.119],[.04*s,-.061,.111],
-        [.061*s,-.071,.102],[.074*s,butcher?-.063:-.092,.084]],[.002,.008,.009,.006,.0005]);
+        [.061*s,-.071,.102],[.074*s,-.092,.084]],[.002,.008,.009,.006,.0005]);
       if(!elder&&!officer)stroke(hair,[[.092*s,.048,.036],[.089*s,-.028,.042],[.078*s,-.081,.045],[.048*s,-.107,.07],[0,-.124,.096]],
         [.017,.009,.014,.02,.02]);
     }
@@ -273,15 +379,6 @@ function carveHead(g,p) {
     oval(0x76271c,-.01,.183,-.046,.033,.018,.028);
     stroke(0xa53725,[[-.019,.185,-.034],[-.025,.213,-.072],[-.028,.224,-.13],[-.023,.211,-.178]],
       [.009,.016,.019,.001],7);
-  }
-  if(butcher){
-    const cap=0x55483e;
-    loft(cap,[[.04,.11,.118,0,0,.009],[.078,.108,.123,-.005],[.12,.095,.114,-.02],
-      [.153,.063,.077,-.031],[.16,.003,.003,-.03]],18,.04);
-    band(wash(cap,.65),.041,.108,.119,.01,.009);
-    band(wash(cap,1.35),.083,.106,.119,.008,-.009);
-    oval(cap,-.093,.044,-.081,.047,.03,.036);
-    for(const s of sides)stroke(cap,[[-.103,.042,-.083],[-.147,.023+s*.023,-.12],[-.165,-.03+s*.034,-.142]],[.015,.023,.009]);
   }
   if(deity){
     for(let j=0;j<16;j++){
@@ -1286,6 +1383,91 @@ function monkImpact(bones,offset){
   return {react,drop};
 }
 
+// In the return shot, both shoulders, knees and the loose robe can take
+// turns bearing weight. Project the skinned vertices onto the floor normal
+// only, using the bones' Y rows (the rig has an identity bind pose).
+function settleOnStone(mesh,hip){
+  const {position,skinIndex,skinWeight}=mesh.geometry.attributes;
+  const p=position.array,j=skinIndex.array,w=skinWeight.array,b=mesh.skeleton.bones;
+  mesh.updateMatrixWorld(true);
+  let low=Infinity;
+  for(let i=0,k=0;i<p.length;i+=3,k+=4){
+    let y=0;
+    for(let h=k;h<k+4;h++){
+      if(!w[h])continue;
+      const m=b[j[h]].matrixWorld.elements;
+      y+=w[h]*(m[1]*p[i]+m[5]*p[i+1]+m[9]*p[i+2]+m[13]);
+    }
+    low=Math.min(low,y);
+  }
+  hip.position.y+=mesh.matrixWorld.elements[13]+.002-low;
+}
+
+const restLean=[.06,-.18,.22,-.09,.15,-.21];
+const restTurns=[1.26,1.38,1.19,1.28,1.14,1.33];
+// After the abbot calls out, one shoulder curls first, the hip rolls,
+// then the trailing leg pulls up. The release retraces a different arc.
+function woundedMonk(mesh,bones,a,floorNormal){
+  const {hip,body,head,weapon}=bones,i=a.rest,side=a.rollSide===-1?-1:1;
+  const force=sat(a.wince||0),u=sat(a.painPhase??.5),lag=force*sin(TAU*u);
+  const clutch=sat(force+.43*lag),draw=sat(force-.42*lag);
+  const angle=mix(restLean[i],side*restTurns[i],force);
+  const q=sin(angle),rib=sin((a.t||0)*2.74+i)*.012;
+  const h=.159+.102*q*q;
+  hip.position.set(.21*angle,h,.048*draw);
+  hip.rotation.set(-PI/2,angle,0);
+  body.rotation.set(.075+rib+clutch*(i%2?.31:.23),side*lag*.27,q*.024);
+  head.position.set(0,.698,.023);
+  head.rotation.set(.054+.31*clutch,-restLean[i]+side*lag*.55,-q*.105);
+  weapon.position.set(0,.26,.2);weapon.scale.setScalar(.00001);
+  for(const s of sides){
+    const shoe=bones['foot'+s],thigh=bones['thigh'+s],shin=bones['shin'+s];
+    const upper=side!==s,fold=s===((i%2)?1:-1)?.115:.014;
+    const tuck=draw*(upper?.332:.205)+fold*(1-draw);
+    base.set(s*.098,0,0);
+    target.set(s*(.149-.055*draw),-.764+tuck,.03+.112*draw+.075*lag);
+    pole.set(s*.21,0,1);
+    // Keep the heel on the ground until the other knee crosses over.
+    floorNormal.copy(up).applyQuaternion(inverse.copy(hip.quaternion).invert());
+    const height=.082+(upper?.195*force+.09*draw:0);
+    target.addScaledVector(floorNormal,height-h-target.dot(floorNormal));
+    solve(thigh,shin,shoe,base,target,pole,.405,.405);
+    bones['robe'+s].quaternion.identity().slerp(thigh.quaternion,.8);
+    shoe.rotation.set(-.13+.45*draw,s*(.19-.2*draw),0);
+    const arm=bones['arm'+s],elbow=bones['wrist'+s],palm=bones['palm'+s];
+    base.set(s*.207,.479,0);
+    // Lead with the forearm when rolling over; the wrist clears the cheek
+    // in an arc before the hand comes down on the head or abdomen.
+    const cover=upper&&(i===0||i===2||i===5);
+    const guard=i===2&&s>0||i===5&&s<0;
+    const hold=i===1||i===4&&s<0;
+    delta.set(s*.153,-.265,.022);
+    if(guard)delta.set(s*.076,.05,.28);
+    if(hold)delta.set(s*.057,-.257,.172);
+    if(cover)delta.lerp(pole.set(s*.097,.106,.284),clutch);
+    else delta.lerp(pole.set(s*(upper?.09:-.034),-.254,.184),clutch);
+    mid.copy(base).add(delta.setLength(.318));
+    target.set(s*.239,i===0&&s>0?.13:-.164,.054);
+    if(guard)target.set(-s*.223,.154,-.08);
+    if(hold)target.set(-s*.25,-.054,.063);
+    if(cover)target.lerp(pole.set(-s*.258,.171,-.052),clutch);
+    else target.lerp(pole.set(-s*.245,upper?-.057:.071,.052),clutch);
+    target.z+=.136*sin(PI*clutch);
+    target.setLength(.303).add(mid);
+    floorNormal.applyQuaternion(inverse.copy(body.quaternion).invert());
+    const diff=.07-h-target.dot(floorNormal);
+    if(diff>0){
+      const lift=Math.max(-.302,Math.min(.302,.07-h-mid.dot(floorNormal)));
+      target.sub(mid);
+      target.addScaledVector(floorNormal,-target.dot(floorNormal))
+        .setLength(Math.sqrt(.303*.303-lift*lift)).addScaledVector(floorNormal,lift).add(mid);
+    }
+    placeSegments(arm,elbow,palm,base,target,.318,.303);
+    palm.rotation.set(-.28,s*.68,s*.29);
+  }
+  settleOnStone(mesh,hip);
+}
+
 // A single roll onto the wounded side, then a much smaller attempt to get
 // an elbow underneath. Don't restart the fall when the courtyard returns.
 function turnOver(a,offset){
@@ -2011,6 +2193,23 @@ function sculptSmirk(geo){
   geo.morphAttributes.position=[shift];
 }
 
+// Relaxed and startled poses share the same pupil and nose anchors. The
+// lower jaw carries the beard with it, while the upper teeth stay fixed.
+function fearShape(geo){
+  const {position,skinIndex}=geo.attributes;
+  const shift=new T.BufferAttribute(new Float32Array(position.count*3),3);
+  for(let i=0;i<position.count;i++){
+    if(skinIndex.getX(i)!==joints.indexOf('head'))continue;
+    const x=position.getX(i),y=position.getY(i),z=position.getZ(i),side=Math.abs(x);
+    const front=smooth(z,.042,.096);
+    const jaw=smooth(-y,.073,.104)*(1-smooth(side,.026,.094))*front;
+    const brow=smooth(y,.012,.024)*(1-smooth(y,.04,.053))*(1-smooth(side,.024,.082))*front;
+    shift.setXYZ(i,.002*jaw,.018*jaw-.006*brow,.001*jaw);
+  }
+  geo.morphTargetsRelative=true;
+  geo.morphAttributes.position=[shift];
+}
+
 export function createActor(kind,variant=0) {
   const p=costume(kind);
   if(!shapes.has(kind)) {
@@ -2018,6 +2217,7 @@ export function createActor(kind,variant=0) {
     carveHead(g,p); carveBody(g,p); carveLimbs(g,p); carveWeapon(g,p);
     const geometry=g.result();
     if(p.blue)sculptSmirk(geometry);
+    if(p.butcher)fearShape(geometry);
     shapes.set(kind,geometry);
   }
   const root=new T.Group(), bones={};
@@ -2052,12 +2252,13 @@ export function createActor(kind,variant=0) {
   const polearm=soldier||monk?poleFighter(mesh,bones,soldier,variant):null;
   const scramble=monk?mountainMonk(mesh,bones,variant):null;
   const guardian=deity?guardianPose(bones,red,w,offset):null;
-  let lying=null,lastActor,lastMove;
+  let lying=null,lastActor,lastMove,fearTime=0;
   const floorNormal=new V();
   function pose(a,dt) {
     root.position.set(a.x??0,a.y??0,a.z??0);
     root.rotation.y=a.yaw??0;
     const action=a.action||'idle', t=a.t||0, u=sat(t/(a.duration||1));
+    if(monk&&action==='roll'&&a.rest!=null)return woundedMonk(mesh,bones,a,floorNormal);
     if(blue){
       const q=a.challenge||0;
       mesh.morphTargetInfluences[0]=smooth(q,2.89,3.27)-smooth(q,3.8,4.38);
@@ -2160,9 +2361,12 @@ export function createActor(kind,variant=0) {
       head.rotation.z-=.15*(smooth(q,2.83,3.25)-smooth(q,3.58,3.98))
     }
     if(butcher&&held){
-      const fright=a.read||0
-      head.rotation.y+=.17*(1-fright)-.054*fright
-      head.rotation.x+=.062*fright
+      fearTime+=dt||0;
+      const fright=a.read||0, tense=smooth(fright,.54,1);
+      const gasp=.075*sin(fearTime*6.1)+.048*sin(fearTime*35);
+      mesh.morphTargetInfluences[0]=sat(.82-.65*tense+gasp+.42*recoil);
+      head.rotation.y+=.045*(1-fright)-.023*fright+.007*tense*sin(fearTime*26);
+      head.rotation.x+=.052*fright+.006*tense*sin(fearTime*19);
     }
     if(lapel)lapel(pull,a.palm);
     if(firm){

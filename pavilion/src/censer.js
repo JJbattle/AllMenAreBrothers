@@ -1,11 +1,15 @@
-// Courtyard censer, measured from the paving. The three roofs end just
-// below the monks' 1.70 m crown line. Only the pearl rises above it.
+// Match Lu's standing mass, with the top roof level with his head.
+// Bake scale before solving the resting angle and the collision plane.
 import * as T from 'three';
 
 const {sin,cos,PI}=Math,turn=2*PI;
 const ink=0x343731,deep=0x474d48,iron=0x666e68,pewter=0x8d968b,light=0xb5b5a2;
 const copper=0x94734b,gilt=0xb99b69,ash=0xb9ada0;
-export const incenseTips=[[-.043,.814,.032],[0,.866,.018],[.049,.832,.028]];
+const breadth=1.32,rise=1.12;
+const scale=mesh=>mesh.geometry.scale(breadth,rise,breadth);
+const tips=[[-.043,.814,.032],[0,.866,.018],[.049,.832,.028]];
+
+export const incenseTips=tips.map(([x,y,z])=>[x*breadth,y*rise,z*breadth]);
 
 export function makeCenser({vessel,oval,cord,loft,within,cut}){
   const circle=(r,y,v=1,n=32)=>Array.from({length:n},(_,i)=>{
@@ -19,7 +23,7 @@ export function makeCenser({vessel,oval,cord,loft,within,cut}){
   // The round stone is fixed. Everything above it rocks as a casting.
   vessel(0x948e83,0,0,0,[[-.022,.261,.261,.52],[.012,.277,.277,.69],
     [.067,.276,.276,.96],[.081,.26,.26,1.14],[.085,.238]],28);
-  const plinth=cut();plinth.name='香炉石座';
+  const plinth=cut();scale(plinth);plinth.name='香炉石座';
 
   // Three short claw feet and a low relief girdle around the ash chamber.
   for(let i=0;i<3;i++)within(0,0,0,0,i*turn/3,()=>{
@@ -151,14 +155,14 @@ export function makeCenser({vessel,oval,cord,loft,within,cut}){
   bead(copper,1.718,.061,.012);
   oval(iron,0,1.784,0,.048,.056,.048,14);
   oval(gilt,0,1.839,0,.012,.016,.012,7);
-  const body=cut();body.geometry.computeBoundingBox();
+  const body=cut();scale(body);body.geometry.computeBoundingBox();
 
   vessel(ash,0,0,0,[[.498,.184,.184,.67],[.538,.187,.187,.86],[.549,.118]],26);
-  for(const [x,y,z] of incenseTips){
+  for(const [x,y,z] of tips){
     cord(0x81402d,[[.8*x,.531,z*.7,.006],[x,y,z,.005]],6);
     oval(0xf18d41,x,y,z,.006,.009,.006,6);
   }
-  const sticks=cut();sticks.name='线香';
+  const sticks=cut();scale(sticks);sticks.name='线香';
 
   // Fit the bottom and the eave to the paving. A level quarter-turn
   // alone would leave the legs hanging above the ground.
@@ -181,23 +185,50 @@ export function makeCenser({vessel,oval,cord,loft,within,cut}){
     if(foot<roof)lo=mid;else hi=mid;
   }
   const {foot,roof:top,edge}=restAngle((lo+hi)/2);
-  const rest=new T.Vector3(.404-edge,.013-Math.min(foot,top),-.18);
+  const rest=new T.Vector3(.445-edge,.013-Math.min(foot,top),-.18);
   // The fallen bowl spills through the open bay by its lip, not at
   // the far end of the roof. Scatter snapped joss sticks in the fan.
   within(rest.x,0,rest.z,0,yaw,()=>{
     for(let j=0;j<55;j++){
       const t=(j*31%57)/57,r=.009+.048*(1-t);
-      const x=(.14+.26*t)*cos(2.76*j),z=.61+.6*t;
+      const x=(.14+.26*t)*cos(2.76*j),z=.61*rise+.63*t;
       oval(j%4?ash:0x847468,x,.018,z,r,r*.27,r*1.21,6);
     }
-    for(const [x,z,a] of [[-.12,.67,-.81],[.17,.73,.89],[.024,.9,.55]])
+    for(const [x,z,a] of [[-.15,.73,-.81],[.19,.81,.89],[.024,1.01,.55]])
       cord(0x81402d,[[x,.027,z,.01],[x+.29*sin(a),.023,z+.29*cos(a),.008]],6);
   });
   const spill=cut();spill.name='散香';
   const item=new T.Group();item.name='首院 · 炉台';
-  item.add(plinth,body,sticks,spill);
+  // A glancing blow rocks the whole casting and the sticks around the
+  // supporting toe without lifting the stone or letting the other feet sink.
+  const casting=new T.Group(),axis=new T.Vector3();
+  item.casting=casting;
+  casting.add(body,sticks);
+  item.add(plinth,casting,spill);
+  const sole=body.geometry.boundingBox.min.y,feet=[];
+  for(let i=0;i<vertices.count;i++){
+    if(vertices.getY(i)<sole+.001)feet.push([vertices.getX(i),vertices.getZ(i)]);
+  }
+  function arc(t,span,peak){
+    if(t<=0||t>=span)return 0;
+    const u=t/span;
+    return 4*peak*u*(1-u);
+  }
+  item.rock=(x,z,t)=>{
+    const angle=arc(t,.255,.024)-arc(t-.255,.16,.008)+arc(t-.415,.113,.0025);
+    const s=sin(angle),c=cos(angle);
+    let foot=0;
+    for(const [u,v] of feet){
+      const d=x*u+z*v;
+      if(d*s<foot*s)foot=d;
+    }
+    const shift=foot*(1-c)+sole*s;
+    casting.position.set(x*shift,sole*(1-c)-foot*s,z*shift);
+    casting.quaternion.setFromAxisAngle(axis.set(-z,0,x),angle);
+  };
   item.position.set(-2.2,0,-11);
   item.topple=down=>{
+    casting.position.set(0,0,0);casting.quaternion.identity();
     sticks.visible=!down;spill.visible=down;
     if(down){body.quaternion.copy(fallen);body.position.copy(rest)}
     else{body.quaternion.identity();body.position.set(0,0,0)}

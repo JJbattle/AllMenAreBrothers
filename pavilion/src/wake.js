@@ -42,11 +42,11 @@ export function frameWake(cam,t,reduced){
  }
  const lift=reduced?1:ramp(t,.68,3.26);
  const narrow=Math.max(0,Math.min(1,(1.15-cam.aspect)/.68));
- const retreat=Math.max(0,.46/cam.aspect-1)*5.8;
+ const retreat=Math.max(0,.49/cam.aspect-1)*6.2+.76*narrow;
  // Keep the censer clear of the monk's shoulder as he lowers his fist.
- cam.position.set(-17.44-.20*lift+retreat,12.35+.24*lift,-45.7+(.38+1.23*narrow)*lift);
- cam.fov=49+24*narrow;
- cam.lookAt(-24.06-1.53*lift,9.82+.20*lift,-43.05+(.34*narrow-.29)*lift);
+ cam.position.set(-17.44-.20*lift+retreat,12.77+.5*lift+1.07*narrow,-45.7+(.38+1.23*narrow)*lift);
+ cam.fov=49+28*narrow;
+ cam.lookAt(-24.06-1.53*lift,9.82+.20*lift,-43.05-.14*narrow+(.34*narrow-.29)*lift);
  cam.updateProjectionMatrix();cam.updateMatrixWorld();
 }
 

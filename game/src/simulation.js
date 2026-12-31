@@ -16,11 +16,36 @@ export const look=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 export const ahead=(a,n)=>({x:a.x+Math.sin(a.yaw)*n,z:a.z+Math.cos(a.yaw)*n})
 const turn=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from))
 const PI=Math.PI,west=-PI/2
-// Time since the return to the courtyard. The abbot reaches the sill at 3.22.
+// Cue time, monk, voice, lead-in of the roll, roll duration. By the first
+// step through the gate, all six have begun to turn on the paving.
 const reactions=[
-  [3.63,3,'breath'],[4.52,2,'ouch'],[4.91,1,'strain'],
-  [5.53,4,'aiya'],[5.98,5,'sigh'],[6.67,0,'heiyo'],[7.21,2,'wince'],[7.72,3,'settle']
+  [1.46,2,'heiyo',.91,1.89],[1.71,4,'breath',.95,1.76],
+  [1.98,0,'heiyo',1.02,1.95],[2.23,3,'aiya',1.38,2.02],
+  [2.51,1,'strain',1.43,2.06],[2.88,5,'ouch',1.63,2.19],
+  [3.51,2,'wince',.61,1.78],[4.17,4,'sigh',.74,1.86],
+  [4.66,0,'ouch',.79,1.56],[5.13,5,'heiyo',.63,1.76],
+  [5.79,1,'aiya',.85,1.93],[6.33,3,'strain',.74,1.76],
+  [6.94,2,'heiyo',.88,1.83],[7.61,5,'settle',.81,1.91]
 ]
+// A short blink, a longer double exposure, then the blackout that hides
+// the cut. This single clock drives the eyelids, scene and test cameras.
+const blinks=[[.82,1.01,1.13,1.34],[1.72,1.91,2.03,2.27],[2.91,3.13]]
+const recognitionAt=3.26
+export function blinkAmount({phase,elapsed:t}){
+  if(phase==='recognize')return 1-smooth((t-.08)/.25)
+  if(phase!=='daze')return 0
+  for(const [start,end,open,clear] of blinks){
+    if(t<start)return 0
+    if(t<end)return smooth((t-start)/(end-start))
+    if(open==null||t<=open)return 1
+    if(t<clear)return 1-smooth((t-open)/(clear-open))
+  }
+  return 0
+}
+export function overlapAmount({phase,elapsed:t}){
+  if(phase!=='daze'||t>=blinks[2][1])return 0
+  return smooth((t-1.99)/.43)*(.44+.07*Math.sin((t-2.32)*6.6))
+}
 export const furnace={x:-23.5,y:9,z:-41.8}
 export const fights=['scouts','help','gods','court1','court2','army1','army2','duel']
 export const tracks=['trail','bend','gate','ascent','enter']
@@ -194,7 +219,7 @@ function throwLane(h,used,crash){
    const normal={x:Math.sin(theta),z:Math.cos(theta)}
    // Land the head at the low eave. The tumbling body origin is
    // another 0.8 m out, on the far side of the shoulder.
-   const rim={x:furnace.x+normal.x*1.18,z:furnace.z+normal.z*1.18,y:furnace.y+.84}
+   const rim={x:furnace.x+normal.x*1.30,z:furnace.z+normal.z*1.30,y:furnace.y+.96}
    choice={slot,normal,end,crash,dst:crash?rim:end}
  }
  return choice
@@ -423,27 +448,31 @@ export class Stage {
     const pos=this.rival
     this.rival=this.actor('zheng',pos.x,pos.z,pos.yaw,0,'rival',pos.y)
     h.face='normal'
-    waiting(this.rival,'held',.8);this.rival.t=.8;this.rival.grabStrength=1
+    waiting(this.rival,'held',.8);this.rival.t=.8;this.rival.grabStrength=1;this.rival.read=.6
     waiting(h,'grab',1.02);h.t=h.duration;break
    case 'final':this.hitAge=null;waiting(h,'raise',.54);h.t=h.duration;h.face='anger';break
    case 'halt':waiting(h,'stop',2.3);h.face='shock';this.emit('call');break
    case 'wake':
-    this.actors=[...this.defeated];this.environment='temple';this.smoke=.07;this.fallen=true
-    h.yaw=west;place(h,{x:-22.27,y:9,z:-41.8})
-    for(const a of this.actors){
-      // The six witnesses keep their injuries through the cut. On return
-      // they lie between the overturned bowl and the abbot.
-      const i=this.defeated.indexOf(a)
-      const [dx,dz]=[[-2.48,-3.48],[-4.73,1.67],[-1.94,1.36],[-4.12,-1.47],[-5.4,-4.6],[-2.1,-.22]][i]
-      place(a,{x:furnace.x+dx,z:furnace.z+dz,y:9})
-      a.settled=true;a.flight=null;a.rest=i;waiting(a,'roll',1.7);a.t=4+i*.7
-    }
+    this.smoke=.07
     this.elder=this.actor('elder',abbotAt(0).x,-44,PI/2,1,'elder',9.015)
     waiting(this.elder,'idle')
     h.face='shock';waiting(h,'stop',2.3);h.t=h.duration;this.emit('quiet');break
    case 'defeat':waiting(h,'dead',1.3);break
   }
   syncGuard(this)
+ }
+ revealBurner(){
+    const h=this.hero
+    this.environment='temple';this.actors=[...this.defeated];this.smoke=.07
+    h.yaw=west;place(h,{x:-22.42,y:9,z:-43.10})
+    for(const a of this.actors){
+      // The six witnesses keep their injuries through the cut. On return
+      // they lie between the overturned bowl and the abbot.
+      const i=this.defeated.indexOf(a)
+      const [dx,dz]=[[-2.48,-3.48],[-5.48,1.06],[-3.11,1.43],[-4.82,-1.47],[-6.08,-4.10],[-2.1,-.22]][i]
+      place(a,{x:furnace.x+dx,z:furnace.z+dz,y:9})
+      a.settled=true;a.flight=null;a.rest=i;waiting(a,'roll',1.7);a.t=4+i*.7
+    }
  }
  line(round){
   const h=this.hero
@@ -656,7 +685,7 @@ export class Stage {
  bounds(a){
   const box=areas[this.phase]
   if(!box)return
-  if(this.environment==='temple')separate(a,furnace,.93)
+  if(this.environment==='temple')separate(a,furnace,1.04)
   a.x=clamp(a.x,box[0],box[1]);a.z=clamp(a.z,box[2],box[3])
   // Trim the corners that intersect the pine and the retaining stones.
   // A fight may end here, so the next step must still have ground under it.
@@ -883,7 +912,7 @@ export class Stage {
    const pivot=ahead({...h,yaw:facing},clamp(dist(h,a)-.93,0,.28))
    this.bounds(pivot)
    // Lean away from the vessel before turning a close grab into a throw.
-   separate(pivot,furnace,crash?2.42:1.62)
+   separate(pivot,furnace,crash?2.54:1.73)
    const lane=throwLane(pivot,this.thrown,crash)
    a.slot=lane.slot
    a.flight={...lane,finish:this.phase==='court2'&&crash}
@@ -1587,11 +1616,6 @@ export class Stage {
      if(t>.45&&this.beat===0){
        this.beat=1;h.face='search';this.emit('drum');this.emit('tide')
      }
-     if(this.ring)this.ring.tip=clamp(t/.58)
-     if(t>=.58&&!this.fallen){
-       this.fallen=true
-       this.emit('thud',{x:furnace.x,y:furnace.y,z:furnace.z-1.36,kind:'censer'})
-     }
      if(t>.94&&this.beat===1){this.beat=2;this.emit('drum')}
      if(t>3.24)this.go('front')
      break
@@ -1604,12 +1628,18 @@ export class Stage {
     case 'struggle':this.contestStaff(dt);break
     case 'seize':
      this.rival.t=t;this.rival.grabStrength=smooth((t-.46)/.31)
+     // Both thrown bodies left it standing. The weight of Lu coming down
+     // on the officer is what finally puts the bronze on the paving.
+     if(t>=.46&&!this.fallen){
+       this.fallen=true;this.ring=null
+       this.emit('thud',{...ahead(h,.68),y:h.y,kind:'censer'})
+     }
      if(t>=.59&&!this.beat){this.beat=1;this.emit('grip')}
      if(t>=1.04)this.go('daze')
      break
-    case 'daze':h.t=h.duration;if(t>=1.64)this.go('recognize');break
+    case 'daze':h.t=h.duration;if(t>=recognitionAt)this.go('recognize');break
     case 'recognize':
-     this.rival.read=smooth((t-.12)/.82)
+     this.rival.read=.6+.4*smooth((t-.1)/.65)
      h.t=h.duration;if(t>=1.38)this.go('accuse');break
     case 'accuse':h.t=h.duration;if(t>=1.48)this.go('fist');break
     case 'fist':h.t=Math.min(t,h.duration);if(t>=1.08)this.go('final');break
@@ -1632,21 +1662,34 @@ export class Stage {
        if(h.t>=h.duration){waiting(h,'raise',.54);this.heldFor=h.charge=0}
      }
      break
-    case 'halt':this.rival.grabStrength=1-smooth((t-1.66)/.24);if(t>=2.38)this.go('wake');break
+    case 'halt':
+     // The third fist never lands. Hold the same knuckles and bent knees
+     // across the cut, then uncurl the left hand before rising.
+     if(t>=1.66&&this.environment==='market')this.revealBurner()
+     h.t=Math.min(t,1.66+.64*Math.max(0,t-2.52),h.duration)
+     if(t>=3.61)this.go('wake')
+     break
     case 'wake':
      this.bodies(dt)
+     // Two side steps clear the toppled roof without sliding the soles.
+     h.aside=clamp((t-.06)/.82,0,2)
+     h.z=-43.10+.55*(smooth(h.aside)+smooth(h.aside-1))
      this.elder.x=abbotAt(t).x
      const gait=t>=1.46&&t<3.22?'walk':'idle'
      if(this.elder.action!==gait)waiting(this.elder,gait)
      while(this.beat<reactions.length&&t>=reactions[this.beat][0]){
-         const [start,index,sound]=reactions[this.beat++]
+         const [,index,sound]=reactions[this.beat++]
          const a=this.defeated[index]
-         a.painAt=start
          this.emit('groan',{index,sound,pan:clamp((-44-a.z)/4.3,-.83,.83)})
        }
-       for(const a of this.defeated){
-         const u=(t-(a.painAt??-5))/.91
-         a.wince=u<1?Math.sin(PI*u)**2:0
+       for(const a of this.defeated){a.wince=0;a.painPhase=0}
+       for(const [i,[cue,index,,lead,length]] of reactions.entries()){
+         const u=(t-cue+lead)/length
+         if(u<=0||u>=1)continue
+         const a=this.defeated[index]
+         a.painPhase=u
+         a.rollSide=(index+(i<6?0:i<12?1:2))%2?1:-1
+         a.wince=Math.sin(PI*u)**2
        }
        if(t>8.93){this.phase='end';this.elapsed=0;this.emit('phase',{phase:'end'})}break
    }

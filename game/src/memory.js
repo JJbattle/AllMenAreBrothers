@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {smooth,clamp} from 'app/simulation.js'
+import {smooth,clamp,blinkAmount} from 'app/simulation.js'
 
 // The eye, paper and colour passes all use the current live camera.
 // Screen coordinates are bottom-up; the burst itself follows the face in world space.
@@ -23,7 +23,7 @@ const compose=`
  varying vec2 v;
  uniform sampler2D picture,actors;
  uniform vec2 res,spot;
- uniform float focus,shut,age,hold,clock,quiet;
+ uniform float focus,shut,age,hold,clock,quiet,overlap;
  uniform int mode;
  ${noise}
  vec3 rgb(vec2 p){return sqrt(max(texture2D(picture,p).rgb,vec3(0.)));}
@@ -33,7 +33,7 @@ const compose=`
    float r=length(xy);
    vec3 orig=rgb(v);
    if(mode==1){
-     // Defocus drifts outwards before the eyelids meet. The set switches in black.
+     // Defocus drifts outward. Only the last blink changes the set.
      float b=focus*mix(.19+.24*smoothstep(.58,1.,focus),1.,smoothstep(.075,.58,r));
      vec2 wave=vec2(.018*sin(clock*4.+v.y*3.),.008*cos(clock*3.3+v.x*4.))*quiet;
      vec2 p=v+b*wave;vec3 col=vec3(0.);
@@ -43,6 +43,22 @@ const compose=`
        col+=rgb(p+q)*.68+rgb(p+q-b*wave*2.4)*.32;
      }
      col/=12.;
+     if(overlap>0.){
+       // Only the face and jaw drift through. The officer's collar and
+       // the sand stay underneath until the third blink hides the cut.
+       vec2 axis=xy-vec2(0.,.035);
+       float edge=1.-smoothstep(.185,.338,length(axis*vec2(1.06,.85)));
+       vec2 delta=vec2(res.y/res.x,1.)*vec2(.007+.01*sin(clock*5.),.003)*quiet;
+       vec4 ghost=vec4(0.);
+       for(int i=0;i<6;i++){
+         float a=float(i)*2.4;
+         vec2 q=vec2(cos(a)*res.y/res.x,sin(a))*.0033*sqrt(float(i)+.1);
+         ghost+=texture2D(actors,p+q+delta);
+       }
+       ghost/=6.;
+       vec3 face=sqrt(max(ghost.rgb/max(ghost.a,.01),vec3(0.)));
+       col=mix(col,face,edge*overlap*ghost.a);
+     }
      col*=1.-b*smoothstep(.12,.72,r)*.55;
      float gap=.84*(1.-shut)-.1*shut;
      float lid=abs(xy.y+.044*shut)+shut*.18*xy.x*xy.x;
@@ -77,13 +93,6 @@ const compose=`
  }
 `
 
-// Fully shut on both sides of the scene change, even at 100 ms per frame.
-export function blinkAmount({phase,elapsed:t}){
-  if(phase==='daze')return smooth((t-1.3)/.24)
-  if(phase==='recognize')return 1-smooth((t-.08)/.25)
-  return 0
-}
-
 export function createMemory(renderer,scene,camera,hero){
  const rt=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
  const mask=new T.WebGLRenderTarget(1,1)
@@ -91,14 +100,33 @@ export function createMemory(renderer,scene,camera,hero){
  const quadCam=new T.OrthographicCamera(-1,1,1,-1,0,2)
  const u={}
  for(const [key,value] of Object.entries({picture:rt.texture,actors:mask.texture,depthMap:rt.depthTexture,
-   res:new T.Vector2(),spot:new T.Vector2(),focus:0,shut:0,clock:0,age:0,hold:0,mode:0,
+   res:new T.Vector2(),spot:new T.Vector2(),focus:0,overlap:0,shut:0,clock:0,age:0,hold:0,mode:0,
    quiet:matchMedia('(prefers-reduced-motion: reduce)').matches?0:1}))u[key]={value}
  const plane=new T.PlaneGeometry(2,2)
  const post=new T.Mesh(plane,new T.ShaderMaterial({uniforms:u,vertexShader:screen,fragmentShader:compose,depthWrite:false,depthTest:false}))
  post.frustumCulled=false
  const effects=makeBurst(u,plane)
  let actor,still
- function draw(s,zheng){
+ // Reuse the existing mask buffer and the same live model that later
+ // appears at the market. The matching camera scales about the eye socket.
+ const vision=new T.Scene(),otherEye=new T.PerspectiveCamera()
+ const lamp=new T.DirectionalLight(0xffe3c7,2.15)
+ lamp.position.set(7,15,6)
+ vision.add(new T.HemisphereLight(0xfff4e3,0xc39779,1.57),lamp)
+ function doubleExposure(s,zheng){
+   const a=s.rival
+   const old=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+   const root=zheng.root
+   vision.add(root);root.visible=true
+   zheng.update({...a,kind:'zheng',t:.8,duration:.8,read:.6,recoil:0,round:0},0)
+   otherEye.copy(camera,false)
+   otherEye.position.sub(a.eyePoint).multiplyScalar(1/1.21).add(zheng.point('eyes'))
+   renderer.setClearColor(0,0);renderer.setRenderTarget(mask)
+   renderer.render(vision,otherEye)
+   renderer.setClearColor(old,alpha)
+   root.visible=false;scene.add(root)
+ }
+ function draw(s,zheng,overlap){
    const t=s.elapsed,p=s.phase,pov=p==='daze'||p==='recognize'
    const blur=pov||p==='awaken'&&t>2.7&&t<3.83
    const blow=p==='final'&&s.hitAge!=null&&s.punches===s.rival.round&&s.punches<=2
@@ -114,7 +142,9 @@ export function createMemory(renderer,scene,camera,hero){
    const {x:w,y:h}=u.res.value
    if(rt.width!==w||rt.height!==h){rt.setSize(w,h);mask.setSize(w,h);still=null}
    u.mode.value=blur?1:2;u.clock.value=t
-   u.focus.value=p==='daze'?smooth((t-.53)/.8):p==='recognize'?1-smooth((t-.09)/.58):.58*smooth((t-2.7)/.38)*(1-smooth((t-3.45)/.38))
+   u.overlap.value=overlap
+   const drunk=smooth((t-.34)/.52)*(.57+.43*blinkAmount(s))+.16*smooth((t-1.95)/.35)
+   u.focus.value=p==='daze'?clamp(drunk):p==='recognize'?1-smooth((t-.09)/.58):.58*smooth((t-2.7)/.38)*(1-smooth((t-3.45)/.38))
    u.shut.value=blinkAmount(s)
    u.age.value=age;u.hold.value=hold
    const key=blow&&s.lag>0?s.punches:null
@@ -122,6 +152,7 @@ export function createMemory(renderer,scene,camera,hero){
      if(pov)hero.firstPerson(true)
      renderer.setRenderTarget(rt);renderer.render(scene,camera)
      if(pov)hero.firstPerson(false)
+     if(overlap)doubleExposure(s,zheng)
      if(live){
        if(actor!==zheng){
          actor=zheng

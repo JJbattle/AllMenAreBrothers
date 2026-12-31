@@ -832,9 +832,9 @@ export function createFX(scene,model) {
         // The flight event tracks the monk's centre. Cast the strike
         // marks onto the lower eave and kick ash out through the open bay.
         const dx=e.x-furnace.x,dz=e.z-furnace.z
-        const k=.354/Math.max(.01,Math.hypot(dx,dz))
-        puff(at(furnace.x,furnace.y+.67,furnace.z),8,.84,0xdddcd1)
-        marks(at(furnace.x+k*dx,furnace.y+1.09,furnace.z+k*dz),gold,18,.77,3)
+        const k=.467/Math.max(.01,Math.hypot(dx,dz))
+        puff(at(furnace.x,furnace.y+.75,furnace.z),4,.49,0xdddcd1)
+        marks(at(furnace.x+k*dx,furnace.y+1.21,furnace.z+k*dz),gold,8,.58,3)
         break
       }
       case 'thud':
@@ -856,24 +856,15 @@ export function createFX(scene,model) {
   function ambient(s,dt) {
     const h=s.hero,time=s.time
     if(env==='temple'&&s.smoke>0&&!s.fallen){
-      // The last impact lifts a plume before the cut. Carry the ash away
-      // from the stationary plinth with the rim, then let it drift upward.
-      const tip=s.ring?.tip||0
+      // Incense rises from the upright bowl after both collisions.
       mist+=(6+17*s.smoke)*dt
       if(mist>=1&&r()<.21){
         sprite(0,-26,13,-57,.23,.86,.13,-.04,1.04,2.31,3,.18,0xa6aeaf,2.9,.24,true)
       }
       while(mist>=1){
         mist--
-        if(tip>0){
-          const w=.72+r()*.48
-          sprite(0,furnace.x+(r()-.5)*.45,furnace.y+.83+.3*tip,furnace.z-1.27*tip,
-            (r()-.5)*1.92,1.6+r()*1.95,-.34-r()*.9,.48,w,w*1.45,2.1,.49,
-            pick([0xd5c9b4,0xaba8a2,0xdfdbce]),1.2+r(),.38,true)
-          continue
-        }
         const q=s.smoke,w=(.32+1.43*q)*(.76+r()*.68)
-        sprite(0,furnace.x+(r()-.5)*.17,furnace.y+.82,furnace.z+(r()-.5)*.17,
+        sprite(0,furnace.x+(r()-.5)*.17,furnace.y+.91,furnace.z+(r()-.5)*.17,
           -.23+(r()-.5)*q*1.94,.72+r()*.72,(r()-.5)*q*1.63+.13*sin(time*3.5),
           -.086,w,w*1.66,2.2,.41+q*.16,pick([0xb0b9b7,0xe9ede7,0xc8d2cf,0xf5eee0]),2.66+r(),.46,true)
       }

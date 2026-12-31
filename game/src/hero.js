@@ -535,10 +535,10 @@ const stop = [[0,halted],[.09,halted],
   [.167,{...halted,head:[6,38,-3],R:[-.164,.988,.797]}],
   [.396,{...halted,head:[8,12,-3],R:[-.218,1.028,.796]}],
   [.619,shock],[1.008,{...shock,head:[16,-2,-4],R:[-.29,1.025,.747]}],
-  [1.355,{...shock,head:[14,1,-3],R:[-.307,1.002,.728],grip:[.91,.78]}],
-  [1.66,{...shock,head:[10,7,-2],R:[-.329,.973,.703],grip:[.75,.78]}],
-  [1.776,{...shock,L:[.194,.526,.793],R:[-.344,.957,.69],grip:[.6,.29]}],
-  [1.91,{...shock,L:[.295,.579,.76],R:[-.367,.915,.67],grip:[.48,.06]}],
+  [1.355,{...shock,head:[14,1,-3],R:[-.307,1.10,.728],grip:[.91,.78]}],
+  [1.66,{...shock,head:[10,7,-2],R:[-.329,1.105,.703],grip:[.75,.78]}],
+  [1.776,{...shock,L:[.194,.526,.793],R:[-.344,1.065,.69],grip:[.6,.29]}],
+  [1.91,{...shock,L:[.295,.579,.76],R:[-.367,.979,.67],grip:[.48,.06]}],
   [2.11,kneel({hip:[-.01,.67,.041],belt:[1,13,0],chest:[9,25,-3],head:[15,2,-2],
     R:[-.39,.905,.604],L:[.394,.68,.517],grip:[.31,.143]})],
   [2.3,at({hip:[-.022,.833,.03],head:[-2,12,2],R:[-.541,.945,.317],L:[.583,.921,.274],grip:[.18,.13]})]];
@@ -1316,7 +1316,18 @@ export function createHero(gltf) {
         solve(raised);
         break;
       case 'slam': play('Idle',0);solve(strikeDown(u,h.round,raised));break;
-      case 'stop': play('Idle',0);solve(sample(stop,t));openHand(t);break;
+      case 'stop': {
+        play('Idle',0);
+        let pose=sample(stop,t);
+        if(h.aside>0&&h.aside<2){
+          const k=h.aside%1,travel=.55*ease(0,1,k)
+          const weight=Math.sin(k*Math.PI*2),lift=phase=>.097*Math.sin(Math.PI*phase)**2
+          const a=ease(0,.54,k),b=ease(.46,1,k)
+          pose={...pose,l:[.26+.55*a-travel,.11+lift(a),.16],r:[-.26+.55*b-travel,.11+lift(b),-.13],
+            hip:[-.022-.064*weight,.833-.04*weight*weight,.03],chest:[-13,-2,5+4*weight]}
+        }
+        solve(pose);openHand(t);break;
+      }
       case 'idle':
         if(h.lessonHold&&lessonEnds[h.lessonHold.kind]){
           play('Idle',0);

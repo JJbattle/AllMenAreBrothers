@@ -92,7 +92,7 @@ export async function createWorld(scene,renderer,coarse) {
   const box=(x,y,z,w,h,d)=>new T.Box3().setFromCenterAndSize(
     new T.Vector3(x,y,z),new T.Vector3(w,h,d))
   const hall=[box(-10.5,14.61,-44,5.2,2.84,15.6),box(-34.5,11.45,-44,4.18,5.15,19.1),
-    box(-23.5,9.9,-41.8,.66,1.82,.66)]
+    box(-23.5,10.04,-41.8,.97,2.08,.97)]
   const roof=box(origin.x+2,3.68,-origin.n-4,5.1,2.16,5.1),pavilion=[roof]
   const shut=box(-8.5,11.1,-44,.24,4.2,4),open=[]
   for(const side of [-1,1]){

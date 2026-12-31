@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
-import {Stage,dist,post,furnace} from './src/simulation.js'
+import {Stage,dist,post,furnace,blinkAmount,overlapAmount} from './src/simulation.js'
 import {atPavilion,underRoof} from '../pavilion/src/terrace.js'
 import {onThreshold} from '../pavilion/src/wake.js'
 import {createSong} from './src/song.js'
@@ -58,12 +58,13 @@ function play(skip,hz=60){
           assert.equal(count('monk','enemy'),3)
           break
         case 'drums':assert.equal(s.throws,2);assert.equal(s.defeated.length,6);break
-        case 'front':assert.ok(s.fallen,'The second collision should topple the censer');break
+        case 'front':case 'seize':assert.equal(s.fallen,false,'The two throws must leave the burner upright');break
         case 'duel':
           assert.equal(s.environment,'battle')
           assert.equal(s.rival.kind,'luda')
           break
         case 'daze':
+          assert.equal(s.fallen,true,'Lu pins the burner as he kneels')
           assert.equal(s.environment,'battle')
           assert.equal(s.rival.kind,'luda')
           assert.equal(s.rival.action,'held')
@@ -96,6 +97,10 @@ function play(skip,hz=60){
           assert.equal(s.actors.filter(a=>a!==s.elder&&a.hp>0).length,0)
           break
       }
+    }
+    if(s.phase==='wake'&&s.elapsed>=1.64&&s.elapsed<1.73){
+      assert.ok(s.defeated.every(a=>a.wince>0&&a.painPhase>0))
+      assert.ok(s.elder.action==='walk')
     }
     if(s.phase==='end'||(skip&&s.phase==='trail'))break
     if(!skipped&&skip===s.phase&&(skip==='drink'||s.beat===2)){
@@ -131,14 +136,19 @@ function play(skip,hz=60){
   if(!skip){
     const order=events.filter(e=>['daze','recognize','accuse','fist','final','halt','wake'].includes(e.phase)||['recognize','groan','blow','call'].includes(e.type))
     assert.deepEqual(order.map(e=>e.phase??e.type),[
-      'daze','recognize','accuse','recognize','fist','final','blow','blow','halt','call','wake',...Array(8).fill('groan')
+      'daze','recognize','accuse','recognize','fist','final','blow','blow','halt','call','wake',...Array(14).fill('groan')
     ])
+    const down=events.filter(e=>e.type==='thud'&&e.kind==='censer')
+    assert.equal(down.length,1)
+    const kneeling=events.find(e=>e.phase==='seize').time
+    assert.ok(down[0].time>=kneeling+.455&&down[0].time<kneeling+.5)
     const pain=events.filter(e=>e.type==='groan')
     const wakesAt=events.find(e=>e.phase==='wake').time
-    assert.ok(pain.every(e=>e.time>wakesAt+3.22))
+    assert.ok(Math.abs(pain[0].time-wakesAt-1.46)<.04)
+    assert.equal(new Set(pain.filter(e=>e.time<wakesAt+3.22).map(e=>e.index)).size,6)
     assert.equal(new Set(pain.map(e=>e.index)).size,6)
     assert.ok(pain.some(e=>e.pan<0)&&pain.some(e=>e.pan>0))
-    assert.deepEqual(pain.filter(e=>['ouch','heiyo','aiya'].includes(e.sound)).map(e=>e.sound),['ouch','aiya','heiyo'])
+    assert.deepEqual(pain.filter(e=>['ouch','heiyo','aiya'].includes(e.sound)).map(e=>e.sound),['heiyo','heiyo','aiya','ouch','ouch','heiyo','aiya','heiyo'])
     assert.equal(events.filter(e=>e.type==='tide').length,1)
     assert.equal(events.filter(e=>e.type==='drum').length,3)
     const hill=events.slice(events.findIndex(e=>e.phase==='scouts'),events.findIndex(e=>e.phase==='help'))
@@ -370,6 +380,19 @@ for(const rate of [12,30,60]){
   assert.equal(scene.phase,'gods')
   assert.equal(scene.events.filter(e=>e.type==='block').length,1)
 }
+for(const hz of [10,30,60,120]){
+  let blinks=0,shut=false,seen=false
+  for(let i=0;i/hz<3.26;i++){
+    const state={phase:'daze',elapsed:i/hz}
+    const closed=blinkAmount(state)===1
+    if(closed&&!shut)blinks++
+    if(overlapAmount(state)>.35&&!closed){assert.equal(blinks,2);seen=true}
+    shut=closed
+  }
+  assert.equal(blinks,3)
+  assert.ok(shut&&seen)
+  assert.equal(blinkAmount({phase:'recognize',elapsed:0}),1)
+}
 const route='drink learn break trail scouts help bend gate awaken gods ram enter court1 court2 drums front army1 army2 duel struggle duel seize daze recognize accuse fist final halt wake end'
 let cursor=0
 for(const phase of route.split(' ')){
@@ -381,8 +404,8 @@ assert.equal(events.filter(e=>e.type==='toss').length,2)
 const collisions=events.filter(e=>e.type==='toss'||e.type==='bronze')
 assert.deepEqual(collisions.map(e=>e.type),['toss','bronze','toss','bronze'])
 for(const e of collisions.filter(e=>e.type==='bronze')){
-  assert.ok(Math.abs(dist(e,furnace)-1.18)<1e-6)
-  assert.equal(e.y,9.84)
+  assert.ok(Math.abs(dist(e,furnace)-1.30)<1e-6)
+  assert.equal(e.y,9.96)
 }
 const finale=events.filter(e=>['blow','call','quiet'].includes(e.type)||(e.type==='whoosh'&&e.kind==='slam'))
 assert.deepEqual(finale.map(e=>e.type+(e.round??'')),['whoosh1','blow1','whoosh2','blow2','whoosh3','call','quiet'])

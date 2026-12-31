@@ -1,6 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {Stage,clamp,smooth,dist,fights,tracks,post} from 'app/simulation.js'
+import {Stage,clamp,smooth,dist,fights,tracks,post,blinkAmount,overlapAmount} from 'app/simulation.js'
 import {createWorld,surfaceAt} from 'app/world.js'
 import {createHero} from 'app/hero.js'
 import {fitStrike} from 'app/impact.js'
@@ -9,7 +9,7 @@ import {createFX} from 'app/fx.js'
 import {createAudio} from 'app/audio.js'
 import {createSong} from 'app/song.js'
 import {makeEntrances} from 'app/entrances.js'
-import {createMemory,blinkAmount} from 'app/memory.js'
+import {createMemory} from 'app/memory.js'
 import {director} from 'app/director.js'
 import {watchRelease} from 'app/updates.js'
 import {bindLook} from 'app/look.js'
@@ -88,6 +88,15 @@ function onSurface(a){
  const y=surfaceAt(a)
  return y===a.y?a:{...a,y}
 }
+function castModel(kind,n,key){
+ let model=pots.get(key)
+ if(!model){
+  model=createActor(kind,n);scene.add(model.root);model.shadow=softShadow()
+  model.root.visible=model.shadow.visible=false
+  pots.set(key,model)
+ }
+ return model
+}
 function updateActors(dt){
  const s=stage
  hero.update(onSurface(s.hero),dt);fit(s.hero);plant(footprint,s.hero,1.2)
@@ -100,11 +109,7 @@ function updateActors(dt){
   if(a.action==='held')a.palm=hero.point('left')
   const n=counts[a.kind]||0;counts[a.kind]=n+1
   const key=a.kind+(a.renderSlot??a.trailSlot??n)
-  let render=pots.get(key)
-  if(!render){
-   render=createActor(a.kind,n);scene.add(render.root);render.shadow=softShadow()
-   pots.set(key,render)
-  }
+  const render=castModel(a.kind,n,key)
   seen.add(key)
   if(a.action==='carry'||a.action==='fly'&&a.t===0){
     a.bearer=s.hero
@@ -492,7 +497,9 @@ function advance(dt,controls){
 }
 function paint(){
  world.update(stage,camera,shot);hud()
- if(!memory.draw(stage,pots.get('zheng0')))renderer.render(scene,camera)
+ const echo=overlapAmount(stage)
+ const zheng=echo?castModel('zheng',0,'zheng0'):pots.get('zheng0')
+ if(!memory.draw(stage,zheng,echo))renderer.render(scene,camera)
  pigment.draw()
 }
 const historyLog=[]
@@ -534,7 +541,7 @@ if(testing){
     }
     paint();return this.info()
   },
-  info(){return {phase:stage.phase,t:stage.elapsed,action:stage.hero.action,health:stage.hero.hp,shot,defeated:stage.defeated.length,throws:stage.throws,kills:stage.kills,punches:stage.punches,log:historyLog.slice(),draw:renderer.info.render.calls}},
+  info(){return {phase:stage.phase,t:stage.elapsed,action:stage.hero.action,health:stage.hero.hp,shot,blink:blinkAmount(stage),overlap:overlapAmount(stage),fallen:stage.fallen,defeated:stage.defeated.length,throws:stage.throws,kills:stage.kills,punches:stage.punches,log:historyLog.slice(),draw:renderer.info.render.calls}},
   sockets(){return Object.fromEntries(['head','left','right','foot','stamp'].map(n=>[n,hero.point(n).toArray()]))},
   props(){return Object.fromEntries(['Jar','Seat'].map(n=>[n,hero.root.getObjectByName(n).getWorldPosition(new T.Vector3()).toArray()]))},
   opponent(){

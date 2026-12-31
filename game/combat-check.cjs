@@ -74,9 +74,9 @@ async function main(){
     scouts:{circle:.78,chop:1.41,check:1.69,kick1:2,defense:2.68,guard:3.26,last:4.18,reply:4.51,breakguard:5.34,stagger:5.61},
     help:{lastfall:.3,getup:1.45,cross:2.45,meet:3.12,join:3.66,third:4.84},
     gods:{gods:1.6},court1:{first:1.49,pair:2.54},court2:{next:1.3},
-    drums:{smoke:1.26},army1:{line:1.83},army2:{formation:4.87},duel:{duel:1.16},struggle:{bind:.74},
-    seize:{pin:.9},daze:{officer:.4,closing:1.43,closed:1.62},recognize:{swap:0,opening:.2,butcher:.83},
-    accuse:{accuse:.49},fist:{lift:.71},final:{market:.59},halt:{halt:.43},wake:{wake:4.44}
+    drums:{ring:.17,settling:.4,smoke:1.26},army1:{line:1.83},army2:{formation:4.87},duel:{duel:1.16},struggle:{bind:.74},
+    seize:{pin:.9},daze:{officer:.4,blink1:1.04,again:1.46,blink2:1.95,both:2.56,closing:3.02,closed:3.18},recognize:{swap:0,opening:.2,butcher:.83},
+    accuse:{accuse:.49},fist:{lift:.71},final:{market:.59},halt:{halt:.43,press:1.86,rise:3.01},wake:{groans:1.74,rolling:2.32,threshold:3.68,wake:4.6}
   }))for(const [name,t] of Object.entries(cues)){
     await until(phase,t);await shot(name)
     if(phase==='daze'||phase==='recognize'){
@@ -89,7 +89,7 @@ async function main(){
         return {black,actor:s.rival.kind,location:s.environment,eye:review.project(...s.rival.eyePoint.toArray()),
           line:document.getElementById('line').textContent,nav:getComputedStyle(document.querySelector('nav')).opacity}
       })
-      const dark=name==='closed'||name==='swap'
+      const dark=['blink1','blink2','closed','swap'].includes(name)
       assert.equal(v.black,dark,name)
       if(dark)assert.equal(v.nav,'0')
       assert.equal(v.line,'')
@@ -97,6 +97,12 @@ async function main(){
       shots[name].eye=v.eye
     }
   }
+  assert.equal(shots.again.overlap,0)
+  assert.ok(shots.both.overlap>.4)
+  assert.equal(shots.butcher.overlap,0)
+  assert.equal(shots.ring.fallen,false)
+  assert.equal(shots.press.fallen,true)
+  assert.equal(shots.press.shot,'reveal')
   const [ox,oy]=shots.officer.eye,[bx,by]=shots.butcher.eye
   assert.ok(Math.abs(ox)<.1&&Math.abs(oy)<.2&&Math.hypot(ox-bx,oy-by)<.04,'Eye lines should match through the blink')
   assert.equal(shots.accuse.shot,'accusation')

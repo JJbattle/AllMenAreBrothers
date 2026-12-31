@@ -375,15 +375,15 @@ export function createAudio(offline=null) {
     rustle(3450,415,.36,.101,0,.001,.49,true);
     rustle(353,113,.34,.616,.006);
   }
-  function bronze() {
-    slam(.87);
+  function bronze(weight=.57) {
+    slam(.87*weight);
     // A wide, struck bronze vessel has several inharmonic decays.
     for(const [hz,gain,len] of [[136,.21,2.58],[213,.177,2.9],[333,.12,1.82],[548,.095,1.3],[817,.071,.93],[1438,.043,.59]]) {
-      mode(hz*1.013,hz,gain,len,.009,true);
-      mode(hz*1.016,hz+2.8,gain*.34,len*.89,.012);
+      mode(hz*1.013,hz,gain*weight,len,.009,true);
+      mode(hz*1.016,hz+2.8,gain*weight*.34,len*.89,.012);
     }
-    rustle(4830,642,.53,.189,0,.002,.91);
-    rustle(406,1403,.19,1.42,.11,.27);
+    rustle(4830,642,.53*weight,.189,0,.002,.91);
+    rustle(406,1403,.19*weight,1.42,.11,.27);
   }
   function event(e) {
     if(e.type==='phase'){
@@ -486,6 +486,7 @@ export function createAudio(offline=null) {
         break;
       case 'blow':
         slam(e.round===2?1.28:1.12);
+        mode(146,132,.055,.41,.013,true);
         if(e.round===1){
           for(const i of [0,.055,.131,.179,.285])mode(520-i*700,113,.097,.128,.033+i,true);
           rustle(863,211,.285,.41,.042,.012);
@@ -514,6 +515,7 @@ export function createAudio(offline=null) {
       case 'hurt': slam(.69);rustle(532,145,.28,.44,.045);break;
       case 'sand': rustle(1670,213,.31,.75,.224,.057);step(.65,true,.429);break;
       case 'thud':
+        if(e.kind==='censer'){bronze(1.16);mode(104,48,.34,.64,.02,true);break;}
         slam(.74);rustle(950,300,.19,.514,.063);
         if(e.kind==='armor')for(let i=0;i<5;i++)mode(697+97*i,386,.103,.21,.023*i,true);
         break;
@@ -609,11 +611,14 @@ export function createAudio(offline=null) {
         }
         break;
       case 'recognize': vocal('accuse',0,1,.84,.95);break;
-      case 'groan':
-        vocal(...beds[e.sound],e.pan)
+      case 'groan': {
+        const [clip,start,duration,speed,gain]=beds[e.sound]
+        const pitch=[1.14,.98,.935,1.025,.89,1.075][e.index]
+        vocal(clip,start,duration,speed*pitch,gain*(e.index===4?.81:1),e.pan)
         if(e.sound==='ouch')vocal('court',4.12,.79,.81,.44,e.pan,.32)
-        if(e.sound==='heiyo')vocal('court',4.87,.87,.9,.85,e.pan,.43)
+        if(e.sound==='heiyo')vocal('court',4.87,.87,.9*pitch,.61,e.pan,.43)
         break;
+      }
       case 'call': vocal('call',0,.64,.77,.93);break;
     }
   }

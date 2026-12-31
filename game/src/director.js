@@ -14,7 +14,7 @@ export function director(camera, model){
  let lens=40,previous='',impact=0,epoch=0,orbit=west,activeThrow,throwAngle
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
  function event(e){
-  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:.077,block:.047,knock:.086,chip:.13,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.125,drum:.042,blow:0,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
+  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:.077,block:.047,knock:.086,chip:.13,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.041,drum:.042,blow:0,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
   if(strength&&!reduce){impact=strength;epoch=0}
   if(!reduce&&['clasp','brace','staffLand'].includes(e.type)){
    impact=e.type==='clasp'?.064:e.type==='brace'?.045:.024;epoch=0
@@ -267,7 +267,7 @@ export function director(camera, model){
    // the vessel rings, including the first drum before the close-up.
    shot='rim'
    const u=carrying?0:flight.action==='fly'?smooth(flight.t/flight.duration):1
-   const pot=V(-23.5,10.24,-41.8),k=clamp((1.1-camera.aspect)*1.5)
+   const pot=V(-23.5,10.30,-41.8),k=clamp((1.1-camera.aspect)*1.5)
    const arm=look(h,pot)
    const pass=P(h,1.24).lerp(pot,.38+.19*u)
    const side=arm+(Math.sin(orbit-arm)>0?1:-1)*(1.22-.82*k)
@@ -344,12 +344,13 @@ export function director(camera, model){
    aim=move(P(h),.6+.11*hit,.96-.32*hit)
    angle=42+3*pull;speed=14
   }else if(p==='halt'){
-   if(t<1.63)closeFace('shock',smooth(t),-.16)
+   if(t<1.66)closeFace('shock',smooth(t),-.16)
    else{
-    shot='release'
-    const cloth=move(P(h),.79,.498,.19)
-    aim=cloth.clone().lerp(model.point('left'),.32)
-    eye=move(cloth,.62,.34,.93);angle=35
+    shot='reveal'
+    const back=smooth((t-1.72)/1.8),narrow=clamp((1.28-camera.aspect)*1.4)
+    eye=move(P(h),1.94-.77*back,1.89+.66*back,1.71+1.35*back+.18*narrow)
+    aim=move(P(h),.72-.17*back,.74+.14*back,.08)
+    angle=41+3*back+3*narrow;speed=12
    }
   }else{
    const line=s.formation,ordered=line&&t<line.until
@@ -468,7 +469,7 @@ export function director(camera, model){
   camera.fov=lens-impact*9
   camera.lookAt(focus)
   if(!reduce&&p==='daze')camera.rotateZ(.046*Math.sin(t*3.1)*smooth((t-.38)/.58))
-  if(!reduce&&p==='recognize')camera.rotateZ(-.046*(1-smooth(t/.97)))
+  if(!reduce&&p==='recognize')camera.rotateZ(-.027*(1-smooth(t/.97)))
   camera.updateProjectionMatrix()
   return shot
  }
