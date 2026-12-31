@@ -5,6 +5,7 @@
   "scripts": {
     "build": "node build.mjs",
     "test": "node test.mjs",
+    "test:hot": "node hot-check.cjs",
     "verify": "node verify.mjs",
     "import-assets": "node import-assets.mjs"
   },

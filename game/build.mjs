@@ -64,3 +64,5 @@ mkdirSync(local('dist/play/'),{recursive:true})
 writeFileSync(local('dist/play/index.html'),text('play.html').replace(/\r\n/g,'\n').replace('__HOME__',home))
 writeFileSync(local('dist/version.json'),JSON.stringify(release)+'\n')
 console.log('game/dist/index.html',release)
+// Build the downloadable launcher from the same verified inputs.
+await import('./hot-build.mjs')

@@ -5,3 +5,4 @@
 *.mtl text eol=lf
 *.json text eol=lf
 *.pcm binary
+/mobile/runtime.gz binary

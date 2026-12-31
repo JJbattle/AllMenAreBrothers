@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#eee6d5">
+<title>醉打山门 · 自动更新版</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#293a32;background:#eee6d5;font-family:"STKaiti","KaiTi","Kaiti SC",serif}
+iframe,main{position:fixed;inset:0;width:100%;height:100%;border:0}
+main{display:grid;place-content:center;justify-items:center;background:radial-gradient(ellipse at 55% 38%,#fffef6,#eee8d9 64%,#d8d3bf)}
+h1{margin:0;font-size:clamp(42px,12vw,68px);letter-spacing:.12em;font-weight:600}
+h1 small{display:inline-block;vertical-align:top;writing-mode:vertical-rl;padding:4px 3px;font-size:13px;background:#943822;color:#fff8e4;letter-spacing:.15em}
+p{font-size:17px;letter-spacing:.08em;margin:1.2em .6em 0;min-height:1.6em;color:#574d3d;text-align:center}
+button{font:inherit;color:#84341f;background:none;border:0;border-bottom:1px solid #ab6e58;padding:10px 4px}
+#actions{height:56px;margin-top:12px}
+[hidden]{display:none}
+</style>
+</head>
+<body>
+<iframe id="game" title="醉打山门" sandbox="allow-scripts" allow="autoplay; fullscreen"></iframe>
+<main id="loading"><h1>醉打山門<small>五台山</small></h1><p id="status" role="status">正在检查更新…</p>
+<div id="actions"><button id="local" hidden>用本机版本开始</button></div></main>
+<script type="application/json" id="manifest">__MANIFEST__</script>
+<script type="application/json" id="built">__RUNTIME__</script>
+<script type="application/json" id="art">__ASSETS__</script>
+<script>
+__SCRIPT__
+</script>
+</body></html>
