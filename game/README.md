@@ -1,6 +1,6 @@
 # 醉打山门 · 灰衣山歌版
 
-**正式开发从这个目录开始。** 2026 年 12 月 30 日的攻防版为 `grey-song-guard-20261230`。站点首页和离线包 `Wutai-Grey-Ink-C-26.zip` 共用同一份 HTML。核验信息见 [baseline.json](./baseline.json)。
+**正式开发从这个目录开始。** 2026 年 12 月 31 日发布第 27 版 `grey-song-recognition-20261231-r3`。站点首页和离线包 `Wutai-Grey-Ink-C-27.zip` 共用同一份 HTML。核验信息见 [baseline.json](./baseline.json)。
 
 | 位置 | 用途 | 识别方法 |
 | --- | --- | --- |
@@ -11,9 +11,9 @@
 
 第 25 版按最新参考改为一人高的三檐塔式香炉。第 24 版宽腹炉保留在提交 `4f5802a`。同站 `/ink-review/` 收录正式游戏实机截图。第 23 版引入 C 版场景，可从提交 `1dd70d0` 恢复。第 22 版首页为原始灰衣版，公开源码可从提交 `9d88c82` 恢复。皴染试验保存在分支 `archive/ink-study-0.12.0`，对应提交 `ae1543f`。
 
-## R3 本地候选版
+## 醉眼认人
 
-R3 承接 R2（`698d48e`），修正认人镜头的视角。两版均以第 26 版 `470855e` 为基础，保留三檐香炉、逐招教学、亭塌落稳再起歌、就近招架和两次撞炉。站点发布记录仍见 [baseline.json](./baseline.json)。本分支用 [candidate.json](./candidate.json) 核验构建物，运行 `node game/verify.mjs --candidate`，也可在最后附上离线 HTML 路径。
+第 27 版采用通过测试的 R3 构建，修正认人镜头的视角，保留第 26 版的三檐香炉、逐招教学、亭塌落稳再起歌、就近招架和两次撞炉。上一正式版可从 `470855e` 恢复。[发布记录](./baseline.json) 关联站点源码与正式 HTML 摘要，[候选记录](./candidate.json) 保留 R3 验收时的数据。
 
 - **叫门**　敲两下门，鲁智深扭头骂金刚。等刀劈下时按 K 或点「蹬」，架偏刀锋后两将才跳下。观战会代按。
 - **入院**　列阵时响钟。第三名败者撞炉，炉身摇晃。第六名败者撞倒炉子，第一声鼓响。切到鲁智深寻声的脸时潮声进来，镜头再随目光上仰。
@@ -56,7 +56,7 @@ npm ci
 npm run import-assets -- /tmp/wutai-grey-original.html
 npm test
 npm run build
-npm run verify -- --candidate
+npm run verify
 ```
 
 - 首次导入先校验整个原包，只读出灰衣 GLB 和樵夫山歌，保存在 `private/`。模型和歌曲原件随原始离线包及私有站点源码保存，不在公开 Git 仓库中单独分发。
