@@ -1,10 +1,10 @@
 {
   "game": "wutai-grey",
   "format": 1,
-  "version": 30,
-  "revision": 3,
-  "sha256": "8b9626bda18a2305001e8fc53ffde2ef005dfe0a7ac88b67f09cd36878f5ee55",
-  "bytes": 5108687,
-  "blob": "90cf5bda965c95f4d53ed07c7a1fe662c15a0180",
+  "version": 31,
+  "revision": 1,
+  "sha256": "c2ff48c57894d21cef4db182c610f16772245c33518840cd0759e7778c168ef8",
+  "bytes": 5194047,
+  "blob": "4cd9cb9c46bcd6d7ad17505a88fd8479ee875f77",
   "assets": "a0c2901ff845d7deffa69d0ff52980cad915ca3677f230546bd3b259817795ce"
 }
