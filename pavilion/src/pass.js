@@ -102,7 +102,8 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   plant(3.04,25.35,3.03,.88,2.05,0);
   plant(pineSite.x,pineSite.n,2.98,1.51,3.51,1);
   plant(11.66,36.95,2.94,.97,1.17,0);
-  plant(17.39,36.03,2.94,1.11,.28,1);
+  // Keep the low bough above the follow camera as it climbs the last risers.
+  plant(17.39,36.03,2.94,1.46,.28,1);
   plant(18.13,41.51,4.43,.87,1.16,0);
 
   // Broken scree, dry blossoms, pine needles and cool moss in wall joints.
@@ -199,4 +200,14 @@ export function buildPass({block,slab,plant,grass,range,ground,earth,paving,leav
   for(const f of [[3.59,27.42,.64],[2.84,32.44,.51],[3.17,34.74,.69],
     [6.02,36.04,.47],[9.28,36.19,.61],[4.63,36.05,.57],[2.52,27.44,.66],
     [15.81,27.87,.79],[13.15,27.69,.61]])fan(f[0],f[1],3,f[2]);
+
+  // The path turns west here. Tie the exposed east edge into the pine
+  // roots and step down under the camera as it swings over the landing.
+  crag(18.05,47.18,2.55,2.14,7.93,.19,.07,.94,3.28);
+  crag(18.47,44.93,1.58,1.98,6.32,.35,.12,.91,3.59);
+  crag(16.71,45.72,1.13,1.07,5.79,.21,.34,.92,3.81);
+  crag(17.54,43.18,1.25,1.06,5.35,.42,.13,.88,3.72);
+  crag(15.53,46.39,1.02,.78,5.32,.28,.12,.96,3.84);
+  for(const [x,n,s] of [[14.63,45.86,.57],[15.59,45.14,.51],[15.81,44.42,.74],
+    [16.33,43.61,.83],[16.39,42.32,.52],[17.32,41.83,.65]])fan(x,n,4.46,s);
 }

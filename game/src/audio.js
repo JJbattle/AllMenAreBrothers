@@ -9,7 +9,7 @@ import heiyo from '../foley/heiyo.pcm'
 // Offline Foley. Each cue is excited by the simulation, including the three
 // drum strokes and the cut to silence before the interrupted third punch.
 export function createAudio(offline=null) {
-  let ctx, master, space, echoes, noise, breeze, surf, grit;
+  let ctx, master, space, echoes, noise, breeze, surf, grit, breath;
   let enabled=true, paused=false, phase='intro', surge=false;
   let boots=-1, lastContact=-1, cue=0, lastStep=-1, planted=null;
   const clamp=x=>Math.max(0,Math.min(1,x));
@@ -69,6 +69,7 @@ export function createAudio(offline=null) {
       breeze=air(432,.59,.89);
       surf=air(128,.63,.65);
       grit=air(1840,.83,1.13);
+      breath=air(856,1.13,.81);
     }
     if(!offline&&ctx.state==='suspended')ctx.resume().catch(()=>{});
   }
@@ -257,7 +258,10 @@ export function createAudio(offline=null) {
   // The practice bout and monk encounters share a dry, close sound. Do
   // not double the contact for a wide punch that catches several robes.
   const brawling=()=>phase==='learn'||phase==='scouts'||phase==='help'||phase==='court1'||phase==='court2';
-  function sleeve(kind,load){
+  // Both fighters share the same four sleeve and body sounds. The officer's
+  // whoosh is emitted mid-stroke, only 85 ms before his drive makes contact.
+  const duelFist=e=>phase==='duel'&&['punch','hook','stamp','drive'].includes(e.kind);
+  function sleeve(kind,load,late=false){
     switch(kind){
       case 'kick':
         // First the supporting foot digs in, then the raised leg extends.
@@ -271,8 +275,8 @@ export function createAudio(offline=null) {
         break;
       case 'stamp':rustle(574,129,.39,.18,.051,.055);break;
       case 'drive':
-        rustle(781,113,.43+.15*load,.27,0,.085);
-        rustle(1572,472,.158,.163,.042,.055);
+        rustle(781,113,.43+.15*load,.27,0,late?.061:.085);
+        rustle(1572,472,.158,.163,late?.015:.042,.055);
         break;
       default:
         rustle(kind==='hook'?902:1363,271,.33,.184,.017,.084,.89);
@@ -453,7 +457,12 @@ export function createAudio(offline=null) {
           if(chop)step(.95,true,.09);
           break;
         }
-        if(!e.by&&brawling()){sleeve(e.kind,e.charge??0);break;}
+        if(e.rush){
+          step(.99,true)
+          rustle(366,109,.42,.321,0,.087,.84,true)
+          break
+        }
+        if(duelFist(e)||!e.by&&brawling()){sleeve(e.kind,e.charge??0,e.by==='luda');break;}
         if(e.kind==='stamp'){rustle(438,109,.46,.203,.031,.037);break;}
         if(e.kind==='slam'){
           rustle(557,124,.64,.27,0,.081,.93);
@@ -467,7 +476,7 @@ export function createAudio(offline=null) {
         break;
       }
       case 'stamp':
-        if(!e.by&&brawling()){soleStrike(e.heavy);break;}
+        if(phase==='duel'||!e.by&&brawling()){soleStrike(e.heavy);break;}
         step(e.heavy?1.6:1.15,phase.startsWith('army'));
         mode(95,31,e.heavy?.32:.17,.46,0,true);
         break;
@@ -477,7 +486,7 @@ export function createAudio(offline=null) {
       case 'hit':
         if(now()-lastContact>.028){
           lastContact=now();
-          if(!e.by&&!e.stone&&brawling()){bodyContact(e.kind,e.charge??0);break;}
+          if(duelFist(e)||!e.by&&!e.stone&&brawling()){bodyContact(e.kind,e.charge??0);break;}
           slam(({punch:.83,hook:.91,stamp:.75,drive:1.24})[e.kind]??1.13);
           if(e.stone)fracture(.46);
           if(e.kind==='kick')rustle(258,74,.63,.42,.017);
@@ -495,7 +504,11 @@ export function createAudio(offline=null) {
         }
         break;
       case 'block':
-        if(e.targetKind==='monk'){staffGuard(e.kind,false);break;}
+        if(e.perfect){
+          mode(738,568,.21,.207,.008,true);
+          rustle(2050,390,.46,.19,.025);
+        }
+        if(e.targetKind==='monk'||e.targetKind==='soldier'){staffGuard(e.kind,false);break;}
         if(['punch','hook','stamp','drive'].includes(e.kind)){
           slam(e.kind==='drive'?.86:.56);
           rustle(756,235,.34,.29,.018,.031);
@@ -511,7 +524,12 @@ export function createAudio(offline=null) {
         mode(293,178,.095,.104,.027);
         step(.58,false,.099);
         break;
-      case 'hurt': slam(.69);rustle(532,145,.28,.44,.045);break;
+      case 'hurt':
+        if(duelFist(e)&&!e.protected)bodyContact(e.kind,0);
+        else slam(e.protected?.49:e.high?.89:.62);
+        rustle(532,145,e.protected?.17:.28,e.high?.44:.215,.045);
+        if(e.high&&!e.protected)step(.7,false,.147);
+        break;
       case 'sand': rustle(1670,213,.31,.75,.224,.057);step(.65,true,.429);break;
       case 'thud':
         if(e.kind==='censer'){bronze(1.16);mode(104,48,.34,.64,.02,true);break;}
@@ -572,13 +590,19 @@ export function createAudio(offline=null) {
           mode(102,34,.66,.68,0,true);
           rustle(632,73,.71,.66,0,.009,.7,true);
           fracture(.48);
+        }else if(e.move==='pierce'){
+          rustle(2081,274,.74,.216,0,.008,.82,true);
+          mode(613,392,.104,.258,.015,true);
+        }else if(e.move==='cross'){
+          rustle(825,104,.86,.423,0,.028,.72,true);
+          mode(252,112,.156,.41,.018,true);
         }else{
           rustle(1420,126,.83,.35,0,.026,.66,true);
           mode(386,169,.14,.45,.025,true);
         }
         break;
       case 'breakGuard':
-        if(e.targetKind==='monk'){staffGuard(e.kind,true);break;}
+        if(e.targetKind==='monk'||e.targetKind==='soldier'){staffGuard(e.kind,true);break;}
         mode(515,307,.245,.24,0,true);
         rustle(2321,708,.5,.196);
         mode(136,53,.36,.34,.05,true);
@@ -624,7 +648,7 @@ export function createAudio(offline=null) {
   function update(state,dt,foot) {
     if(!enabled||paused||!ctx||!state?.hero)return;
     const h=state.hero,t=state.time,war=state.environment==='battle';
-    const quiet=['intro','wake','halt','end','defeat','recognize','final'].includes(state.phase);
+    const quiet=['intro','wake','halt','end','recognize','final'].includes(state.phase);
     const tide=(state.phase==='drums'&&surge)||war;
     const w=1+.198*Math.sin(t*.93)+.095*Math.sin(t*1.72);
     const gap=surge?1:0
@@ -633,7 +657,26 @@ export function createAudio(offline=null) {
     glide(breeze,quiet?0:w*(war?.086:state.phase==='drink'?.032:.052)+wave*.237,surge?.14:.35);
     glide(surf,quiet?0:wash+wave*.56,surge?.085:.21);
     glide(grit,quiet?0:.015+w*state.dust*.041+wave*gap*.061,surge?.215:.28);
+    const effort=state.fighting?clamp((h.strain??0)/100):0, cycle=Math.sin(t*3.8);
+    glide(breath,effort*(.18*Math.max(0,cycle)+.074*Math.max(0,-cycle)),.065);
     if(quiet||state.lag>0)return;
+    if(state.phase==='gods'){
+      const a=state.actors.find(b=>b.kind==='red'&&b.flag==='enemy'&&b.action==='attack')
+      if(a){
+        const raised=a.duration*.36,drop=a.duration*.531
+        if(a.t>=raised&&a.t-dt<raised){
+          rustle(248,794,.28,.415,0,.17,.77,true)
+          mode(118,82,.12,.35)
+        }
+        if(a.t>=drop&&a.t-dt<drop)rustle(1204,71,.57,.326,0,.136,.87,true)
+      }
+    }
+    const rival=state.rival
+    if(state.phase==='duel'&&rival?.action==='attack'&&rival.rush){
+      const load=rival.duration*.185,throwAt=rival.duration*.65
+      if(rival.t>=load&&rival.t-dt<load)rustle(298,986,.23,.517,0,.21,.73,true)
+      if(rival.t>=throwAt&&rival.t-dt<throwAt)sleeve('drive',1,true)
+    }
     // Follow the actual windup. A blow interrupted before the staff is
     // in motion stays silent; a clean sidestep still hears it sweep past.
     if(brawling())for(const a of state.actors){

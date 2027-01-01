@@ -132,9 +132,9 @@ function recording(url,offline){
 
 export function createSong(url,offline=null){
   const music=offline?recording(url,offline):stream(url)
-  let enabled=true,paused=false,active=false,defeated=false,volume=0,sent=0
+  let enabled=true,paused=false,active=false,volume=0,sent=0
   function mix(){
-    const play=active&&!paused&&!defeated
+    const play=active&&!paused
     // Muting changes the gain only. Unmuting should reveal the current
     // verse, whereas pausing the game should preserve the exact sample.
     const level=play&&enabled?volume:0
@@ -142,7 +142,7 @@ export function createSong(url,offline=null){
     music.run(play)
   }
   function reset(){
-    active=paused=defeated=false
+    active=paused=false
     volume=0;mix();music.rewind()
   }
   function event(e,s){
@@ -151,11 +151,10 @@ export function createSong(url,offline=null){
   }
   function update(s,dt){
     if(!active)return
-    defeated=s.phase==='defeat'
-    if(!defeated&&!route.has(s.phase)){
+    if(!route.has(s.phase)){
       active=false;volume=0;mix();return
     }
-    if(!paused&&!defeated){
+    if(!paused){
       const target=distanceGain(s)
       volume=Math.abs(volume-target)<.0001?target:target+(volume-target)*Math.exp(-dt*9)
     }

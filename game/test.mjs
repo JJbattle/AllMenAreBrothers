@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {runInNewContext} from 'node:vm'
+import {Scene} from './tests/scene.mjs'
 import {Stage,dist,post,furnace,blinkAmount,overlapAmount} from './src/simulation.js'
 import {atPavilion,underRoof} from '../pavilion/src/terrace.js'
 import {onThreshold} from '../pavilion/src/wake.js'
@@ -28,7 +29,7 @@ function play(skip,hz=60){
   assert.ok(Math.abs(Math.hypot(post.x-pillar.x,post.z+pillar.n)-.128)<1e-6,'Hit must land on the near right pillar')
   s.start()
   let skipped=false,pinned
-  for(let frame=0;frame<hz*300;frame++){
+  for(let frame=0;frame<hz*720;frame++){
     if(s.phase!==phases.at(-1)){
       phases.push(s.phase)
       switch(s.phase){
@@ -49,7 +50,8 @@ function play(skip,hz=60){
           break
         case 'gods':
           assert.equal(song.playing,false,'Song should have ended before the guardians')
-          assert.deepEqual(s.foes.map(a=>a.kind).sort(),['blue','red'])
+          assert.deepEqual(s.foes.map(a=>a.kind),['blue'])
+          assert.equal(count('red','statue'),1)
           break
         case 'court1':case 'court2':
           assert.equal(s.environment,'temple')
@@ -153,9 +155,14 @@ function play(skip,hz=60){
     assert.equal(events.filter(e=>e.type==='tide').length,1)
     assert.equal(events.filter(e=>e.type==='drum').length,3)
     const hill=events.slice(events.findIndex(e=>e.phase==='scouts'),events.findIndex(e=>e.phase==='help'))
-    const defense=hill.filter(e=>e.targetKind==='monk'&&['block','counter','breakGuard'].includes(e.type))
-    assert.deepEqual(defense.map(e=>e.type+' '+e.kind),
-     ['block punch','block hook','block stamp','block drive','counter thrust','breakGuard kick'])
+    assert.ok(hill.some(e=>e.type==='block'&&e.perfect&&e.by==='monk'))
+    assert.ok(events.some(e=>e.type==='breakGuard'&&e.kind==='kick'))
+    assert.ok(events.some(e=>e.type==='disarmReady'))
+    assert.ok(events.some(e=>e.type==='block'&&e.by==='luda'&&!e.perfect))
+    assert.ok(events.some(e=>e.type==='strike'&&e.forced))
+    assert.ok(events.some(e=>e.type==='block'&&e.perfect&&e.by==='soldier'))
+    assert.equal(events.filter(e=>e.type==='disarm').length,1)
+    assert.deepEqual(events.filter(e=>e.type==='stoneLand').map(e=>e.god),['blue','red'])
     const court=events.filter(e=>['monkDown','toss','bronze'].includes(e.type))
     assert.deepEqual(court.map(e=>e.count||e.type),[1,2,3,'toss','bronze',4,5,6,'toss','bronze'])
     assert.ok(!phases.includes('defeat'))
@@ -166,7 +173,7 @@ function play(skip,hz=60){
 // The lesson stops at contact. Neither a second key during the hold
 // nor a held key is a request for the next lesson.
 function checkTiming(hz){
-  const s=new Stage(),h=s.hero
+  const s=new Scene(),h=s.hero
   const wait=(test,max=5)=>{
     for(let i=0;i<max*hz&&!test();i++)s.step(1/hz)
     assert.ok(test(),s.phase+' '+h.action+' '+h.t)
@@ -206,7 +213,7 @@ function checkTiming(hz){
   s.press('lock')
   assert.equal(h.lessonHold,null);assert.equal(h.charge,0)
   assert.equal(s.lock,'column');assert.equal(h.action,'idle')
-  s.checkpoint('duel')
+  s.setupFight('duel')
   const tap=()=>{s.press('attack');s.release()}
   tap();wait(()=>h.t>=.29)
   tap();assert.equal(s.buffer,null)
@@ -214,7 +221,7 @@ function checkTiming(hz){
   assert.equal(s.buffer.key,'attack');s.press('kick');assert.equal(s.buffer.key,'attack')
   assert.equal(h.action,'punch')
   wait(()=>h.action==='hook')
-  s.checkpoint('scouts')
+  s.setupFight('scouts')
   s.press('kick');wait(()=>h.miss)
   wait(()=>h.t>=.85);tap();assert.equal(s.buffer,null)
   assert.equal(h.action,'kick')
@@ -222,7 +229,7 @@ function checkTiming(hz){
   wait(()=>h.action==='idle')
   assert.ok(s.time-start>=.97-1e-6&&s.time-start<.97+1.01/hz)
   for(const [phase,throws,bodies] of [['court1',0,0],['court2',1,3],['army2',2,6],['duel',2,6]]){
-    s.checkpoint(phase)
+    s.setupFight(phase)
     assert.equal(s.throws,throws);assert.equal(s.thrown.length,throws)
     assert.equal(s.defeated.length,bodies)
   }
@@ -233,8 +240,8 @@ function checkNearest(hz){
   let switches=0,guarded=0,unlocked=0,offTurn=0
   for(const phase of ['scouts','help','court1','court2']){
     for(let i=0;i<8;i++){
-      const s=new Stage(),h=s.hero
-      s.checkpoint(phase)
+      const s=new Scene(),h=s.hero
+      s.setupFight(phase)
       let prev=0,releaseAt=0
       for(let n=0;n<hz*11&&s.phase===phase;n++){
         if(n%Math.round(.48*hz)===0)s.cycle()
@@ -246,7 +253,10 @@ function checkNearest(hz){
         const u=1.64*n/hz+i
         s.step(1/hz,{x:Math.sin(u),z:Math.cos(u)})
         if(s.phase!==phase)break
-        const group=s.foes.filter(a=>a.kind==='monk').sort((a,b)=>dist(h,a)-dist(h,b))
+        const monks=s.foes.filter(a=>a.kind==='monk')
+        const group=monks.filter(a=>!a.reserve).sort((a,b)=>dist(h,a)-dist(h,b))
+        assert.equal(group.length,Math.min(2,monks.length))
+        assert.ok(!monks.some(b=>b.reserve&&['guard','attack'].includes(b.action)))
         const a=group[0]
         if(!a)continue
         if(prev&&a.id!==prev)switches++
@@ -254,6 +264,7 @@ function checkNearest(hz){
         assert.ok(!group.slice(1).some(b=>b.action==='guard'&&!b.evade),'guard did not transfer')
         if(a.trailSlot===0&&phase==='scouts'){assert.notEqual(a.action,'guard');continue}
         if(['attack','stagger','hit'].includes(a.action)||a.evade)continue
+        if(a.exposed>s.time){assert.notEqual(a.action,'guard');continue}
         assert.equal(a.action,'guard',phase+' closest monk, '+hz+' Hz, frame '+n)
         guarded++
         if(s.lock&&s.lock!==a.id)unlocked++
@@ -265,7 +276,7 @@ function checkNearest(hz){
   console.log(hz+' Hz: '+guarded+' guarding frames, '+switches+' distance changes, '+unlocked+' while locked elsewhere')
 }
 function checkPracticeWalk(hz){
-  const s=new Stage(),h=s.hero
+  const s=new Scene(),h=s.hero
   const step=(x=0,z=0)=>s.step(1/hz,{free:true,x,z})
   const walk=(x,z,seconds)=>{for(let j=0;j<hz*seconds;j++)step(x,z);step()}
   s.start()
@@ -371,7 +382,7 @@ function checkPost(s,hz){
   assert.ok(end>=1.36-1e-6&&end<1.36+1.01/hz)
 }
 function checkRoam(hz){
-  const s=new Stage(),h=s.hero
+  const s=new Scene(),h=s.hero
   const step=(x,z)=>s.step(1/hz,{free:true,x,z})
   const to=(x,z)=>{
     const phase=s.phase
@@ -442,7 +453,7 @@ for(const rate of [12,30,60]){
   scene.press('kick');run(9);scene.press('attack');run(1)
   assert.equal(scene.elapsed,5.9)
   assert.equal(scene.phase,'awaken')
-  scene.press('kick');run(4)
+  scene.press('guard');run(4)
   assert.equal(scene.phase,'gods')
   assert.equal(scene.events.filter(e=>e.type==='block').length,1)
 }
@@ -475,4 +486,4 @@ for(const e of collisions.filter(e=>e.type==='bronze')){
 }
 const finale=events.filter(e=>['blow','call','quiet'].includes(e.type)||(e.type==='whoosh'&&e.kind==='slam'))
 assert.deepEqual(finale.map(e=>e.type+(e.round??'')),['whoosh1','blow1','whoosh2','blow2','whoosh3','call','quiet'])
-console.log('Grey Song OK: 30/60/120 Hz, held contact poses, charged pillar punch, recovery, kick miss, guard and counter, two throws, both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')
+console.log('Grey Song OK: 30/60/120 Hz, held contact poses, charged pillar punch, recovery, kick miss, guard, precise parry, disarm, two throws, both skips, full lesson, patrol, guardians, courtyard, duel, interrupted third punch and return to the temple.')

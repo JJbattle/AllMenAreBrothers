@@ -24,7 +24,7 @@ assert(src,'Missing demo() in main.js')
 const demo=runInNewContext('('+src+')',{dist},{filename:'main.js:demo'})
 const stage=new Stage(),samples=[]
 stage.start()
-for(let i=0;i<60*300&&stage.phase!=='halt';i++){
+for(let i=0;i<60*720&&stage.phase!=='halt';i++){
   const start=stage.time
   stage.step(1/60,demo(stage)||{x:0,z:0,forward:true})
   stage.events.length=0

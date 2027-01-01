@@ -60,7 +60,7 @@ for(const hz of [30,60,120]){
   const contacts=[],blows=[]
   let reopen=1,peak=0,paused=0,round=0,call=false
   stage.start()
-  for(let i=0;i<hz*300;i++){
+  for(let i=0;i<hz*720;i++){
     const input=demo(stage),clock=stage.time
     stage.step(dt,input||{x:0,z:0,forward:true})
     const delta=clamp(stage.time-clock,0,dt)

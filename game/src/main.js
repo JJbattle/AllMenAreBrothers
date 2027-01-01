@@ -151,7 +151,7 @@ function clearMovement(){
  joystick.firstElementChild.style.transform=''
 }
 function pause(set){
- if(['intro','defeat','end'].includes(stage.phase))return
+ if(['intro','end'].includes(stage.phase))return
  paused=set;audio.pause(set);song.pause(set);clearMovement()
  if(set){stage.buffer=null;if(stage.chargeHeld)stage.cancelHold()}
  hud()
@@ -178,7 +178,7 @@ postButton.onkeydown=e=>{
  if(!e.repeat)act(stage.lock==='column'?'attack':'lock')
 }
 $('home').onclick=reset
-$('resume').onclick=()=>{if(paused)pause(false);else if(stage.phase==='end')reset();else act('attack')}
+$('resume').onclick=()=>{if(paused)pause(false);else if(stage.phase==='end')reset()}
 $('sound').onclick=()=>{
  sound=!sound;audio.setEnabled(sound)
  if(sound)song.unlock(audio.context)
@@ -266,7 +266,7 @@ const nav=document.querySelector('nav')
 function hud(){
  lookControls.refresh()
  const s=stage,p=s.phase,h=s.hero,t=s.elapsed,r=rooms[p],a=s.target
- const terminal=p==='end'||p==='defeat',intro=p==='intro',playing=p==='awaken'||!!r&&!s.duelFinish||p==='final'||p==='gate'
+ const terminal=p==='end',intro=p==='intro',playing=p==='awaken'||!!r&&!s.duelFinish||p==='final'||p==='gate'
  $('cover').hidden=!intro;$('hud').hidden=!r||paused||!!s.duelFinish||p==='ascent'&&t<.18
  $('pad').hidden=!coarse||paused||!playing||auto||p==='final'&&h.action!=='raise'
  $('pad').classList.toggle('final',p==='final')
@@ -293,37 +293,41 @@ function hud(){
  $('modal').hidden=!(terminal||paused)
  $('help').hidden=terminal
  if(terminal||paused){
-  label('heading',paused?'歇脚':p==='end'?'酒醒五台山':'再来过')
-  label('resume',paused?'继续':p==='end'?'回到酒亭':'重试此战')
+  label('heading',paused?'歇脚':'酒醒五台山')
+  label('resume',paused?'继续':'回到酒亭')
   $('home').hidden=p==='end'
  }
  if(r){
   label('index',r[0]);label('where',r[1])
   const lesson=s.beat<4?'头一路 · 太祖长拳':s.beat<6?'第二路 · 蹬踹接摆拳':s.beat===6?'锁定亭柱':'蓄力断柱'
-  label('objective',(auto?'观战 · ':'')+(p==='learn'?lesson:s.disarmed&&p==='duel'?'太祖长拳':r[2])+(p.startsWith('court')?'　'+(s.defeated.length-(p==='court2'?3:0))+' / 3':''))
-  $('life').hidden=!s.fighting;$('life').style.setProperty('--pct',h.hp/h.max)
+  label('objective',(auto?'观战 · ':'')+(p==='learn'?lesson:p==='duel'&&a?.disarmReady?'夺取哨棒':s.disarmed&&p==='duel'?'太祖长拳':r[2])+(p.startsWith('court')?'　'+(s.defeated.length-(p==='court2'?3:0))+' / 3':''))
  }
+ const effort=s.fighting?(h.strain??0)/100:0
+ $('strain').hidden=!effort
+ if(effort)$('strain').style.opacity=effort*(.86+.14*Math.sin(s.time*3.8))
  $('enemy').hidden=!s.fighting||!a||paused
  if(a&&s.fighting){$('enemy').firstElementChild.textContent=p.startsWith('court')?'知客僧':names[a.kind];$('enemy').style.setProperty('--pct',a.hp/a.max)}
  let hint='',line=''
  if(p==='learn')hint=lessonHint(s)
  if(tracks.includes(p)&&p!=='gate'&&t<5)hint=coarse?'左手摇杆移动　右手滑动转视角':'WASD 自由移动　拖动转视角　R 回正'
- if(s.fighting&&p==='scouts'&&t<5)hint=coarse?'按住拳蓄力，松开出击':'WASD 走位　J 拳　K 蹬　L 架　Q 换人'
+ if(s.fighting&&p==='scouts'&&t<5)hint=coarse?'按住「架」防守，临身点「架」拉近':'按住 L 防守，临身按 L 拉近'
  if(p==='help'&&t>2.6&&t<7)hint=coarse?'等收势再按「拳」接招':'收势时再按 J 接下一招'
  if(a?.kind==='monk'&&a.action==='guard')hint=coarse?'按「蹬」踹开横棍':'横棍招架　按 K 蹬开'
- if(a?.kind==='monk'&&a.action==='stagger')hint=coarse?'按「拳」追击':'破防　按 J 追击'
- if(a?.kind==='monk'&&a.counter&&a.action==='attack'&&!a.struck)hint=coarse?'小心反击　按「架」':'小心反击　按住 L'
+ if((a?.kind==='monk'||a?.kind==='soldier')&&a.action==='stagger')hint=coarse?'按「拳」追击':'失衡　按 J 追击'
+ if(a?.kind==='monk'&&a.counter&&a.action==='attack'&&!a.struck)hint=coarse?'小心反击　按「架」':'小心反击　按 L'
  if(h.miss)hint='蹬空，收步'
- if(p==='gods'&&t<5)hint=coarse?'按住「架」迎击，趁势抢攻':'按住 L 架开重击，趁势抢攻'
- if(p==='army1'&&t<2.66)hint=coarse?'按住「架」挡枪，收枪时抢进':'按住 L 挡枪，收枪时抢进'
+ if(p==='gods'&&t<5)hint=coarse?'重击临身点「架」，趁势抢攻':'重击临身按 L，趁势抢攻'
+ if(p==='army1'&&t<2.66)hint=coarse?'枪尖临身点「架」，拉出一人':'枪尖临身按 L，拉出一人'
  if(p==='army2'&&t<3.52)hint='左戳、右戳、中路劈下'
- if(p==='duel'&&a?.action==='guard')hint=coarse?'蹬开哨棒':'K 蹬开哨棒'
+ if(a?.kind==='soldier'&&a.action==='guard')hint=coarse?'按「蹬」踹开横枪':'横枪招架　按 K 蹬开'
+ if(p==='duel'&&a?.action==='guard')hint=coarse?'按「蹬」破防':'按 K 蹬开防守'
  else if(p==='duel'&&s.disarmed&&t<3.5)hint=coarse?'架住来拳，等他收势':'按住 L 接拳，等他收势'
  if(s.fighting&&h.action==='charge'&&h.charge>.9)hint=(coarse?'松手':'松开 J ')+['抡拳','抡拳','踏地','冲拳'][h.combo]
+ if(p==='duel'&&a?.disarmReady)hint=coarse?'落棒前点「架」夺棒':'落棒前按 L 夺棒'
  if(auto)hint=p!=='awaken'&&playing&&!['final','gate','ascent'].includes(p)&&t<1.7?(coarse?'轻触画面接手':'按拳键接手'):''
  if(p==='awaken'){
    if(t>=3.75&&t<5.31)line='连你也敢取笑俺！'
-   if(t>=5.3&&!s.braced)hint=coarse?'按「蹬」架开来剑':'按 K　架开来剑'
+   if(t>=5.3&&!s.braced)hint=coarse?'按「架」架开来剑':'按 L　架开来剑'
  }
  if(p==='accuse'&&t>.03)line='是你这厮！'
  if(p==='final'&&h.action==='raise'){
@@ -342,7 +346,7 @@ function hud(){
  canvas.style.filter=ink?`grayscale(${ink}) contrast(${1+ink*.36})`:stone>0?'contrast(1.16)':''
 }
 function demo(s){
- if(s.phase==='awaken'&&s.elapsed>=5.74&&!s.braced)s.press('kick')
+ if(s.phase==='awaken'&&s.elapsed>=5.74&&!s.braced)s.press('guard')
  const h=s.hero
  if(s.phase==='learn'){
    if(h.action==='idle'&&s.elapsed>.31&&(!h.lessonHold||h.t>.32)){
@@ -353,63 +357,11 @@ function demo(s){
      }
    }else if(h.action==='charge'&&h.charge===1||h.action==='postCharge'&&h.t>=h.duration+.22)s.release()
  }
- if(s.fighting&&s.foes.length){
-  const a=s.target,d=dist(h,a),giant=s.phase==='gods'
-  if(s.phase==='scouts'){
-    // First see the descending staff. Let the other monk stop a complete
-    // combination, answer with his own thrust, then open him up with K.
-    const idle=h.action==='idle'||h.action==='walk'||h.action==='guard'
-    if(a.trailSlot===0){
-      if(!a.struck&&a.action!=='hit'&&a.attackedAt==null)return {}
-      if(a.action==='attack'&&!a.struck)return {guard:a.t>.24}
-      if(idle)s.press('kick')
-      return {}
-    }
-    if(a.counter&&a.action==='attack')return {guard:!a.struck}
-    if(a.counter&&!a.exposed&&a.action!=='guard')return {}
-    if(idle){
-      if(d>1.63)return {x:(a.x-h.x)/d,z:(a.z-h.z)/d}
-      if(a.action==='guard'&&a.counter)s.press('kick')
-      else if(a.action==='guard'&&a.answered==='drive'){
-        if(a.counterAt)return {guard:true}
-        s.press('kick')
-      }else if(a.action==='stagger'||a.exposed>s.time||a.action==='hit'){s.press('attack');s.release()}
-      else if(a.action==='guard'||a.action==='walk'){s.press('attack');s.release()}
-    }
-    return {}
-  }
-  if(giant&&s.elapsed<1.69)return {guard:s.elapsed>1.21}
-  if(s.formation&&s.elapsed<(s.phase==='army1'?2.19:3.47))return {guard:s.elapsed>1.68}
-  if(s.phase==='duel'){
-    // Let the audience see the officer's combination once before
-    // answering it with the monk's same four movements.
-    const count=s.disarmed?4:1
-    const parry=a.sequence===count||!s.disarmed&&a.move==='chop'
-    if(a.sequence<count||parry&&a.action==='attack'&&!a.struck){
-      if(!s.disarmed&&d>2.51)return {x:(a.x-h.x)/d,z:(a.z-h.z)/d}
-      return {guard:a.action==='attack'&&a.t>.08||h.action==='guard'}
-    }
-  }
-  if(h.action==='idle'||h.action==='walk'){
-    // Close ground before committing. Let the second rank see the
-    // four-beat sequence instead of repeatedly swinging into empty air.
-    const series=s.phase==='army2'||s.phase==='duel'&&s.disarmed
-    const leadKick=!series&&(s.phase==='duel'?a.hp===18:a.action==='guard'||s.hits%4===1&&a.action!=='stagger')
-    const reach=series?1.78:leadKick?(s.phase==='duel'?1.58:2.11):giant?3.36:2.83
-    if(d>reach)return {x:(a.x-h.x)/d,z:(a.z-h.z)/d}
-    if(series){
-      s.press('attack')
-      if(h.combo!==3)s.release()
-    }else if(leadKick)s.press('kick')
-    else s.press('attack')
-  }
-  if(h.action==='charge'&&h.charge>=.98)s.release()
- }
+ if(s.fighting)return {spectate:true}
  if(s.phase==='final'&&h.action==='raise'){
    if(!s.chargeHeld)s.press('attack')
    if(s.heldFor>.99)s.release()
  }
- if(s.phase==='defeat'&&s.elapsed>1.5)s.press('attack')
 }
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -501,7 +453,7 @@ function events(){
   pigment.event(e);film.event(e);fx.event(e);audio.event(e);song.event(e,stage)
   if(e.type==='short')short=1.33
   if(['hit','hurt','crack','breakGuard'].includes(e.type)){
-   stone=.075;flash=e.type==='hurt'?.32:.104;hitTint=e.type==='hurt'?'radial-gradient(transparent 30%,#b52616)':'#ffedc8'
+   stone=.075;flash=e.type==='hurt'?(e.protected?.114:e.high?.35:.23):.104;hitTint=e.type==='hurt'?'radial-gradient(transparent 30%,#b52616)':'#ffedc8'
   }
   if(testing&&e.type==='phase')historyLog.push(e.phase)
  }
@@ -557,14 +509,14 @@ if(testing){
   },
   frame(seconds=0){for(let n=0;n<Math.round(seconds*60);n++)advance(1/60);paint();return this.info()},
   until(p,t=0,controls){
-    for(let n=0;n<13500;n++){
+    for(let n=0;n<43200;n++){
      if(typeof p==='function'?p(stage):stage.phase===p&&stage.elapsed>=t)break
      if(stage.phase==='end')throw Error('Phase not reached '+p)
      advance(1/60,controls)
     }
     paint();return this.info()
   },
-  info(){return {phase:stage.phase,t:stage.elapsed,action:stage.hero.action,health:stage.hero.hp,shot,blink:blinkAmount(stage),overlap:overlapAmount(stage),fallen:stage.fallen,defeated:stage.defeated.length,throws:stage.throws,kills:stage.kills,punches:stage.punches,log:historyLog.slice(),draw:renderer.info.render.calls}},
+  info(){return {phase:stage.phase,t:stage.elapsed,action:stage.hero.action,shot,blink:blinkAmount(stage),overlap:overlapAmount(stage),fallen:stage.fallen,defeated:stage.defeated.length,throws:stage.throws,kills:stage.kills,punches:stage.punches,log:historyLog.slice(),draw:renderer.info.render.calls}},
   sockets(){return Object.fromEntries(['head','left','right','foot','stamp'].map(n=>[n,hero.point(n).toArray()]))},
   props(){return Object.fromEntries(['Jar','Seat'].map(n=>[n,hero.root.getObjectByName(n).getWorldPosition(new T.Vector3()).toArray()]))},
   opponent(){

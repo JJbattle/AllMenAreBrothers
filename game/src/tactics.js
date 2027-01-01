@@ -4,11 +4,16 @@ const dist=(a,b)=>Math.hypot(b.x-a.x,b.z-a.z)
 const look=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z)
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const normal=(a,b)=>Math.atan2(Math.sin(b-a),Math.cos(b-a))
-const usable=a=>a.action!=='hit'&&a.action!=='stagger'&&!a.evade
+const usable=a=>a.action!=='hit'&&a.action!=='stagger'&&!a.evade&&!a.knockdown
 const windup=a=>a.action==='attack'&&!a.struck
+const staffRange=2.44
+const spearMin=2.38
+const staffDuration={thrust:1.08,sweep:1.19,chop:1.43}
+const followUp={thrust:'sweep',sweep:'chop',chop:'thrust'}
 
 function enter(a,action,duration=1){
   a.action=action;a.t=0;a.duration=duration;a.struck=false
+  if(action==='attack')a.contactResolved=false
 }
 
 // Guard belongs to the nearest active monk, not the one chosen to attack
@@ -18,7 +23,11 @@ export function syncGuard(s){
   if(s.phase!=='scouts'&&s.phase!=='help'&&!s.phase.startsWith('court'))return
   const monks=s.foes.filter(a=>a.kind==='monk')
   let nearest=null,range=Infinity
-  for(const a of monks){
+  // Actors stay in arrival order. A stagger or a change of target never
+  // vacates a place. A defeated monk drops out of foes and frees one.
+  for(const [i,a] of monks.entries()){
+    a.reserve=i>=2
+    if(a.reserve){a.lead=false;continue}
     const d=dist(a,s.hero)
     if(d<range){nearest=a;range=d}
   }
@@ -70,7 +79,7 @@ export function tactics(s,dt){
   syncGuard(s)
   for(const a of s.actors)if(a.flag==='crowd')watchPerimeter(s,a,dt)
   if(s.phase!=='scouts'&&s.phase!=='help'&&!s.phase.startsWith('court'))return
-  const group=s.foes.filter(a=>a.kind==='monk')
+  const group=s.foes.filter(a=>a.kind==='monk'&&!a.reserve)
   if(!group.length)return
   let lead
   if(s.phase==='scouts')lead=group.find(a=>a.trailSlot===0)||group[0]
@@ -91,7 +100,7 @@ export function tactics(s,dt){
     // his staff is already coming up as his companion falls.
     if(s.phase==='scouts'&&a.watchSlot===1&&a.lead&&!a.defender){
       a.defender=true
-      a.coverApproach=true;a.braceAt=s.time;a.guardUntil=s.time+2.2
+      a.coverApproach=true;a.braceAt=s.time
       a.cooldown=0
     }
     if(!usable(a)||a.action==='attack'){
@@ -103,15 +112,31 @@ export function tactics(s,dt){
 // Stay on the forward arc. When the wall cuts off one side, change feet
 // instead of skating in place or pinning the approaching man against it.
 function circle(s,a,d,dt,soldier=false,holding=false){
-  const side=a.orbit??=((a.watchSlot??a.rank)%2?1:-1)
+  const side=a.orbit??=((a.watchSlot??a.rank??a.id)%2?1:-1)
   const wave=Math.sin(s.time*2.87+a.id)
-  const radius=(soldier?2.64:holding?1.82:2.92)+.164*wave
-  const advance=clamp((d-radius)*2.02,-1.78,soldier?1.87:2.21)
-  const lateral=side*(holding?.47:soldier?.81:1.13)*(.9+.21*wave)
+  const radius=(a.reserve?4.7:soldier?2.75:holding?2.26:2.92)+.13*wave
+  const close=a.reserve?d<3.9:soldier&&d<spearMin
+  const pinned=close&&a.pinned
+  const squeeze=pinned&&(d<1.3||pinned==='slide')
+  // Backpedal to the working end of the weapon. Bracing across the ribs
+  // shortens the step so the player can still close in for a guard break.
+  const back=a.action==='guard'?(d<1.86?.38:1.02):squeeze?.54:a.reserve?2.34:1.78
+  const advance=clamp((d-radius)*2.35,-back,soldier?1.87:2.21)
+  const lateral=side*(squeeze?1.94:holding?.47:soldier?.81:1.13)*(.9+.21*wave)
   const x=a.x,z=a.z
   step(a,dt,advance,lateral)
+  const nextX=a.x,nextZ=a.z
   s.bounds(a)
   const slip=((a.x-x)*Math.cos(a.yaw)-(a.z-z)*Math.sin(a.yaw))*side
+  // A cornered spearman or waiting monk must first slide along the wall
+  // to regain room without walking into the fight.
+  const againstWall=nextX!==a.x||nextZ!==a.z
+  if(close&&(pinned||againstWall)){
+    a.pinned=againstWall?'slide':'exit'
+    if(slip<dt*.137)a.orbit=-side
+    return
+  }
+  a.pinned=false
   const bend=normal(s.hero.yaw,look(s.hero,a))
   const blocked=slip<dt*.137||bend*side< -1.59
   a.turnAt??=s.time+1.23+(a.id%5)*.133
@@ -122,38 +147,56 @@ function circle(s,a,d,dt,soldier=false,holding=false){
 }
 
 function strike(s,a,counter=false){
+  a.nextMove??=a.move
   if(counter){
     a.move='thrust'
     s.emit('counter',{id:a.id,x:a.x,y:a.y+1,z:a.z,targetKind:a.kind,kind:a.move})
+  }else{
+    a.move=a.nextMove
+    a.nextMove=followUp[a.move]
   }
+  // The overhead wind-up is the charged staff attack. The reverse
+  // thrust after a block always has the ordinary impact class.
+  a.charged=a.move==='chop'
   a.yaw=look(a,s.hero);a.attackedAt=s.time;a.counterAt=0;a.bar=null
   a.guardUntil=0;a.counter=counter;a.coverApproach=false
-  enter(a,'attack',counter?(a.answered==='drive'?.65:.83):1.23)
+  // Give the first pair a longer, readable backswing before the reinforcements.
+  const duration=staffDuration[a.move]*(s.phase==='scouts'?1.32:1)
+  enter(a,'attack',counter?(a.answered==='drive'?.74:.88):duration)
+}
+
+function guardRecoil(a,dt){
+  const b=a.bar
+  if(!b)return
+  const push=b.push*(Math.exp(-8*b.t)-Math.exp(-8*(b.t+dt)))
+  a.x+=Math.sin(b.yaw)*push;a.z+=Math.cos(b.yaw)*push
+  b.t+=dt
+  if(b.t>.37)a.bar=null
 }
 
 export function monkStep(s,a,dt){
+  if(!usable(a)||a.exposed>s.time)return
   const h=s.hero,d=dist(a,h)
   const engaged=!s.prisoner&&h.action!=='throw'
   turn(a,h,dt)
+  if(a.reserve){
+    if(a.action!=='walk')enter(a,'walk',.8)
+    circle(s,a,d,dt)
+    return
+  }
   const ready=a.lead&&engaged
   const front=Math.cos(look(a,h)-a.yaw)>.42
-  const inReach=d<2.04
+  const inReach=d<=staffRange
   if(a.defender&&a.attackedAt&&a.lastGuard!==a.attackedAt&&a.cooldown<.86){
-    a.guardUntil=s.time+1.67
+    a.guardUntil=s.time+.92
     a.lastGuard=a.attackedAt
   }
-  if(a.bar){
-    const b=a.bar
-    const push=b.push*(Math.exp(-8*b.t)-Math.exp(-8*(b.t+dt)))
-    a.x+=Math.sin(b.yaw)*push;a.z+=Math.cos(b.yaw)*push
-    b.t+=dt
-    if(b.t>.37)a.bar=null
-  }
+  guardRecoil(a,dt)
   // Time limits determine when a braced fighter can commit to attacking,
   // never whether he lowers the staff while approaching or circling.
-  if(a.coverApproach&&ready&&a.guardUntil>s.time){
-    a.guardUntil=s.time+2.2
-    if(d<1.68)a.coverApproach=false
+  if(a.coverApproach&&ready&&inReach){
+    a.coverApproach=false
+    a.guardUntil=s.time+1.18
   }
   if(a.action==='guard'){
     if(a.braceAt!=null&&s.time-a.braceAt<.232){step(a,dt,0,0);return}
@@ -163,58 +206,67 @@ export function monkStep(s,a,dt){
         strike(s,a,true);return
       }
     }
-    if(ready&&front&&d<1.87&&a.cooldown<=0&&!(a.guardUntil>s.time)&&!a.bar){
+    if(ready&&front&&inReach&&a.cooldown<=0&&!(a.guardUntil>s.time)&&!a.bar){
       strike(s,a);return
     }
     if(a.bar){
       step(a,dt,0,0)
     }else if(!ready){
       circle(s,a,d,dt)
-    }else if(ready&&d>1.63){
-      step(a,dt,clamp((d-1.4)*2.8,.4,1.96),.132*Math.sin(3*s.time))
+    }else if(!inReach){
+      step(a,dt,clamp((d-2.22)*2.8,.4,1.96),.132*Math.sin(3*s.time))
     }else circle(s,a,d,dt,false,true)
     return
   }
   if(a.action!=='walk')enter(a,'walk',.8)
   a.counterAt=0
   if(!ready){circle(s,a,d,dt);return}
-  if(d>1.87){
-    step(a,dt,Math.min(2.22,(d-1.68)*4),.258*Math.sin(4*s.time+a.id))
+  if(!inReach){
+    step(a,dt,Math.min(2.22,(d-2.22)*4),.258*Math.sin(4*s.time+a.id))
   }else if(front&&a.cooldown<=0){
     strike(s,a)
   }else circle(s,a,d,dt,false,true)
 }
 
-// True consumes this contact without reducing HP. A broken guard stays
-// vulnerable through the kick's landing and the next unaided attack.
+// True consumes a blocked contact. The caller still applies kick damage
+// after a break. The stagger leaves time to follow up with a fist.
 export function guardStrike(s,a,kind){
   const h=s.hero
-  if(a.action!=='guard'||a.evade||a.exposed>s.time||Math.cos(look(a,h)-a.yaw)<.38)return false
   const kick=kind==='kick',stomp=kind==='stamp'
+  if(kick&&a.kind==='soldier'){
+    // A heel can catch the shaft on the march or during a thrust as
+    // well as on guard. A repeat kick cannot extend an existing stagger.
+    if(a.knockdown||a.action==='stagger'&&a.exposed>s.time)return false
+    a.order=a.lunge=a.pull=null;a.lift=0;a.pinned=false
+    if(h.parry?.id===a.id||h.parry?.point?.id===a.id)h.parry=null
+  }else if(a.action!=='guard'||!usable(a)||a.exposed>s.time||Math.cos(look(a,h)-a.yaw)<.38)return false
   const heavy=kind==='swing'||(kind==='drive'||stomp)&&h.charge>=.235
   const y=kick?1.052:stomp?.16:1.286
   const depth=kick?.168:stomp?.158:.36
-  const point={x:a.x+depth*Math.sin(a.yaw),y:a.y+y,z:a.z+depth*Math.cos(a.yaw),yaw:h.yaw}
+  const side=kick&&a.kind==='soldier'?look(a,h):a.yaw
+  const point={x:a.x+depth*Math.sin(side),y:a.y+y,z:a.z+depth*Math.cos(side),yaw:h.yaw}
   if(h.aim?.id===a.id){h.aim.point=point;h.aim.at=h.t}
   const impact={...point,targetKind:a.kind,kind,id:a.id,floor:a.y,charge:h.charge}
   a.coverApproach=false
   a.contact=s.time
   if(kick){
     a.guardUntil=a.counterAt=0;a.bar=null
-    a.push=.49;a.pushYaw=look(h,a);a.cooldown=1.63
-    a.lastStrike=kind;a.lastPower=0;enter(a,'stagger',1.18)
+    // Keep the target planted through kick recovery and a full charge.
+    a.push=0;a.pushYaw=look(h,a);a.cooldown=1.82
+    a.lastStrike=kind;a.lastPower=0;enter(a,'stagger',1.72)
     a.exposed=s.time+a.duration
+    if(a.kind==='soldier')a.guardAgain=a.exposed+.8
     s.hits++;s.lag=.092
     s.emit('breakGuard',impact)
   }else{
     const push=heavy?.71:({punch:.129,hook:.184,stamp:.072,drive:.38})[kind]??.24
     a.bar={kind,t:0,yaw:look(h,a),push}
     a.answered=kind
-    // The end of the fourth punch cannot lead into a fifth. Let the
-    // opponent see the wood draw back during the last part of recovery:
-    // there is time to brace, but mashing another punch loses the turn.
-    a.counterAt=heavy?0:s.time+(kind==='drive'?.084:h.duration-h.t+.226)
-    a.guardUntil=s.time+(heavy?.52:1.32)
+    if(a.kind==='monk'){
+      // Start the counter during recovery from a blocked finishing blow.
+      a.counterAt=heavy?0:s.time+(kind==='drive'?.084:h.duration-h.t+.226)
+      a.guardUntil=s.time+(heavy?.52:1.32)
+    }
     s.lag=heavy?.077:.052
     s.emit('block',impact)
   }
@@ -222,18 +274,41 @@ export function guardStrike(s,a,kind){
 }
 
 export function soldierStep(s,a,dt){
+  // A fighter pulled out of rank must remain available for the follow-up
+  // even when the next volley is already due.
+  if(!usable(a)||a.exposed>s.time||a.order!=null||a.action==='attack')return
   const h=s.hero,d=dist(a,h)
   turn(a,h,dt)
-  const active=s.foes.some(b=>b!==a&&windup(b))
-  if(s.elapsed>=s.formation.until&&!active&&a.cooldown<=0&&d>=1.86&&d<3.56){
+  const free=s.elapsed>=s.formation.until
+  if(a.action!=='walk')a.pinned=false
+  // Inside the point, brace the shaft across the body for one short beat.
+  // Blocked punches don't reset this timer. Then step back into spear range.
+  if(free&&!a.pinned&&a.action!=='guard'&&d<=2&&Math.cos(look(a,h)-a.yaw)>.42&&!(a.guardAgain>s.time)){
+    enter(a,'guard',.72)
+    a.guardUntil=s.time+a.duration
+    a.guardAgain=a.guardUntil+1.08
+  }
+  if(a.action==='guard'){
+    if(a.guardUntil>s.time&&d<spearMin){
+      guardRecoil(a,dt)
+      step(a,dt,0,0)
+      s.bounds(a)
+      return
+    }
+    a.bar=null
+  }
+  if(free&&a.cooldown<=0&&d>=spearMin&&d<3.45&&!s.foes.some(b=>b!==a&&windup(b))){
     s.levelSpears(a,false);return
   }
   if(a.action!=='walk')enter(a,'walk',.8)
   circle(s,a,d,dt,true)
   for(const b of [...s.foes,h]){
     if(a===b)continue
-    const gap=dist(a,b),r=b===h?1.07:1.16
+    // Allow a shoulder-width squeeze along a wall. If this side is
+    // too narrow to pass, take the other one.
+    const gap=dist(a,b),r=b===h?(a.pinned?.72:1.07):1.16
     if(gap>=r)continue
+    if(b===h&&a.pinned)a.orbit=-a.orbit
     const theta=look(b,a)
     a.x=b.x+r*Math.sin(theta);a.z=b.z+r*Math.cos(theta)
   }

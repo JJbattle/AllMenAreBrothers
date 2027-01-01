@@ -1,6 +1,6 @@
 // Ground in front of and behind the timber gate. Local u runs screen-right,
 // v runs uphill from the first broad tread. All altitudes are absolute.
-export function templeGround({block,plant,grass,range,ground,crags,earth,paving,leaves,mul}){
+export function templeGround({block,plant,grass,range,ground,approach,earth,paving,leaves,mul}){
   const P=(u,v,h)=>[5.5-v,44+u,h];
   const {sin,cos,abs,min,max,PI,hypot}=Math;
   const tint=mul;
@@ -14,9 +14,12 @@ export function templeGround({block,plant,grass,range,ground,crags,earth,paving,
 
   // The foundation is continuous beneath the stones, even in the gaps
   // under the lowest courses.
-  const floor=(a,b,c,d,z)=>earth.face(rect(a,b,c,d,z),dark);
+  // The 20 broad steps end at the front edge of the gate platform.
+  const landing=8;
+  const soilAt=v=>v<landing?approach.earth:earth;
+  const floor=(a,b,c,d,z)=>soilAt(c).face(rect(a,b,c,d,z),dark);
   floor(-5.35,5.35,-3.1,.11,5.96);
-  earth.face(rect(-5.2,5.2,0,8,5.91,8.91),dark);
+  approach.earth.face(rect(-5.2,5.2,0,landing,5.91,8.91),dark);
   floor(-7,7,8,18,8.96);
   floor(-9,9,18,38,8.96);
   floor(-16,-9,18,38,8.96);
@@ -193,6 +196,7 @@ export function templeGround({block,plant,grass,range,ground,crags,earth,paving,
   // the bend the left lip stands high enough to hide the gate from below.
   // As the steps widen it falls away, leaving light around the eave.
   function bank(sign,rows){
+    const {crags}=approach;
     crags.strata=[.52,.43,-.36];
     const grades=[.43,.74,1.06,.92,.77,.46].map(k=>tint(0xe0ded4,k));
     let prior;
@@ -244,15 +248,16 @@ export function templeGround({block,plant,grass,range,ground,crags,earth,paving,
     [-8.95,9.8,1.89,2.89,9.28,-.21],[9.45,11.96,2.92,3.41,10.87,.31],
     [-10.41,12.6,2.53,3.17,10.15,-.43],[11.47,12.73,3.41,3.62,11.7,.52],
     [-13.11,14.36,3.79,4.3,11.6,-.15],[15.02,16.3,5,5.1,12.37,.45]
-  ])block(5.5-v,44+u,2.66,l,w,h-2.66,.06,lean,.92);
+  ])block(5.5-v,44+u,2.66,l,w,h-2.66,.06,lean,.92,v<landing?approach.crags:undefined);
   for(const s of [-1,1]){
     // Deeper shelves carry the clumps between rocks and fill the view
     // below the balusters. Their front edge steps back with the approach.
     const bed=(u,U,v,V,z,Z)=>{
       const l=s<0?-U:u,r=s<0?-u:U;
-      earth.face(rect(l,r,v,V,z,Z),side);
+      soilAt(v).face(rect(l,r,v,V,z,Z),side);
     };
-    bed(4.36,10,-3.1,8,5.87,8.51);
+    // Keep the valley-facing underside inside the cliff above the inn.
+    bed(4.36,s<0?7:10,-3.1,landing,5.87,8.51);
     bed(7,12,8,18,8.51,8.94);
     for(let i=0;i<18;i++){
       const v=range(.16,7.87),h=5.91+v*.345,u=4.42+range(.11,.49);

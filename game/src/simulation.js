@@ -1,3 +1,4 @@
+import {spectate} from './sparring.js'
 import {syncGuard,tactics,monkStep,guardStrike,soldierStep} from './tactics.js'
 import {origin,underRoof} from '../../pavilion/src/terrace.js'
 import {clear} from '../../pavilion/src/route.js'
@@ -123,7 +124,15 @@ function stairAt(h,phase){
   const length=phase==='ascent'||phase==='gate'?8:4
   return phase!=='enter'&&d>=-.8&&d<=length+.6?{d,length}:null
 }
-const waiting=(a,name,duration=1)=>{a.action=name;a.t=0;a.duration=duration;a.struck=false;return a}
+function waiting(a,name,duration=1){
+ if(name==='attack')a.contactResolved=false
+ if(a.kind==='luda'){
+   a.orbiting=false
+   if(name!=='attack')a.rush=false
+ }
+ a.action=name;a.t=0;a.duration=duration;a.struck=false
+ return a
+}
 function move(a,x,z,step){
   const d=Math.hypot(x-a.x,z-a.z);if(!d)return true
   const r=clamp(step/d);a.x+=(x-a.x)*r;a.z+=(z-a.z)*r;return r>=1
@@ -139,10 +148,12 @@ const deadStates=['roll','down','fall','fly','rise','run','held']
 const free=a=>['idle','walk','guard'].includes(a.action)
 // Seconds, strike point, base damage, contact radius after advancing, travel.
 const skills={
- punch:[.44,.4,1,1.42,.63], hook:[.43,.38,1,1.49,.56],
- stamp:[.49,.41,1,1.54,.69], drive:[.5,.35,2,1.64,1.08],
- swing:[.41,.31,2,1.57,.9],kick:[.68,.47,2,1.62,.93],smash:[1.38,.58,6,2.4,.65]
+ punch:[.44,.4,10,1.42,.63], hook:[.43,.38,12,1.49,.56],
+ stamp:[.49,.41,13,1.54,.69], drive:[.5,.35,20,1.64,1.08],
+ swing:[.41,.31,28,1.57,.9],kick:[.68,.47,8,1.62,.93],smash:[1.38,.58,6,2.4,.65]
 }
+// Practice follows authored marks. Combat has a short planted step, never a distance bonus.
+const stride={punch:.21,hook:.18,stamp:.22,drive:.32,swing:.21,kick:.27}
 const chain=['punch','hook','stamp','drive'],holdThreshold=.235
 // Strike height, depth of the near surface, reach of the animated fist/sole.
 // A fist's centre sits a little behind its knuckles. A shoe socket is on
@@ -153,9 +164,11 @@ const handToHand={
 }
 function contactPoint(h,a,kind){
  const [height,skin]=handToHand[kind]||[.105,.147]
+ const u=a.t/a.duration
+ const prone=!a.knockdown?0:a.action==='fall'?smooth((u-.1)/.83):a.action==='rise'?1-smooth((u-.06)/.74):1
  const coat=a.kind==='luda'?.064:a.kind==='soldier'?.028:0
  const offset=a.kind==='luda'?.071:0
- return {...ahead({...a,yaw:look(a,h)},skin+coat),y:a.y+height+offset,yaw:h.yaw}
+ return {...ahead({...a,yaw:look(a,h)},mix(skin+coat,.08,prone)),y:a.y+mix(height+offset,Math.min(.34,height),prone),yaw:h.yaw}
 }
 function advanceFor(name,travel,u,timing){
  return travel*(name==='kick'?.67*smooth(u/timing)+.33*smooth((u-timing)/(1-timing)):smooth(u/(timing+.19)))
@@ -167,7 +180,21 @@ const finishPoints={
  hook:[1.41,.045,1.78,.91],swing:[1.53,.047,1.81,1.03],
  kick:[1.62,-.42,.94,1.02],stamp:[1.33,.43,.16,.75]
 }
-const gods={red:{moment:.64,duration:1.68,reach:2.15},blue:{moment:.57,duration:1.44,reach:2.42}}
+const swordMoves={
+ slash:{moment:.57,duration:1.37,reach:2.24,start:2.46},
+ pierce:{moment:.62,duration:1.48,reach:2.94,start:3.53},
+ cross:{moment:.68,duration:1.64,reach:2.86,start:2.68}
+}
+const gods={red:{moment:.64,duration:1.84,reach:4.45,start:4.28},blue:swordMoves.slash}
+const soloSword=['slash','pierce'],pairedSword=['cross','slash','pierce']
+// A committed line never turns to follow a sidestep. Only the body travels.
+function forwardStep(a,h,u,dt,start){
+ const progress=p=>clamp((p-start)/(a.moment-start))
+ const step=a.advance*(progress(u)-progress(u-dt/a.duration))
+ place(a,ahead(a,Math.min(step,Math.max(0,dist(a,h)-(a.kind==='blue'?1.57:1.05)))))
+}
+// One complete ordinary chain defeats a monk. The soldier has one jab left.
+const monkHP=chain.reduce((n,k)=>n+skills[k][2],0),soldierHP=monkHP+skills.punch[2]
 // Positions along the staff are measured from the centre of the four
 // grips. Local +X points to the monk's left, +Z towards the officer.
 // time, sideways, height, forward, elevation, horizontal turn
@@ -191,7 +218,7 @@ function staffPose(h,a,t){
 const crowdPositions=[[-20,-51.8],[-24,-51.6],[-29.6,-49.2],[-30.7,-44],[-29.8,-38],[-25,-36.2]]
 const landings=[[-2.16,-.25],[-1.71,1.67],[-.04,2.28],[.99,-1.86],[2.61,-.54],[1.71,1.86],[-1.03,-2.24],
   [2.1,-2.05],[-.06,-2.93],[-2.41,-1.54],[-2.82,.74],[.89,2.77]]
-function besideFurnace(slot){
+export function besideFurnace(slot){
  const [x,z]=landings[slot]
  return {x:furnace.x+x,z:furnace.z+z,y:9}
 }
@@ -224,23 +251,58 @@ function throwLane(h,used,crash){
  }
  return choice
 }
-const officerHP=22
+export const officerHP=400
 const marchStart=.52,firstThrust=marchStart+.95
 const spears={
- thrust:{duration:1.16,tip:2.43,height:1.15,gap:2.56,damage:1},
- chop:{duration:1.35,tip:2.24,height:.69,gap:2.34,damage:2}
+ thrust:{duration:1.16,tip:2.43,height:1.15,gap:2.56},
+ chop:{duration:1.35,tip:2.24,height:.69,gap:2.34}
 }
 const staffMoves=['thrust','sweep','chop']
-// Time to recover, preferred separation at contact, damage, hit radius.
+// Clip length and effective distance. The second phase shares the player's reach.
 const officerMoves={
- thrust:[.91,2.42,2,.55],sweep:[1.09,2.06,2,.61],chop:[1.22,1.92,3,.53],
- punch:[.5,1.24,1,.39],hook:[.53,1.08,1,.4],stamp:[.58,1.12,1,.44],drive:[.88,1.32,2,.47]
+ thrust:[1.04,2.81],sweep:[1.13,2.65],chop:[1.25,2.53],
+ ...Object.fromEntries(chain.map(k=>[k,[skills[k][0],skills[k][3]]]))
+}
+// Pick a reachable exit once per exchange. A greedy backstep can drive the
+// officer into a corner and let K -> J repeat without a single counterattack.
+function exitStep(a,h){
+  const [left,right,near,far]=areas.duel
+  let best,score=-Infinity
+  const length=a.unarmed?2.14:2.94
+  for(const turn of [0,.76,-.76,1.36,-1.36,1.88,-1.88]){
+    const p=ahead({...a,yaw:look(h,a)+turn},length)
+    p.x=clamp(p.x,left,right);p.z=clamp(p.z,near,far)
+    const room=Math.min(right-p.x,p.x-left,p.z-near,far-p.z)
+    const value=Math.min(dist(p,h),a.unarmed?2.66:3.45)+.25*dist(p,a)+.24*room
+    if(value>score){score=value;best=p}
+  }
+  return best
 }
 function officerAttack(a,h){
+  a.rush=false;a.moment=.58
   const names=a.unarmed?chain:staffMoves
-  a.move=names[a.sequence%names.length];a.sequence++
-  a.yaw=look(a,h);a.wind=false
-  waiting(a,'attack',officerMoves[a.move][0])
+  a.move=a.disarmReady?'chop':names[a.sequence%names.length];a.sequence++
+  a.yaw=look(a,h);a.wind=false;a.brokenStaff=false
+  waiting(a,'attack',a.disarmReady?1.67:officerMoves[a.move][0])
+}
+function chargeDrive(a,h,d,now){
+  a.rush=true;a.move='drive';a.moment=.72;a.yaw=look(a,h)
+  a.wind=false;a.brokenStaff=false
+  a.advance=Math.min(3.2,d-1.29);a.nextRush=now+5.2
+  waiting(a,'attack',1.48)
+}
+// Keep his shoulders facing the player. Reverse the sidestep near a wall.
+// The orbit uses the gap between attacks and never extends an opening.
+function circleOfficer(s,a,h,d,dt){
+  if(a.action!=='walk')waiting(a,'walk',.8)
+  a.orbiting=true
+  const ideal=a.unarmed?2.83:3.06
+  const radial=clamp((d-ideal)*3.4,-1.74,2.35)
+  const path=side=>ahead({...ahead(a,radial*dt),yaw:a.yaw+side*PI/2},1.62*dt)
+  const p=path(a.orbitSide)
+  s.bounds(p)
+  if(dist(a,p)<dt*1.12)a.orbitSide*=-1
+  place(a,path(a.orbitSide))
 }
 export const post={...innPoint([3.8,-2.072]),y:1.33}
 const walkOut=[[.57,-3.9],[1.19,-2.95],[1.22,-2.03],[.51,-.71]].map(innPoint)
@@ -263,18 +325,18 @@ function lessonClock(t,hit,[load,contact]){
   return t<load?ready*t/load:mix(ready,hit,(t-load)/(contact-load))
 }
 const drinking=5.4
-const checkpoint={scouts:'scouts',help:'help',gods:'gods',court1:'court1',court2:'court2',army1:'army1',army2:'army2',duel:'duel'}
 export class Stage {
  constructor(){
   this.freePractice=this.approaching=false
   this.time=0;this.phase='intro';this.elapsed=0;this.environment='mountain'
   this.door=0;this.smoke=0;this.dust=0;this.broken=0;this.fallen=false
   this.serial=0;this.events=[];this.actors=[];this.hits=0;this.punches=0;this.kills=0;this.throws=0
-  this.hero=waiting({...walkOut[0],y:0,yaw:-1.05,speed:0,war:false,hp:12,max:12,face:'normal',charge:0,combo:0,until:0},'drink',drinking)
+  this.hero=waiting({...walkOut[0],y:0,yaw:-1.05,speed:0,war:false,strain:0,impactT:99,impactHigh:false,impactProtected:false,impactSide:1,face:'normal',charge:0,combo:0,until:0},'drink',drinking)
   this.lag=0;this.chargeHeld=false;this.thrown=[];this.defeated=[];this.lock=null;this.buffer=null;this.banner=''
-  this.prisoner=this.rival=this.elder=this.retryAt=null
+  this.prisoner=this.rival=this.elder=null
+  this.guardDown=false;this.guardAt=-Infinity;this.remainder=0
   this.ring=null;this.duelFinish=null;this.heldFor=0;this.staffDrop=null
-  this.half=this.disarmed=false;this.path=[];this.node=this.travelled=this.beat=0
+  this.disarmed=false;this.path=[];this.node=this.travelled=this.beat=0
  }
  emit(type,props={}){this.events.push({type,time:this.time,...props})}
  actor(kind,x,z,yaw=PI/2,hp=2,flag='enemy',y=this.hero.y){
@@ -294,34 +356,8 @@ export class Stage {
  }
  cycle(){const list=this.foes;if(list.length)this.lock=list[(list.indexOf(this.target)+1)%list.length].id}
  start(){if(this.phase==='intro'){this.go('drink');this.emit('start')}}
- checkpoint(name){
-   const h=this.hero
-   this.prisoner=null;this.half=false;h.hurt=0;this.buffer=null;this.disarmed=false
-   this.duelFinish=this.staffDrop=h.bind=null;this.heldFor=h.round=0;this.punches=0
-   Object.assign(h,{x:name==='gods'?-4.3:name==='scouts'||name==='help'?7:name.startsWith('army')?-18.8:-17.6,y:name==='scouts'||name==='help'?3:9,z:name==='scouts'||name==='help'?-29.3:-44,yaw:name==='scouts'||name==='help'?PI:west,hp:h.max,war:['army1','army2','duel'].includes(name),face:'normal',charge:0})
-   this.actors=[];this.broken=1;this.fallen=false;this.smoke=0;this.dust=name==='duel'?1:name==='army2'?.5:0
-   this.door=+(name==='gods');this.lag=0;this.chargeHeld=false
-   this.thrown=[];this.defeated=[];this.ring=null
-   this.throws=h.war?2:name==='court2'?1:0;this.kills=name==='duel'?6:name==='army2'?3:0
-   this.environment=h.war?'battle':name.startsWith('court')?'temple':'mountain'
-   // Restore the first group after a retry, or all six for the return to
-   // the courtyard. Keep these actors off the battlefield until the cut.
-   for(let slot=0;slot<this.throws*3;slot++){
-     const dst=besideFurnace(slot)
-     const a=this.actor('monk',dst.x,dst.z,look(furnace,dst),0,'body',9)
-     a.slot=slot
-     a.unarmed=a.settled=true;waiting(a,'roll',1.6);this.defeated.push(a)
-     if(slot%3===2)this.thrown.push(a)
-   }
-   if(h.war)this.actors=[]
-   if(name==='court2'){this.smoke=.49;this.spectators()}
-   if(name.startsWith('army')){this.dust=.06+.94*this.kills/6;this.spectators('soldier')}
-   if(name==='duel'){this.rival=this.actor('luda',-26,-44,PI/2,officerHP);this.disarmed=false}
-   if(name==='gods'){this.statues();for(const [i,a] of this.actors.entries()){a.x=-7.1;a.y=9;a.z=-41.2-i*5.6;a.yaw=look(a,h)}}
-   this.go(name)
- }
  statues(){for(const [i,k] of ['red','blue'].entries()){
-  waiting(this.actor(k,-10,-39.5-i*9,PI/2,6,'statue',9.72),'statue')
+  waiting(this.actor(k,-10,-39.5-i*9,PI/2,k==='red'?360:320,'statue',9.72),'statue')
  }}
  gateCast(){
    if(this.actors.some(a=>a.flag==='statue'))return
@@ -336,7 +372,7 @@ export class Stage {
    this.spectators()
    for(let i=0;i<3;i++){
      const x=-20.5-i*1.7,z=-47.3+i*1.55
-     const a=this.actor('monk',x-3.1,z-.32,PI/2,2,'forming',9)
+     const a=this.actor('monk',x-3.1,z-.32,PI/2,monkHP,'forming',9)
      a.mark={x,z};a.move=staffMoves[i]
    }
  }
@@ -358,7 +394,7 @@ export class Stage {
   h.lessonHold=h.lessonPose=null;h.miss=false;h.forward=h.lateral=0
   h.aim=null
   h.finish=null
-  if(this.fighting){this.retryAt=checkpoint[phase];h.hp=Math.min(h.max,h.hp+3)}
+  this.guardAt=-Infinity;h.burst=false;h.forced=false;h.kickAt=-Infinity;h.linked=false
   h.speed=0;this.chargeHeld=false;this.heldFor=0;h.combo=h.until=h.charge=0;h.face='normal'
   waiting(h,'idle',2)
   if(tracks.includes(phase)){
@@ -381,12 +417,12 @@ export class Stage {
      break
    }
    case 'scouts':{
-    // Reuse the men already visible above the last riser. A retry
+    // Reuse the men already visible above the last riser. A scene fixture
     // starts here directly and creates the same pair at their marks.
     this.actors=this.actors.filter(a=>a.flag==='sentry')
     for(const [i,[x,z]] of sentries.entries()){
       const a=this.actors[i]||this.actor('monk',x,z,0)
-      a.flag='enemy';a.move=i?'thrust':'chop';a.cooldown=.79+i*.64;a.trailSlot=i
+      a.hp=a.max=monkHP;a.flag='enemy';a.move=i?'thrust':'chop';a.cooldown=.79+i*.64;a.trailSlot=i
       waiting(a,'idle')
     }
     break
@@ -396,7 +432,7 @@ export class Stage {
      // files down the other side. Their original models stay in play.
      this.actors=this.actors.filter(a=>a.kind==='monk'&&!a.hp)
      for(let i=0;i<3;i++){
-       const a=this.actor('monk',13.38-i*1.45,-43.76,PI/2,3,'arrival',4.5)
+       const a=this.actor('monk',13.38-i*1.45,-43.76,PI/2,monkHP,'arrival',4.5)
        a.trailSlot=i;a.renderSlot=2+i;a.move=staffMoves[i]
        waiting(a,'walk',.92)
      }
@@ -406,7 +442,14 @@ export class Stage {
    case 'bend':this.actors=[];break
    case 'gate':h.yaw=west;this.gateCast();this.shutAt=null;break
    case 'awaken':this.approach={x:h.x,z:h.z};h.yaw=west;this.braced=false;waiting(h,'walk',.79);break
-   case 'gods':for(const a of this.actors){a.flag='enemy';waiting(a,'idle');a.cooldown=a.kind==='red'?.52:1.54}break
+   case 'gods':
+    for(const a of this.actors){
+      a.reach=gods[a.kind].reach
+      if(a.kind==='blue'){
+        a.flag='enemy';a.sequence=0;a.secondPhase=false;waiting(a,'idle');a.cooldown=.34
+      }
+    }
+    break
    case 'ram':this.actors=[];this.courtCast();h.yaw=west;waiting(h,'ram',1.38);break
    case 'enter':this.door=0;this.environment='temple';this.smoke=.11;break
    case 'court1':this.emit('bell');this.thrown=[];this.defeated=[];this.throws=0;this.smoke=.11;this.courtCast()
@@ -414,7 +457,7 @@ export class Stage {
       place(a,a.mark);a.flag='enemy';waiting(a,'idle')
     }
     break
-   case 'court2':for(let i=0;i<3;i++)this.actor('monk',-27.8+i*1.8,-39-i*.44,PI/2,3);break
+   case 'court2':for(let i=0;i<3;i++)this.actor('monk',-27.8+i*1.8,-39-i*.44,PI/2,monkHP);break
    case 'drums':this.smoke=1;this.emit('drum');break
    case 'front':this.actors=[];this.environment='battle';this.smoke=0;h.war=true;h.yaw=west;h.x=-18.8;h.z=-44;this.kills=0;this.dust=.06
     this.spectators('soldier')
@@ -426,6 +469,8 @@ export class Stage {
    case 'duel':
     this.rival.flag='enemy';this.rival.cooldown=this.disarmed?.56:.67
     h.bind=this.rival.bind=null;this.rival.sequence=0
+    this.rival.orbitSide=this.disarmed?-1:1;this.rival.nextRush=0
+    this.rival.approaching=!this.disarmed
     break
    case 'struggle':this.takeStaff();break
    case 'seize':
@@ -452,7 +497,6 @@ export class Stage {
     this.elder=this.actor('elder',abbotAt(0).x,-44,PI/2,1,'elder',9.015)
     waiting(this.elder,'idle')
     h.face='shock';waiting(h,'stop',2.3);h.t=h.duration;this.emit('quiet');break
-   case 'defeat':waiting(h,'dead',1.3);break
   }
   syncGuard(this)
  }
@@ -477,7 +521,7 @@ export class Stage {
   this.formation={round,side,x,z,until:round===1?2.83:4.17}
   for(let i=0;i<3;i++){
    const chop=round===2&&i===1
-   const a=this.actor('soldier',x+(chop?.55*side:0),z+side*(i-1)*spacing,-side*PI/2,round===2?5:4,'enemy',9)
+   const a=this.actor('soldier',x+(chop?.55*side:0),z+side*(i-1)*spacing,-side*PI/2,soldierHP,'enemy',9)
    a.rank=i;a.chop=chop;a.move=chop?'chop':'thrust';a.lift=0
    a.order=firstThrust+(round===1?0:[0,1.19,.64][i])
    a.muster={x:a.x,z:a.z};a.group=round
@@ -491,6 +535,7 @@ export class Stage {
    if(!ordered||a.group===2)a.yaw=look(a,h)
    const along=(h.x-a.x)*Math.sin(a.yaw)+(h.z-a.z)*Math.cos(a.yaw)
    const advance=clamp(along-k.gap,ordered?0:-.61,a.chop?1.48:1.29)
+   a.charged=!!a.chop
    a.lunge={x:a.x,z:a.z,yaw:a.yaw,advance,catch:0}
    a.wind=false;a.order=null;waiting(a,'attack',k.duration)
  }
@@ -498,24 +543,64 @@ export class Stage {
    const h=this.hero,point={...ahead(a,k.tip),y:a.y+k.height}
    const offset=dist(point,h)
    // Sidestepping the locked tip or slipping inside the thrust is safe.
-   const hit=(offset<(h.action==='guard'?.65:a.chop?.61:.46)||a.chop&&dist(a,h)<k.tip&&Math.cos(look(a,h)-a.yaw)>.957)&&h.hurt<=0
+   const hit=offset<(h.action==='guard'?.65:a.chop?.61:.46)||a.chop&&dist(a,h)<k.tip&&Math.cos(look(a,h)-a.yaw)>.957
    const blocked=hit&&h.action==='guard'
    const contact={...point,yaw:a.yaw,kind:a.move,rank:a.rank,id:a.id,group:a.group,hit,blocked}
    this.emit('spear',contact)
    if(h.parry?.id===a.id)h.parry=null
-   if(!hit)return
-   if(blocked){
-     h.parry={kind:a.move,t:0,side:1-a.rank,group:a.group,point}
-     this.emit('block',contact)
-     this.lag=a.chop?.081:.048
-   }else{
-     h.hp=Math.max(0,h.hp-k.damage);h.hurt=.48;this.lag=.058
-     this.emit('hurt',contact)
-     if(free(h)){h.combo=0;waiting(h,'hit',.28)}
+   if(hit)this.receive(a,contact)
+ }
+ receive(a,contact){
+   const h=this.hero,god=!!gods[a.kind],officer=a.kind==='luda'
+   if(a.contactResolved||h.action==='throw'||this.prisoner||this.duelFinish)return
+   a.contactResolved=true
+   const high=god||officer||!!a.charged
+   const kind=god?(a.kind==='red'?'chop':a.move==='pierce'?'thrust':'sweep'):a.move
+   const event={...contact,id:a.id,kind,by:a.kind,high}
+   const recoil=distance=>{
+     place(h,ahead({...h,yaw:look(a,h)},distance));this.bounds(h)
    }
-   const recoil=blocked?(a.chop?.16:.052):(a.chop?.39:.19)
-   place(h,ahead({...h,yaw:a.yaw},recoil));this.bounds(h)
-   if(!h.hp)this.go('defeat')
+   if(h.action==='guard'){
+     const perfect=this.time-this.guardAt<=.225+1e-8
+     this.guardAt=-Infinity
+     h.parry={kind,t:0,side:1-(a.rank??1),group:a.group??0,point:contact}
+     this.emit('block',{...event,perfect})
+     this.lag=perfect?.089:high?.072:.046
+     if(!perfect){recoil(high?.35:.105);return}
+     this.lock=a.id;h.yaw=look(h,a)
+     if(officer&&a.disarmReady){this.go('struggle');return}
+     if(officer){a.openHits=0;a.brokenStaff=false}
+     const window=god?(a.kind==='red'?2.95:2.42):officer?1.5:1.72
+     a.exposed=this.time+window;a.cooldown=window+.15;a.retreatUntil=0
+     a.push=0;a.pushYaw=h.yaw;a.counterAt=a.guardUntil=a.lift=0
+     a.order=a.lunge=a.bar=null
+     a.ready=a.reply=false
+     if(god){
+       a.deflected=true
+       this.emit('breakGuard',{...contact,god:a.kind})
+     }else{
+       // The long staff tips forward on the check. Lu Da keeps his footing.
+       const goal=ahead(h,officer?Math.min(dist(a,h),1.86):1.13);this.bounds(goal)
+       a.pull={x:a.x,z:a.z,goal}
+     }
+     waiting(a,'stagger',window)
+     return
+   }
+
+   // The charge and its release are one move. A second attacker can
+   // interrupt it, a second collision sample from the same swing cannot.
+   const covered=h.burst&&(h.action==='charge'||skills[h.action]&&!h.struck)
+   if(h.action==='charge')this.release(true)
+   h.burst=false
+   h.strain=Math.min(100,h.strain+(high?20:10))
+   h.impactT=0;h.impactSide=Math.sin(look(h,a)-h.yaw)>=0?1:-1
+   h.impactHigh=high;h.impactProtected=!!covered
+   this.emit('hurt',{...event,protected:!!covered})
+   this.lag=covered?.039:high?.069:.044
+   if(covered)return
+   recoil(high?.36:.1)
+   this.buffer=null;h.aim=null;h.combo=0;h.miss=false
+   if(h.action!=='hit')waiting(h,'hit',high?.34:.17)
  }
  spearman(a,dt){
    const f=this.formation,h=this.hero,t=this.elapsed
@@ -576,13 +661,20 @@ export class Stage {
  press(key){
    const h=this.hero
    if(this.phase==='intro'){this.start();return}
-   if(this.phase==='defeat'){if(this.elapsed>.7)this.checkpoint(this.retryAt);return}
    if(this.phase==='end'){Object.assign(this,new Stage());this.start();return}
    if(this.phase==='awaken'){
-     if(key==='kick'&&this.elapsed>=5.3&&!this.braced)this.braced=true
+     if(key==='guard'&&this.elapsed>=5.3&&!this.braced)this.braced=true
      return
    }
    if(this.duelFinish)return
+   if(key==='guard'){
+     if(this.fighting&&!this.guardDown&&free(h)){
+       this.guardAt=this.time
+       if(h.action!=='guard')waiting(h,'guard',.64)
+     }
+     this.guardDown=true
+     return
+   }
    if(key==='lock'){
      if(this.phase==='learn'){
        if(this.beat===6&&free(h)&&!this.approaching){
@@ -612,7 +704,7 @@ export class Stage {
      // Training is stricter: wait for the held pose and the next prompt.
      const skill=skills[h.action]
      if(this.fighting&&skill&&!this.prisoner&&!h.miss&&h.struck&&!this.buffer&&
-        h.t>=h.duration*(2+skill[1])/3)this.buffer={key,released:false}
+        (h.linked||h.t>=h.duration*(2+skill[1])/3))this.buffer={key,released:false}
      return
    }
    if(this.phase==='learn'&&this.beat>=6){
@@ -632,6 +724,7 @@ export class Stage {
    if(key==='kick'){h.charge=h.combo=0;this.strike('kick');return}
    if(key==='attack'){
     const target=this.target;if(target)h.yaw=look(h,target)
+    h.chargeTarget=target?.id;h.loadedAt=this.time;h.burst=this.fighting
     h.lessonHold=null;h.charge=0;waiting(h,'charge',.47);this.chargeHeld=true
    }
  }
@@ -641,7 +734,7 @@ export class Stage {
    if(this.phase==='final'&&h.action==='raise')h.t=this.punches?0:h.duration
    if(h.action==='charge'||h.action==='postCharge')waiting(h,'idle',1)
  }
- release(){
+ release(forced=false){
    const h=this.hero
    if(this.buffer?.key==='attack')this.buffer.released=true
    if(!this.chargeHeld)return
@@ -657,30 +750,33 @@ export class Stage {
    if(this.phase==='learn'&&h.action==='charge'&&h.charge<holdThreshold){
      this.cancelHold();this.emit('short');return
    }
-   if(h.action==='charge')this.strike(h.charge>=holdThreshold&&h.combo<2?'swing':chain[h.combo])
+   if(h.action==='charge')this.strike(h.charge>=holdThreshold&&h.combo<2?'swing':chain[h.combo],forced)
  }
- strike(kind){
-  const h=this.hero,t=this.target
+ strike(kind,forced=false){
+  const h=this.hero,t=forced?this.foes.find(a=>a.id===h.chargeTarget):this.target
+  h.forced=forced;h.linked=false
+  if(this.fighting){
+    this.guardAt=-Infinity
+    h.burst=!forced
+    h.repeatKick=kind==='kick'&&this.time-h.kickAt<1.65
+    h.kickAt=kind==='kick'?this.time:-Infinity
+    this.emit('strike',{kind,charge:h.charge,forced,combo:h.combo})
+  }
   if(this.phase==='learn'){
     const i=this.beat
     this.lessonFrom=h.yaw;this.lessonStep=lessonMoves[i]===kind?i:-1
   }
-  if(t){h.yaw=look(h,t);this.lock=t.id}
+  if(t&&!forced){h.yaw=look(h,t);this.lock=t.id}
   h.miss=false;h.lessonHold=null
   const timing=h.practicing&&lessonTiming[kind]
   h.lessonPose=timing?0:null
-  waiting(h,kind,timing?timing[2]:skills[kind][0]);h.prev=h.speed=0
+  waiting(h,kind,timing?timing[2]:kind==='swing'?.69:skills[kind][0]);h.prev=h.speed=0
   h.aim=null
   if(t&&!gods[t.kind]&&handToHand[kind]){
-    const [,timing,,reach,travel]=skills[kind]
+    const [,timing]=skills[kind]
     const [,depth,extension]=handToHand[kind]
-    const gap=depth+extension+(t.kind==='luda'?.064:t.kind==='soldier'?.028:0)
-    const remaining=dist(h,t)-advanceFor(kind,travel,timing,timing)
-    // Finish the step already inside the original hit radius. Starting a
-    // kick beyond reach still misses, with no last-frame snap to a target.
-    const extra=remaining<=reach?clamp(remaining-gap,0,.31):0
-    h.aim={id:t.id,kind,timing,gap,extra,point:null,
-      start:remaining<=reach?{x:t.x,z:t.z,yaw:h.yaw}:null}
+    const gap=Math.min(skills[kind][3]-.01,depth+extension+(t.kind==='luda'?.064:t.kind==='soldier'?.028:0))
+    h.aim={id:t.id,kind,timing,gap,point:null,ground:!!t.knockdown}
   }
   if(!timing||!timing[0])this.emit('whoosh',{kind,charge:h.charge})
  }
@@ -696,10 +792,31 @@ export class Stage {
     else if(a.x<4.5)while(a.x<4.5&&!clear(a.x,-a.z))a.x+=.01
   }
  }
- stagger(a,contact){
-   if(!this.lock)this.lock=a.id
-   waiting(a,'stagger',.94);a.push=.33;a.pushYaw=look(this.hero,a);a.cooldown=1.19
-   this.lag=.101;this.emit('breakGuard',{...contact,god:a.kind})
+ wakeRear(a){
+   const h=this.hero,blue=this.actors.find(b=>b.kind==='blue')
+   // Land on the open flank. Keep the far strike in camera even when
+   // the sword fight has crossed to the other side of the gate.
+   let best=-Infinity
+   for(const x of [-7.34,-4.2])for(const z of [-40.15,-42,-44,-46,-47.85]){
+     const p={x,z},d=dist(h,p),apart=dist(blue,p)
+     const score=-Math.abs(d-4.1)+Math.min(apart,4.7)*.58-dist(a,p)*.14
+     if(score>best){a.landing=p;best=score}
+   }
+   a.flag='joining';waiting(a,'wakeStone',1.25)
+   this.emit('stoneWake',{god:a.kind,x:a.x,y:a.y,z:a.z})
+ }
+ rearLanding(a){
+   const v=clamp((a.t-.32)/.66)
+   a.x=mix(-10,a.landing.x,v);a.z=mix(-39.5,a.landing.z,v)
+   a.y=9.72-.72*v+2.04*v*(1-v)
+   a.yaw=PI/2+turn(PI/2,look(a.landing,this.hero))*smooth(v/.82)
+   if(v===1&&!a.landed){
+     a.landed=true
+     this.emit('stoneLand',{god:a.kind,x:a.x,y:a.y,z:a.z})
+   }
+   if(a.t>=a.duration){
+     a.flag='enemy';waiting(a,'idle');a.cooldown=.12
+   }
  }
  endStatue(a,kind){
    // Close only along the line of the actual blow. If the hero is against
@@ -767,7 +884,7 @@ export class Stage {
      this.beat=2;this.emit('brace',{...ahead(h,.12),y:h.y})
    }
    if(t>=1.07&&!this.disarmed){
-     this.disarmed=true;a.unarmed=true
+     this.disarmed=true;a.unarmed=true;a.disarmReady=false;a.ready=a.reply=a.brokenStaff=false;a.exposed=a.answer=0;a.hp=a.max=350
      this.emit('disarm',{...h.bind.center,axis:h.bind.axis,yaw:h.yaw})
      this.staffDrop=this.time+.88
      waiting(a,'hit',.64)
@@ -831,19 +948,34 @@ export class Stage {
  impact(a,power,kind){
   const h=this.hero
   const god=['red','blue'].includes(a.kind)
-  if(a.kind==='monk'&&guardStrike(this,a,kind))return
-  if(a.kind==='luda'&&a.action==='guard'&&kind!=='kick'&&kind!=='stamp'){
-   this.emit('block',{...ahead(a,.51),y:a.y+1.17})
-   this.lag=.055;a.t=a.duration
-   return
+  const light=a.kind==='monk'||a.kind==='soldier'
+  const broken=light&&guardStrike(this,a,kind)
+  if(broken&&kind!=='kick')return
+  const officer=a.kind==='luda'
+  if(officer&&(a.disarmReady||a.action==='guard'&&kind!=='kick')){
+    this.emit('block',{...ahead(a,.51),y:a.y+1.17,targetKind:a.kind,kind})
+    this.lag=.055
+    return
   }
-  const damage=power+(a.action==='attack'&&kind==='kick'?1:0)
-  a.hp=Math.max(0,a.hp-damage)
-  if(a.kind==='luda'&&!a.unarmed)a.hp=Math.max(a.hp,a.max/2)
-  this.hits++;this.lag=({punch:.048,hook:.055,stamp:.061,drive:.104})[kind]??.087
+  // Finish a charge already started in the opening, even if the statue
+  // straightens while the fist is on its way. A new swing gets no grace.
+  const punish=god&&h.charge>=holdThreshold&&h.chargeTarget===a.id&&h.loadedAt<a.exposed&&this.time<=a.exposed+.68
+  const damage=god&&!a.deflected&&!punish?Math.round(power*.5):power
+  const before=a.hp,grounded=a.knockdown
+  a.hp=Math.max(officer&&!a.unarmed?a.max/2:0,a.hp-damage)
+  if(a.kind==='blue'&&!a.secondPhase&&a.hp<a.max/2){
+    // Change only the next attack. Never replace a tell mid-swing.
+    a.secondPhase=true;a.sequence=0
+    const red=this.actors.find(b=>b.kind==='red'&&b.flag==='statue')
+    if(red)this.wakeRear(red)
+  }
+  if(broken&&a.hp)return
+  if(light&&chain.includes(kind))h.linked=true
+  if(!broken)this.hits++
+  this.lag=({punch:.048,hook:.055,stamp:.061,drive:.104})[kind]??.087
   const contact=god?{...ahead({...a,yaw:look(a,h)},.48),y:a.y+(kind==='stamp'?.18:kind==='kick'?.89:1.58),yaw:h.yaw}:contactPoint(h,a,kind)
   if(h.aim?.id===a.id){h.aim.point=contact;h.aim.at=h.t}
-  this.emit('hit',{...contact,kind,power:damage,charge:h.charge,floor:a.y,targetKind:a.kind,stone:god,god:god?a.kind:null})
+  this.emit('hit',{...contact,kind,power:before-a.hp,charge:h.charge,floor:a.y,targetKind:a.kind,stone:god,god:god?a.kind:null})
   a.lastStrike=kind;a.lastPower=h.charge
   a.push=({kick:2.25,swing:1.42,hook:.4,stamp:.19,drive:1.74+1.36*h.charge})[kind]??.59
   a.pushYaw=look(h,a)+(a.kind==='monk'?(kind==='swing'?-.29:kind==='hook'?-.21:0):0)
@@ -865,22 +997,76 @@ export class Stage {
    }
    if(a.kind==='soldier'){this.kills++;this.dust=.06+.94*this.kills/6;this.emit('sand',{x:a.x,z:a.z,y:a.y})}
    a.flag='body'
-   if(god&&!this.foes.length){this.endStatue(a,kind);return}
+   if(god&&!this.foes.length&&!this.actors.some(b=>b.flag==='joining')){this.endStatue(a,kind);return}
    if(a.kind==='luda'){this.knockDown(a,kind);return}
+   if(grounded){
+     // Continue the fall through a fifth hit. Never pop up just to fall again.
+     a.knockdown=false
+     if(a.action!=='fall')waiting(a,'down')
+     return
+   }
    waiting(a,'fall',.59)
    if(a.kind==='monk')a.push=({kick:2.49,swing:1.73+.45*h.charge,punch:1.36,hook:1.54,stamp:.74,drive:2.22+.58*h.charge})[kind]
    else a.push=god?.42:Math.max(2.26,a.push)
    if(god)this.emit('crack',{x:a.x,y:10.5,z:a.z})
   }else{
-    if(god&&a.action==='attack'&&!a.struck){
-      // Light taps can chip paint but cannot cancel a descending weapon.
-      if(power>=2)this.stagger(a,contact)
+    if(god){a.push=0;return}
+    if(officer&&!a.unarmed&&a.hp<=a.max/2){
+      a.disarmReady=true;a.cooldown=.25;a.retreatUntil=0
+      this.emit('disarmReady',{id:a.id})
+      waiting(a,'guard',.55)
       return
     }
-    waiting(a,'hit',god?.35:.41);a.cooldown=.48
-    if(a.kind==='luda'&&!a.unarmed){
-     if(a.hp<=a.max/2)this.half=true
-     else if(!a.parried&&a.hp<=a.max*.69)a.ready=true
+    if(officer&&a.action==='guard'){
+      a.exposed=this.time+1.72;a.push=.085;a.ready=a.reply=false
+      a.brokenStaff=true;a.openHits=0
+      a.cooldown=1.8;a.retreatUntil=0
+      this.emit('breakGuard',{...contact,targetKind:a.kind,kind})
+      waiting(a,'stagger',1.72)
+      return
+    }
+    a.pull=null
+    if(light){
+      if(grounded)return
+      if(a.kind==='soldier'&&kind==='kick'&&a.action==='stagger'){
+        a.push=0
+        return
+      }
+      if(kind==='drive'){
+        // Follow-through puts a surviving soldier on his back, still targetable.
+        a.knockdown=true;a.push=.18;a.exposed=this.time+1.68
+        waiting(a,'fall',.78)
+        this.emit('knockdown',{id:a.id,kind:a.kind})
+        return
+      }
+      const lightLink=chain.includes(kind)&&h.charge<holdThreshold
+      if(lightLink){
+        a.push=.034
+        // Each landed link keeps this opponent committed through the next
+        // valid input. Other enemies still have their own initiative.
+        a.exposed=this.time+1.27
+      }else if(kind==='kick'&&a.exposed>this.time)a.push=.13
+      a.cooldown=.48
+      waiting(a,'hit',lightLink?.48:.36)
+      return
+    }
+    // A short opening lets the player cash in the parry or kick. When it
+    // closes, alternate the staff guard with a diagonal countering step.
+    const opening=a.exposed>this.time
+    if(kind!=='kick'&&kind!=='drive'&&kind!=='swing')a.push*=.2
+    if(kind==='kick'&&opening)a.push=.13
+    waiting(a,'hit',.34);a.cooldown=.46
+    a.answer=(a.answer??0)+1
+    if(opening&&++a.openHits===1&&kind!=='swing'&&kind!=='drive'){
+      // Leave a second link after a clean opening. A kick cannot loop
+      // straight into a fresh guard before the officer has answered.
+      a.ready=a.reply=false
+      a.cooldown=Math.max(.64,a.exposed-this.time)
+    }else{
+      a.exposed=0
+      a.ready=!a.brokenStaff&&(!a.unarmed||a.answer%3===1)
+      a.reply=!a.ready
+      if(a.brokenStaff)a.guardedAt=a.sequence
     }
   }
  }
@@ -893,16 +1079,19 @@ export class Stage {
     }
     return
   }
-  const [, ,power,reach]=skills[kind]
+  const [, ,base,reach]=skills[kind]
+  const charged=h.charge>=holdThreshold
+  const min=kind==='swing'?skills[chain[h.combo]][2]:base
+  const max=({stamp:20,drive:40})[kind]??base
+  const power=h.repeatKick?4:charged?Math.round(mix(min,max,h.charge)):base
   const stomp=kind==='stamp',wide=stomp&&h.charge>=holdThreshold
   if(stomp)this.emit('stamp',{...ahead(h,.27),y:h.y,yaw:h.yaw,floor:h.y,heavy:wide})
   let struck=0
   for(const a of this.foes.sort((a,b)=>Number(b.id===this.lock)-Number(a.id===this.lock)||dist(h,a)-dist(h,b))){
+   if(h.forced&&a.id!==h.chargeTarget)continue
    const d=dist(h,a), margin=['red','blue'].includes(a.kind)?.51:0
    if(d>reach+margin+(wide?.43:0)||(!wide&&Math.cos(look(h,a)-h.yaw)<(kind==='swing'?-.16:.08)))continue
-   // Only the main target takes the full body blow. Others are swept aside.
-   const bonus=kind==='swing'||kind==='drive'?Math.floor(h.charge*2.2):0
-   this.impact(a,struck?(wide?0:power):power+bonus,kind)
+   this.impact(a,struck?Math.round(power*.5):power,kind)
    struck++
    if(this.prisoner||(!wide&&kind!=='swing')||struck>=3)break
   }
@@ -964,8 +1153,9 @@ export class Stage {
  }
  bodies(dt){
   for(const a of this.actors){
-   if(a.flag==='enemy'||a.flag==='captured'||a.contact===this.time)continue
+   if(a.flag==='enemy'||a.flag==='captured'||a.flag==='statue'||a.contact===this.time)continue
    a.t+=dt;const u=clamp(a.t/a.duration)
+   if(a.flag==='joining'){this.rearLanding(a);continue}
    if(a.action==='fall'||a.action==='hit'){
     if(a.push){const d=a.push*Math.exp(-6*a.t)*dt*6;place(a,{x:a.x+Math.sin(a.pushYaw)*d,z:a.z+Math.cos(a.pushYaw)*d});this.bounds(a)}
     if(this.phase==='scouts'||this.phase==='help'){
@@ -1020,6 +1210,19 @@ export class Stage {
     a.y=3+clamp((-a.z-37)/4)*1.5
    }else if(a.flag==='arrival'){
     const landing=13.38
+    // A player at the foot of the steps must not draw the reserve into
+    // the scrum before a place opens. Wait on the stairs without snapping.
+    if(a.trailSlot===2&&dist(a,this.hero)<3.95&&
+       this.actors.filter(b=>b.flag==='enemy'||b.flag==='arrival').length===3){
+      if(dist(a,this.hero)<3.82){
+        if(a.action!=='walk')waiting(a,'walk',.92)
+        a.z-=dt*2.34
+        a.y=3+clamp((-a.z-37)/4)*1.5
+      }else if(a.action!=='idle')waiting(a,'idle')
+      face(a,look(a,this.hero),dt)
+      continue
+    }
+    if(a.action==='idle')waiting(a,'walk',.92)
     if(a.x<landing){
       a.x=Math.min(landing,a.x+dt*2.72)
       face(a,PI*.5*smooth((landing-a.x)/.84),dt)
@@ -1073,6 +1276,46 @@ export class Stage {
   this.actors=this.actors.filter(a=>a.flag!=='gone')
  }
 
+ guardianStep(a,h,d,dt){
+   const other=this.foes.find(b=>b!==a)
+   const rear=a.kind==='red',ready=a.cooldown<=0&&!(other?.action==='attack'&&!other.struck)
+   a.yaw=look(a,h)
+   if(rear&&(d<3.53||other&&dist(a,other)<2.75)){
+     // Pick a lane for the full sidestep, so a wall cannot force the
+     // rear guardian to keep shuffling in place on top of the player.
+     if(!a.lane||dist(a.lane,a)<.08){
+       let score=-Infinity
+       for(let i=0;i<16;i++){
+         const p=ahead({...a,yaw:i*PI/8},3.2);this.bounds(p)
+         const spread=other?Math.min(3.65,dist(p,other)):0
+         const side=dist(a,p),angle=Math.cos(look(a,p)-a.yaw)
+         const room=Math.min(-2.85-p.x,p.x+7.94,-39-p.z,p.z+49)
+         const value=-Math.abs(dist(p,h)-4.12)+.35*spread+.25*side+.38*room-3*Math.max(0,angle-.5)
+         if(value>score){a.lane=p;score=value}
+       }
+     }
+     if(a.action!=='walk')waiting(a,'walk',.8)
+     move(a,a.lane.x,a.lane.z,dt*2.72)
+     a.backing=(a.backing||0)+dt
+     if(!ready||d<3.25&&a.backing<1.48)return
+   }
+   const pattern=a.secondPhase?pairedSword:soloSword
+   const next=rear?'chop':pattern[a.sequence%pattern.length]
+   const moveData=rear?gods.red:swordMoves[next]
+   if(d>moveData.start){
+     if(a.action!=='walk')waiting(a,'walk',.8)
+     move(a,h.x,h.z,(rear?1.65:2.13)*dt)
+   }else if(ready){
+     a.backing=0;a.lane=null;a.move=next
+     a.moment=moveData.moment;a.reach=moveData.reach
+     if(!rear)a.sequence++
+     if(next==='pierce')a.advance=clamp(d-2.11,0,.9)
+     waiting(a,'attack',moveData.duration)
+   }else if(!rear&&d>2.1){
+     if(a.action!=='walk')waiting(a,'walk',.8)
+     move(a,h.x,h.z,1.56*dt)
+   }else if(a.action!=='idle')waiting(a,'idle')
+ }
  enemies(dt){
   const h=this.hero
   tactics(this,dt)
@@ -1086,7 +1329,6 @@ export class Stage {
      a.highBlock=h.action==='kick'&&h.aim?.id===a.id&&d<2.2
        ?smooth((h.t-.134)/.147)*(1-smooth((h.t-.33)/.18)):0
    }
-   const range=god?2.96:2.2
    if(a.evade){
      if(this.time<a.evade.until){
        const reached=move(a,a.evade.x,a.evade.z,dt*3.84)
@@ -1097,18 +1339,39 @@ export class Stage {
      }
      a.evade=null
    }
+   if(a.knockdown){
+     if(a.action==='fall'){
+       place(a,ahead({...a,yaw:a.pushYaw},a.push*Math.exp(-a.t*7)*dt*7))
+       this.bounds(a)
+       if(a.t>=a.duration)waiting(a,'down',.38)
+     }else if(a.action==='down'&&a.t>=a.duration)waiting(a,'rise',.52)
+     else if(a.action==='rise'&&a.t>=a.duration){a.knockdown=false;waiting(a,'idle')}
+     continue
+   }
    if(boss&&a.action==='guard'){
      a.yaw=look(a,h)
-     if(a.t>=a.duration)officerAttack(a,h)
+     if(a.t>=a.duration){if(d>(a.unarmed?1.65:2.61))waiting(a,'walk');else officerAttack(a,h)}
      continue
    }
    if(a.action==='hit'||a.action==='stagger'){
-     const step=a.push*Math.exp(-a.t*7)*dt*7
-     place(a,{x:a.x+Math.sin(a.pushYaw)*step,z:a.z+Math.cos(a.pushYaw)*step})
+     if(a.pull){
+       const {x,z,goal}=a.pull,u=smooth(a.t/.145)
+       a.x=mix(x,goal.x,u);a.z=mix(z,goal.z,u)
+       if(u>=1)a.pull=null
+     }else if(a.push){
+       const step=a.push*Math.exp(-a.t*7)*dt*7
+       place(a,{x:a.x+Math.sin(a.pushYaw)*step,z:a.z+Math.cos(a.pushYaw)*step})
+     }
      this.bounds(a)
      if(a.t>=a.duration){
-       if(boss&&a.ready&&!this.half){
-        a.ready=false;a.parried=true;waiting(a,'guard',.64)
+       a.deflected=false
+       if(boss&&a.reply){
+         a.reply=a.ready=false;a.cooldown=0
+         a.retreatUntil=this.time+(a.unarmed?.54:.72)
+         a.exit=exitStep(a,h)
+         waiting(a,'walk',.55)
+       }else if(boss&&a.ready){
+         a.ready=false;waiting(a,'guard',a.unarmed?.8:.98)
        }else waiting(a,'idle')
      }
      continue
@@ -1119,77 +1382,106 @@ export class Stage {
      continue
    }
    if(a.action==='attack'){
-     const u=a.t/a.duration,weapon=gods[a.kind],moment=weapon?.moment??.58
-     const technique=boss&&officerMoves[a.move],reach=technique?technique[1]:weapon?.reach??(a.move==='thrust'?1.79:1.65)
-     if(boss&&!a.wind&&u>=(a.move==='drive'?.41:.30)){
-       a.wind=true;this.emit('whoosh',{kind:a.move,by:'luda'})
+     const u=a.t/a.duration,moment=a.moment??.58
+     const reach=boss?officerMoves[a.move][1]:a.reach??(a.move==='thrust'?2.78:2.62)
+     if(boss&&!a.wind&&u>=(a.rush?.48:a.move==='drive'?.41:.30)){
+       a.wind=true;this.emit('whoosh',{kind:a.move,by:'luda',rush:a.rush})
      }
-     if(boss&&!a.unarmed&&u<.3&&d<reach){
-       place(a,ahead(a,-Math.min(dt*1.94,reach-d)));this.bounds(a)
+     if(a.kind==='monk'&&u<.46&&d<2.27&&!(a.exposed>this.time)){
+       // Carry the weapon back on its windup. Charging from outside
+       // punching range needs an actual step, even against the patrol.
+       place(a,ahead(a,-Math.min(dt*2.44,2.27-d)));this.bounds(a)
      }
-     if(u>(boss?.18:.32)&&u<moment&&d>reach){
-      // Advance on the planted leg. A sidestep still clears the line.
-      const step=boss?Math.min(d-reach,dt*(a.move==='drive'?4.3:3.64)):1.75*dt
-      place(a,ahead(a,step));this.bounds(a)
+     if(boss&&!a.unarmed&&u<.3&&d<reach-.23){
+       place(a,ahead(a,-Math.min(dt*1.52,reach-.23-d)));this.bounds(a)
+     }
+     if(a.move==='pierce'&&u<.36&&d<2.38){
+       // Give the blade room to come forward even after a close punish.
+       const prev={x:a.x,z:a.z}
+       place(a,ahead(a,-Math.min(1.08*dt,2.38-d)));this.bounds(a)
+       a.advance=Math.min(.9,a.advance+dist(prev,a))
+     }
+     if(a.rush||a.move==='pierce'){
+       forwardStep(a,h,u,dt,a.rush?.48:.39);this.bounds(a)
+     }else if(boss&&a.unarmed){
+       // Both boxers cover the same ground by contact and by recovery.
+       // The officer's pose reaches contact at 58% of his clip.
+       const timing=skills[a.move][1]
+       const travel=p=>advanceFor(a.move,stride[a.move],p<=moment?p*timing/moment:
+         timing+(p-moment)*(1-timing)/(1-moment),timing)
+       const step=travel(u)-travel(Math.max(0,u-dt/a.duration))
+       place(a,ahead(a,Math.max(0,Math.min(step,d-1.05))));this.bounds(a)
+     }else if(a.move!=='cross'&&u>.32&&u<moment&&d>reach){
+       place(a,ahead(a,Math.min(d-reach,1.32*dt)));this.bounds(a)
      }
      if(!a.struck&&u>=moment){
       a.struck=true
-      const point=weapon&&ahead(a,weapon.reach)
-      if(god)this.emit('deitySlam',{...point,y:a.y+(a.kind==='blue'?1.04:0),yaw:a.yaw,god:a.kind})
+      const point=god&&ahead(a,a.kind==='red'?2.15:a.move==='pierce'?2.6:2.24)
+      if(god)this.emit('deitySlam',{...point,y:a.y+(a.kind==='blue'?(a.move==='cross'?.78:1.04):0),yaw:a.yaw,reach:a.reach,god:a.kind,move:a.move})
       if(boss&&a.move==='stamp')this.emit('stamp',{...ahead(a,.41),y:a.y,heavy:true,by:'luda'})
       const facing=Math.cos(look(a,h)-a.yaw)
-      const onTarget=god?dist(point,h)<(a.kind==='red'?1.12:1.29):
-        boss?d<reach+technique[3]&&facing>(a.move==='sweep'||a.move==='hook'?.23:a.move==='stamp'?-.2:.78)
-        :d<range+.27&&facing>.34
+      const along=dist(a,h)*facing
+      const onTarget=a.kind==='red'?along>=1.45&&along<=a.reach&&Math.abs(Math.sin(look(a,h)-a.yaw)*dist(a,h))<=.74:
+        a.move==='pierce'?along>=1.15&&along<=reach&&Math.abs(Math.sin(look(a,h)-a.yaw)*dist(a,h))<=.54:
+        a.move==='cross'?dist(a,h)<=reach&&facing>.12:
+        god?dist(point,h)<1.06:
+        boss?dist(a,h)<=reach&&facing>(a.move==='sweep'||a.move==='hook'?.23:a.move==='stamp'?-.2:.78)
+        :dist(a,h)<=reach&&facing>.34
       if(onTarget){
-       const blocked=h.action==='guard'
-       if(h.action!=='throw'&&!this.prisoner&&h.hurt<=0){
-        if(blocked&&god)this.stagger(a,{...ahead(a,.48),y:a.y+1.46,yaw:look(h,a)})
-        else if(blocked&&boss){
-          h.parry={kind:a.move,t:0,side:0,group:0}
-          // Take the combination on the guard. Recovery after the last
-          // strike leaves time to step back in, without stopping every jab.
-          this.emit('block',{...ahead({...h,yaw:look(h,a)},.39),y:h.y+(a.move==='stamp'?.2:1.18),kind:a.move})
-          this.lag=a.move==='drive'||a.move==='chop'?.09:.044
-          place(h,ahead({...h,yaw:a.yaw},a.move==='drive'?.46:.13));this.bounds(h)
-        }
-        else if(blocked){
-          this.emit('block',{x:h.x,y:h.y+1,z:h.z})
-          waiting(a,'hit',.36);a.lastStrike='punch';a.lastPower=0
-          a.push=.56;a.pushYaw=look(h,a);a.cooldown=.9
-        }
-        else{
-          h.hp=Math.max(0,h.hp-(boss?technique[2]:god?2:1));h.hurt=boss&&a.unarmed?.37:.78;this.lag=.062
-          this.emit('hurt',{x:h.x,y:h.y+1,z:h.z,yaw:a.yaw})
-          place(h,{x:h.x+Math.sin(a.yaw)*.42,z:h.z+Math.cos(a.yaw)*.42});this.bounds(h)
-          if(h.hp===0){this.go('defeat');return}
-          if(free(h)||a.kind==='monk'&&a.counter){
-            this.buffer=null;this.cancelHold()
-            h.aim=null;h.combo=0;h.miss=false;waiting(h,'hit',.29)
-          }
-        }
-       }
+        this.receive(a,{...ahead({...h,yaw:look(h,a)},.39),y:h.y+(a.move==='stamp'?.2:1.18),yaw:a.yaw})
+        if(!this.fighting)return
       }
      }
      if(u>=1){
-       if(boss&&a.unarmed&&a.sequence%chain.length&&d<2.38)officerAttack(a,h)
-       else {waiting(a,'idle',1.4);a.cooldown=boss?(a.unarmed?.82:.46):1.15}
+       if(boss&&a.unarmed&&!a.rush&&a.sequence%chain.length&&d<2.38)officerAttack(a,h)
+       else {
+         if(boss)a.orbitSide*=-1
+         waiting(a,'idle',1.4);a.cooldown=boss?(a.unarmed?.64:.46):a.kind==='blue'?.45:.86
+       }
      }
    }else if(a.kind==='monk'){
     monkStep(this,a,dt)
+   }else if(god){
+    this.guardianStep(a,h,d,dt)
    }else{
     a.yaw=look(a,h)
-    const otherAttacking=god&&this.foes.some(b=>b!==a&&b.action==='attack'&&!b.struck)
-    const approach=boss?(a.unarmed?1.78:2.94):otherAttacking?2.58:range+.46
-    if(d>approach){
+    const approach=a.unarmed?1.5:2.52
+    if(a.exposed>this.time)continue
+    if(a.approaching&&d<3.74){
+      a.approaching=false
+      if(d>2.8&&a.sequence===0&&!a.disarmReady)a.cooldown=.55
+    }
+    if(boss&&a.retreatUntil>this.time){
+      if(d>(a.unarmed?2.45:3.11))circleOfficer(this,a,h,d,dt)
+      else {
+        a.orbiting=false
+        if(move(a,a.exit.x,a.exit.z,dt*4.15))a.retreatUntil=0
+      }
+    }else if(!a.disarmReady&&a.cooldown>0&&d<4.4){
+      circleOfficer(this,a,h,d,dt)
+    }else if(a.unarmed&&a.cooldown<=0&&d>=2.24&&d<=4.6&&this.time>=a.nextRush){
+      chargeDrive(a,h,d,this.time)
+    }else if(d>approach){
+     a.orbiting=false
      if(a.action!=='walk')waiting(a,'walk',.8)
-     move(a,h.x,h.z,(god?1.2:boss?2.35:1.67)*dt)
-    }else if(boss&&a.cooldown<=0)officerAttack(a,h)
-    else if(!otherAttacking&&a.cooldown<=0&&h.action!=='throw'&&!this.prisoner)waiting(a,'attack',god?gods[a.kind].duration:1.23)
+     move(a,h.x,h.z,2.35*dt)
+    }else if(boss&&a.cooldown<=0){
+      if(!a.unarmed&&!a.disarmReady&&a.guardedAt!==a.sequence&&(d<1.94||a.sequence%3===1)){
+        a.guardedAt=a.sequence;waiting(a,'guard',.76)
+      }else officerAttack(a,h)
+    }
+    else if(!a.unarmed&&d<approach-.22){
+      if(a.action!=='walk')waiting(a,'walk',.8)
+      place(a,ahead(a,-dt*1.74))
+    }
     else if(a.action!=='idle')waiting(a,'idle',1.4)
    }
    for(const b of this.foes)if(a!==b)separate(a,b,god?1.68:.97)
-   separate(a,h,god?1.57:1.02);this.bounds(a)
+   const reposition=a.kind==='red'&&a.action==='walk'&&a.lane
+   separate(a,h,reposition?1.18:god?1.57:1.02);this.bounds(a)
+   if(god&&!reposition&&dist(a,h)<1.55){
+     separate(h,a,1.55);this.bounds(h)
+   }
   }
  }
  combat(dt,input){
@@ -1199,7 +1491,6 @@ export class Stage {
      return
    }
    if(h.parry&&((h.parry.t+=dt)>.36||h.action!=='guard'))h.parry=null
-   h.hurt=Math.max(0,(h.hurt||0)-dt)
    if(this.prisoner&&h.action!=='throw'){
     this.prisoner.t+=dt
     if(h.struck&&h.t>=h.duration*.65)this.gather(this.prisoner)
@@ -1221,7 +1512,7 @@ export class Stage {
       if(pace[0]&&h.t>=pace[0]&&h.t-dt<pace[0])this.emit('whoosh',{kind:name,charge:h.charge})
     }
     const aim=h.aim
-    let forward=pace?reach*smooth(h.t/pace[1]):advanceFor(name,reach,u,timing)+(aim?.extra||0)*smooth(u/timing)
+    let forward=pace?reach*smooth(h.t/pace[1]):advanceFor(name,learn?reach:stride[name],u,timing)
     if(learn){
       const i=this.lessonStep
       if(this.freePractice){
@@ -1234,23 +1525,17 @@ export class Stage {
         h.yaw=this.lessonFrom+turn(this.lessonFrom,lessonYaw[i])*smooth(h.t/Math.min(.18,pace[1]))
       }
     }else{
-     // Keep a full stride under the hero when meeting the much wider
-     // statues. The final blow should drive forward without a backwards slide.
-     const tracking=t&&aim?.id===t.id&&!h.struck
+     // Loaded attacks step into the blow. A forced release keeps the same
+     // physical stride for its charge but cannot steer or switch targets.
+     const load=h.charge>=holdThreshold?h.charge:0
+     const correction=2.6+load*1.7
+     forward+=load*(name==='stamp'?.24:name==='drive'?.44:.39)*smooth(u/timing)
+     const tracking=!h.forced&&t&&!h.struck&&(aim?.id===t.id||load&&h.chargeTarget===t.id)
      if(tracking){
-       // Turn with a crossing opponent during the approach. Once the
-       // fist is through, movement and follow-through keep that bearing.
-       h.yaw+=clamp(turn(h.yaw,look(h,t)),-2.6*dt,2.6*dt)
-       aim.point=contactPoint(h,t,name)
-       if(aim.start){
-         const p=aim.start
-         const retreat=(t.x-p.x)*Math.sin(p.yaw)+(t.z-p.z)*Math.cos(p.yaw)
-         aim.follow=clamp(retreat,0,.32)
-       }
+       h.yaw+=clamp(turn(h.yaw,look(h,t)),-correction*dt,correction*dt)
+       if(aim&&dist(h,t)<=skills[name][3])aim.point=contactPoint(h,t,name)
      }
-     forward+=aim?.follow||0
-     if(h.miss)forward=h.overstep+.35*smooth((h.t-.32)/.255)+.18*smooth((h.t-.575)/.265)
-     const gap=tracking?aim.gap:t&&gods[t.kind]?Math.min(1.55,finishPoints[name][0]):.97
+     const gap=tracking&&aim?aim.gap:t&&gods[t.kind]?1.55:.97
      // If an opponent takes a step back or shoves us during startup,
      // keep the unused part of this stride, bounded by the foot speed.
      const n=Math.max(0,Math.min(forward-h.prev,t?dist(h,t)-gap:forward-h.prev,tracking?dt*6.7:Infinity))
@@ -1259,10 +1544,10 @@ export class Stage {
      else h.prev=forward
     }
     if(!h.struck&&u>=timing){
-      h.struck=true;const hits=this.hits
+      h.struck=true;h.burst=false;const hits=this.hits
       this.connect(name)
       if(!learn&&name==='kick'&&this.hits===hits){
-        h.miss=true;h.overstep=forward;this.buffer=null
+        h.miss=true;this.buffer=null
         this.emit('overstep',{x:h.x,y:h.y,z:h.z})
       }
       if(aim&&aim.at==null)h.aim=null
@@ -1294,11 +1579,11 @@ export class Stage {
      if(h.t>=.135&&!h.struck){this.emit('wind');h.struck=true}
     }
     let vx=input.x,vz=input.z
-    if(!vx&&!vz&&t&&dist(h,t)>1.49&&charging){vx=Math.sin(look(h,t));vz=Math.cos(look(h,t))}
+    // Holding J alone never walks into range.
     const n=Math.hypot(vx,vz)
     const planted=charging&&h.combo===2&&h.t>.095
     const go=!learn&&!planted&&(vx||vz)
-    if(t&&(this.lock||!go||charging||input.guard||dist(h,t)<3.62))face(h,look(h,t),dt)
+    if(t&&(!charging||t.id===h.chargeTarget)&&(this.lock||!go||charging||input.guard||dist(h,t)<3.62))face(h,look(h,t),dt)
     else if(go)face(h,Math.atan2(vx,vz),dt)
     else if(!t&&h.action==='idle'&&(this.phase==='scouts'||this.phase==='help')){
       const runner=this.actors.find(a=>a.flag==='running')
@@ -1310,7 +1595,7 @@ export class Stage {
     const rate=go?(charging?1.3:input.guard?1.23:pace):0
     h.forward=rate*forward;h.lateral=rate*lateral;h.speed=rate*n
     if(!charging){
-     const next=(!learn&&input.guard)?'guard':go?'walk':'idle'
+     const next=(!learn&&(input.guard||this.time-this.guardAt<=.225+1e-8))?'guard':go?'walk':'idle'
      if(h.action!==next)waiting(h,next,next==='guard'?.64:1.04)
     }
     if(go){
@@ -1323,9 +1608,6 @@ export class Stage {
      const b=this.buffer;this.buffer=null;this.press(b.key);if(b.released)this.release()
    }
    if(learn)return
-   if(this.half&&h.t>=h.duration*.87){
-    this.half=false;this.go('struggle');return
-   }
    this.enemies(dt);if(!this.fighting)return
    this.bodies(dt);if(!this.fighting)return
    syncGuard(this)
@@ -1548,7 +1830,26 @@ export class Stage {
    if(arrived&&++this.node>=this.path.length&&this.phase!=='gate')this.go({trail:'scouts',bend:'gate',ascent:'awaken',enter:'court1'}[this.phase])
  }
  step(dt,input={}){
+   // Resolve every combat contact on the same clock, including spectator input.
+   if(!this.fighting&&this.phase!=='struggle'){this.tick(dt,input);return}
+   const slice=1/120
+   this.remainder+=dt
+   while(this.remainder>=slice-1e-9){
+     this.remainder-=slice
+     const controls=this.fighting&&input.spectate&&!this.lag?spectate(this):input
+     this.tick(slice,controls)
+     if(!this.fighting&&this.phase!=='struggle'){this.remainder=0;break}
+   }
+ }
+ tick(dt,input){
    const h=this.hero
+   const before=h.impactT
+   h.impactT+=dt
+   h.strain=Math.max(0,h.strain-12*Math.max(0,h.impactT-Math.max(2,before)))
+   if(this.fighting&&!this.lag){
+     if(input.guard&&!this.guardDown)this.press('guard')
+     this.guardDown=!!input.guard
+   }
    if(this.phase==='intro'||this.phase==='end')return
    if(this.phase==='final'&&this.hitAge!=null)this.hitAge+=dt
    if(this.lag>0){this.lag=Math.max(0,this.lag-dt);return}
@@ -1591,6 +1892,7 @@ export class Stage {
      blue.challenge=t<7.41?t:0
      blue.yaw=PI/2-.64*turning*(1-smooth((t-6.58)/.82))
      for(const [i,a] of this.actors.entries()){
+       if(a!==blue)continue
        const u=t-7.45-i*.10
        if(u<0)continue
        if(a.action==='statue'){

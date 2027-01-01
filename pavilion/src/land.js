@@ -109,10 +109,10 @@ export async function terrain(scene,clock,textures={}){
     }
   }
   // Layered fractured slabs with a shared bedding direction and chipped edges.
-  function block(x,n,base,rx,ry,h,leanX=.22,leanN=.08,tone=1) {
+  function block(x,n,base,rx,ry,h,leanX=.22,leanN=.08,tone=1,batch=crags) {
     // Adjacent rocks have their own slip, tilt and scale. A single transform
     // spans each block so the ink does not jump at the edges of faces.
-    crags.strata=[bed(),bed(),bed()*.88-.29+.13*sin(n*.63)];
+    batch.strata=[bed(),bed(),bed()*.88-.29+.13*sin(n*.63)];
     const floor=height(x,n);
     if(x>-9&&x<20&&n>-8&&n<47&&base<=floor+.1&&base+h>floor-.16&&rx<4) {
       const q=min(1,max(0,(floor-base)/h)),c=x+rx*leanX*q,d=n+ry*leanN*q;
@@ -135,11 +135,11 @@ export async function terrain(scene,clock,textures={}){
       });
       if(prev){
         const under=tint.clone().multiplyScalar(.51+.47*u);
-        crags.connect(prev,ring,[under,under,tint,tint]);
+        batch.connect(prev,ring,[under,under,tint,tint]);
       }
       prev=ring;
     }
-    crags.face(prev,tint);
+    batch.face(prev,tint);
   }
   function slab(x,n,w,l,base,h,tone=1,bevel=.029){
     const trim=min(bevel,w*.08,l*.09);
@@ -296,13 +296,16 @@ export async function terrain(scene,clock,textures={}){
   // same projection, stone textures, brush atlas and shader programs.
   const materials={};
   const herbMat=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
+  function addSurface(parent,batch,type){
+    materials[type]??=surface(rock,soil,type,shade,clock,ground.map,relief);
+    const mesh=batch.mesh(materials[type],type);
+    parent.add(mesh);
+    if(type==='cliff')colliders.push(mesh);
+  }
   function bake(){
-    for(const [batch,type] of [[crags,'cliff'],[paving,'step'],[earth,'earth']]){
-      materials[type]??=surface(rock,soil,type,shade,clock,ground.map,relief);
-      const mesh=batch.mesh(materials[type],type);
-      root.add(mesh);
-      if(batch===crags)colliders.push(mesh);
-    }
+    addSurface(root,crags,'cliff');
+    addSurface(root,paving,'step');
+    addSurface(root,earth,'earth');
     for(const m of [leaves.mesh(herbMat,'Stonecrop'),tufts.mesh(herbMat,'Silver grass')]){
       m.castShadow=false;root.add(m);
     }
@@ -340,24 +343,27 @@ export async function terrain(scene,clock,textures={}){
   crags=new Batch();paving=new Batch();earth=new Batch();
   leaves=new Batch();tufts=new Batch();
   r=randomStream(36282);bed=randomStream(4042);
-  templeGround({block,plant,grass,range,ground,crags,earth,paving,leaves,mul});
-  // The outer slope supporting the temple backs on the taller north
-  // cliff of the lower court. Pull its foot and soil bed inside the rock:
-  // from below they must neither protrude through the pine nor pop into
-  // existence when the upper set becomes visible on the last approach.
-  for(const batch of [crags,earth]){
+  // Only the approach wraps around the pass. The raised courtyard and
+  // its outer rocks need the temple foundations under them in valley views.
+  const approach={crags:new Batch(),earth:new Batch()};
+  templeGround({block,plant,grass,range,ground,approach,earth,paving,leaves,mul});
+  // Tuck the foot of the temple slope into the north cliff so its soil
+  // bed does not protrude through the pine on the lower court.
+  for(const batch of [crags,earth,approach.crags,approach.earth]){
     for(let i=0;i<batch.p.length;i+=3){
       const x=batch.p[i],n=-batch.p[i+2];
       if(n>=38.2||x<=-6.2||x>=11.8)continue;
       const bend=T.MathUtils.smoothstep(x,-6.2,-2.7)*(1-T.MathUtils.smoothstep(x,9.5,11.8));
       batch.p[i+2]=-T.MathUtils.lerp(n,38.2+.29*(n-38.2),bend);
       // Tuck any lifted stone under the outer course of the landing.
-      if(batch===crags&&x< -1.5&&batch.p[i+1]>8.89){
+      if((batch===crags||batch===approach.crags)&&x< -1.5&&batch.p[i+1]>8.89){
         const lip=T.MathUtils.smoothstep(-x,1.5,2.32)*T.MathUtils.smoothstep(-batch.p[i+2],36.22,36.91);
         batch.p[i+1]=T.MathUtils.lerp(batch.p[i+1],8.89,lip);
       }
     }
   }
+  addSurface(upper,approach.crags,'cliff');
+  addSurface(upper,approach.earth,'earth');
   bake();
   return colliders;
 }

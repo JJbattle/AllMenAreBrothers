@@ -217,7 +217,10 @@ export function createFX(scene,model) {
     if(!p){trails[slot]=null;return}
     const u=h.t/h.duration
     trails[slot]={move,p,u}
-    if(prev?.move!==move||u>.68)return
+    const rush=slot&&h.rush&&move==='drive'
+    if(prev?.move!==move||u>(rush?.745:.68))return
+    if(rush&&prev.u<.48&&u>=.48)scuff(h.x,h.y,h.z,h.yaw+Math.PI,1.02,9)
+    if(rush&&prev.u<.596&&u>=.596)scuff(h.x,h.y,h.z,h.yaw+Math.PI,.71,5)
     const travel=p.clone().sub(prev.p),d=travel.length()
     if(!slot&&brawling(phase)){
       const kick=move==='kick',arc=move==='swing',load=clip(h.charge||0)
@@ -617,9 +620,68 @@ export function createFX(scene,model) {
       }
     }
   }
+  // Loose grit gathers along the line of the overhead blow as the red
+  // guardian holds the parasol high. Nothing marks a dormant statue.
+  function gatherGrit(s,dt){
+    const a=s.actors.find(b=>b.kind==='red'&&b.flag==='enemy'&&b.action==='attack')
+    if(!a||!a.reach||a.struck)return
+    const x=sin(a.yaw),z=cos(a.yaw)
+    for(let i=0;i<7;i++){
+      const cue=a.duration*(.35+.031*i)
+      if(a.t<cue||a.t-dt>=cue)continue
+      const d=1.55+(a.reach-1.68)*i/6
+      for(const side of [-1,1]){
+        const lateral=side*(.48+.18*r())
+        sprite(0,a.x+d*x+lateral*z,a.y+.069,a.z+d*z-lateral*x,
+          -.46*x-lateral*z,.27+.13*r(),-.46*z+lateral*x,.86,
+          .49,.23,1.31,.49,pick(plaster),.42+.08*r())
+      }
+    }
+  }
+  function splitStone(e){
+    // The weapon stops 2.15 m from the statue. Fractures continue from
+    // the ferrule to the end of the same strip tested by the simulation.
+    const length=e.reach-2.15,x=sin(e.yaw),z=cos(e.yaw)
+    if(!(length>0))return
+    const seam=sprite(5,e.x+x*length*.5,e.y+.026,e.z+z*length*.5,
+      0,0,0,0,length,1.28,0,.93,pick(ink),.83)
+    seam.ground=true;seam.angle=Math.atan2(z,x)
+    for(let i=0;i<8;i++){
+      const d=length*(i+.5)/8,side=i%2?1:-1,drift=side*(.19+.23*r())
+      const px=e.x+x*d+z*drift,pz=e.z+z*d-x*drift
+      sprite(0,px,e.y+.115,pz,.81*x+drift*z,.58+.34*r(),.81*z-drift*x,2.15,
+        .89,.49,1.26,.71,pick(plaster),.39+.23*r(),.14*side)
+      sprite(1,px,e.y+.066,pz,1.8*x+z*side*.58,.58+r(),1.8*z-x*side*.58,5.1,
+        .39+.22*r(),.034,-.61,.81,i%3?pick(stains):0xf8dfa3,.19+.1*r())
+    }
+  }
   function slam(e){
     if(e.god==='blue'){
-      // The blue cudgel crosses at belt height from local +X to -X.
+      if(e.move==='pierce'){
+        // Draw the point directly down its line of travel.
+        const x=sin(e.yaw),z=cos(e.yaw)
+        for(let i=0;i<9;i++){
+          const d=.2+r()*.77,side=(r()-.5)*.29
+          const p=sprite(1,e.x-x*d+z*side,e.y+.15+r()*.23,e.z-z*d-x*side,
+            x*5.3,-.37,z*5.3,0,1.03+r()*.54,i===0?.15:.051,-.62,.73,
+            i%3?0xd5e7de:0x2c4352,.157+r()*.08)
+          p.tracked=true
+        }
+        return
+      }
+      if(e.move==='cross'){
+        // One low reverse sweep. The stroke travels from -X to +X.
+        const x=e.x-sin(e.yaw)*2.24,z=e.z-cos(e.yaw)*2.24
+        for(let i=0;i<18;i++){
+          const angle=e.yaw+(i/17-.5)*2.87,d=2.05+r()*.66
+          const p=sprite(1,x+sin(angle)*d,e.y+(r()-.5)*.176,z+cos(angle)*d,
+            cos(angle)*2.48,.017,-sin(angle)*2.48,0,.77,.09,-.4,.7,
+            i%3?0xe1ebe1:0x274758,.117+.129*i/17)
+          p.tracked=true
+        }
+        return
+      }
+      // The blue blade crosses at belt height from local +X to -X.
       const x=cos(e.yaw),z=-sin(e.yaw)
       clay(e,13,.76)
       for(let i=0;i<8;i++){
@@ -632,9 +694,10 @@ export function createFX(scene,model) {
       }
       return
     }
+    splitStone(e)
     clay(e,24,1.1,true)
-    for(let i=0;i<15;i++){
-      const a=e.yaw+(i+r()*.53)*TAU/15,x=sin(a),z=cos(a)
+    for(let i=0;i<12;i++){
+      const a=e.yaw+(i+r()*.53)*TAU/12,x=sin(a),z=cos(a)
       const v=2+2.73*r(),w=.75+r()*.91
       sprite(0,e.x+x*.29,e.y+.1,e.z+z*.29,x*v,.19+r()*.31,z*v,.63,
         w,w*(.3+.35*r()),1.28,.54,pick(plaster),.39+r()*.49,.27)
@@ -783,7 +846,7 @@ export function createFX(scene,model) {
         break
       case 'deitySlam':slam(e);break
       case 'breakGuard':
-        if(e.targetKind==='monk'){
+        if(e.targetKind==='monk'||e.targetKind==='soldier'){
           marks(e,ink,13,.84);marks(e,gold,5,.52,1)
           kickSand({...e,y:e.floor},7,.85)
           break
@@ -795,7 +858,12 @@ export function createFX(scene,model) {
       case 'shatter':shatter(e);break
       case 'march':kickSand(e,6,1.03);break
       case 'spear':spearImpact(e);break
-      case 'block':if(!e.group)marks(e,gold,11,.72,1);break
+      case 'block':
+        if(e.perfect){
+          marks(e,gold,15,.95,1)
+          marks(e,ink,6,.68,2)
+        }else if(!e.group)marks(e,gold,11,.72,1)
+        break
       case 'stamp':
         if(!e.by&&brawling(phase)){stamp=e;break}
         puff(e,e.heavy?13:6,e.heavy?.89:.56)
@@ -805,7 +873,10 @@ export function createFX(scene,model) {
             .46,.074,-.72,.72,pick(mud),.21+r()*.11)
         }
         break
-      case 'hurt':if(!e.group)marks(e,[0xb98c63,0x692b26,0x594537],9,.74);break
+      case 'hurt':
+        if(e.protected)marks(e,ink,6,.46,2)
+        else if(!e.group)marks(e,[0xb98c63,0x692b26,0x594537],e.high?12:8,e.high?.93:.64)
+        break
       case 'chip':marks({x:-8.44,y:9.18,z:-49.72},[0x9d9284,0xf2dfb2,0xc7b59b],17,.75,2);break
       case 'setJar':
         plasterDust(e.x,.038,e.z,4,.23,.32)
@@ -921,6 +992,7 @@ export function createFX(scene,model) {
       if(dust.length||chips.length)reset()
     }else if(dt>0){
       ambient(s,dt)
+      if(phase==='gods')gatherGrit(s,dt)
       if(phase==='army1'||phase==='army2')formation(s)
       sweep(s.hero,dt,0)
       sweep(s.phase==='duel'?s.rival:null,dt,1)

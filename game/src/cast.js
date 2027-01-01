@@ -1803,9 +1803,13 @@ const mirror=[
 // right and left, and both ankles. The finish of the stamp reaches farther
 // across the gap between the actors' collision circles.
 const combinations={
+  punch:[
+    [-.10,.71,-.12, 3,-44,11, ...mirror[0][1],...mirror[1][1], -.27,.11,-.18, .26,.11,.16],
+    [.09,.79,.12, 14,37,-3, ...mirror[0][2],...mirror[1][2], -.27,.11,-.18, .26,.11,.16]
+  ],
   hook:[
     [.074,.762,.053, 12,15,-10, -.137,1.488,.211, -.36,1.258,.243, -.17,1.369,.609,
-      .456,1.378,0, .663,1.193,-.163, .648,1.012,.222, -.26,.11,-.18, .26,.11,.18],
+      .45,1.34,.07, .74,1.25,-.04, .82,1.14,.37, -.26,.11,-.18, .26,.11,.18],
     [-.023,.793,.065, 12,-39,7, -.368,1.43,-.122, -.593,1.213,-.197, -.452,1.234,.204,
       .074,1.521,.325, .315,1.476,.534, .017,1.489,.838, -.26,.11,-.18, .26,.11,.18]
   ],
@@ -1822,12 +1826,32 @@ const combinations={
       .454,1.344,.029, .7,1.328,-.178, .523,.992,.016, -.236,.19,-.147, .24,.11,.28]
   ]
 };
-function paired(keys,i,rest,load,hit){
+// A deep rear-leg load for the long approach. The terminal pose is still
+// the same right drive that ends both fighters' four-stroke sequence.
+const rushDrive=[
+  [-.139,.553,-.165, 19,-49,13, -.428,1.174,-.427, -.646,1.088,-.642, -.552,.941,-.29,
+    .023,1.272,.091, .173,1.201,.354, .087,1.326,.714, -.274,.11,-.241, .26,.11,.281],
+  combinations.drive[1]
+];
+// The end of each J stroke is the next stroke's starting pose. These
+// samples keep the right fist forward after the jab, cross the left on
+// recovery and chamber the right at the ribs as the stamping heel plants.
+const links={
+  punch:[.035,.814,.058, 8,12,-4, -.23,1.52,.18, -.4,1.25,.24, -.236,1.258,.636,
+    .39,1.47,.04, .53,1.42,-.25, .596,1.176,.094, -.26,.11,-.13, .26,.11,.16],
+  hook:[-.061,.764,.061, 14,-39,8, -.41,1.39,-.1, -.63,1.23,-.28, -.453,1.021,.051,
+    .06,1.48,.31, .11,1.22,.5, -.262,1.315,.68, -.26,.11,-.13, .26,.11,.16],
+  stamp:[.012,.787,.046, 6,-25,5, -.33,1.44,-.07, -.53,1.27,-.25, -.46,1.095,.134,
+    .25,1.5,.21, .45,1.25,.23, .355,1.28,.641, -.265,.11,-.15, .215,.11,.31]
+};
+const releaseAt={punch:.29,hook:.368,stamp:.31,drive:.197};
+function paired(keys,i,rest,load,hit,link){
+  if(link)rest=link[i];
   return rest+(keys[0][i]-rest)*load+(keys[1][i]-rest)*hit;
 }
-function mirrorArm(bones,s,wind,strike,impact,stride,keys) {
+function mirrorArm(bones,s,wind,strike,impact,stride,keys,link) {
   const [ready,draw,punch]=mirror[s<0?0:1];
-  const n=i=>keys?paired(keys,i+(s<0?6:15),ready[i],wind,strike):
+  const n=i=>keys?paired(keys,i+(s<0?6:15),ready[i],wind,strike,link):
     ready[i]+(draw[i]-ready[i])*wind+(punch[i]-ready[i])*strike;
   const dy=-.04*Math.abs(stride)-.036*impact;
   base.set(n(0),n(1)+dy,n(2)-.13*impact);
@@ -1835,7 +1859,7 @@ function mirrorArm(bones,s,wind,strike,impact,stride,keys) {
   mid.set(n(3)+s*.096*impact,n(4)+dy+.108*impact,n(5)-.105*impact);
   if(keys===combinations.hook&&s>0){
     const arc=4*wind*strike;
-    target.x+=.219*arc;target.z+=.156*arc;
+    target.x+=.147*arc;target.z+=.117*arc;
     mid.x+=.158*arc;mid.y+=.144*arc;
   }
   // Solve in metres before applying the scales of the segmented armour.
@@ -1992,8 +2016,8 @@ const parasolSlam=[
   [.519,  0,.854,-.053, -.128,-.043,    0,  .025,1.758,.087, .212, .303,-.919,.156],
   [.572,-.02,.783,.003,  .049,-.048,-.022, -.027,1.615,.379, .203, .967,-.162,.157],
   [.609,-.04,.704,.056,  .332,-.044,-.035, -.126,1.219,.624, .306, .185, .945,.132],
-  [.64,-.057,.622,.075,  .621, .107,-.055, -.217,1.075,.585, .207,-.852, .483,.175],
-  [.675,-.06,.568,.079,  .689, .122,-.062, -.217,1.075,.585, .207,-.852, .483,.175],
+  [.64,-.057,.622,.075,  .621, .107,-.055, -.258,1.063,.489, .207,-.852, .483,.175],
+  [.675,-.06,.568,.079,  .689, .122,-.062, -.258,1.063,.489, .207,-.852, .483,.175],
   [.743,-.06,.615,.066,  .626, .113,-.053, -.211,1.082,.593, .202,-.848, .490,.176],
   [.84,-.031,.708,.015,  .305,-.064,-.081, -.095,1.125,.556, .461,-.571, .680,.195],
   [.94, .02,.804,-.018,  .055,-.133,-.043,  .045,1.177,.489, .867, .263, .424,.208]
@@ -2010,6 +2034,36 @@ const swordCut=[
   [.704,-.06,.626,.063,  .475,-.495, .127, -.304, .756,.525,-.743,-.668,-.070,.107],
   [.814,-.04,.703,.026,  .294,-.343, .082, -.177, .871,.514,-.199,-.880, .430,.122],
   [.928,-.02,.781,.005,  .109,-.155, .035, -.015, .971,.524, .795,-.421, .438,.192]
+];
+
+// Pierce chambers the point beside the hip, then plants the leading foot
+// under the grip. The simulation owns the forward step of the whole statue.
+const swordPierce=[
+  swordCut[0],
+  [.19,-.041,.747,-.034, .139,-.31,.048, -.177,.967,.462,.718,.123,.68,.181],
+  [.37,-.092,.653,-.115, .124,-.602,.107, -.397,.801,.315,.327,-.101,.939,.16],
+  [.47,-.107,.62,-.123, .156,-.654,.11, -.436,.744,.291,.343,-.081,.936,.149],
+  [.534,-.061,.596,-.04, .279,-.403,.061, -.308,.756,.366,.276,-.128,.952,.138],
+  [.589,-.01,.589,.058, .407,-.19,.032, -.11,.797,.494,.12,-.174,.978,.126],
+  [.62,.027,.574,.096, .531,.087,-.022, .157,.793,.586,-.169,-.195,.966,.117],
+  [.646,.027,.574,.096, .531,.087,-.022, .157,.793,.586,-.169,-.195,.966,.117],
+  [.736,.046,.598,.104, .572,.151,-.042, .179,.738,.514,-.221,-.224,.949,.124],
+  [.878,-.016,.731,-.006, .193,-.124,.015, -.154,.903,.423,.501,-.122,.857,.174]
+];
+// The reverse sweep begins on the opposite side to the high diagonal.
+// Keep the edge low as it passes from local -X to +X, once only.
+const swordCross=[
+  swordCut[0],
+  [.16,-.046,.747,.013, .21,-.358,.046, -.095,.889,.358,.584,.263,.767,.166],
+  [.32,-.109,.633,-.057, .416,-.815,.096, -.408,.671,.329,-.388,-.073,.919,.129],
+  [.465,-.108,.566,-.013, .637,-1.13,.149, -.569,.488,.201,-.948,-.078,.308,.106],
+  [.55,-.094,.537,.016, .744,-1.17,.168, -.577,.446,.165,-.984,-.062,.164,.106],
+  [.614,-.06,.512,.047, .724,-.727,.135, -.387,.5,.432,-.716,-.163,.678,.117],
+  [.68,0,.515,.084, .752,.076,-.043, 0,.56,.53,0,-.186,.983,.131],
+  [.691,0,.515,.084, .752,.076,-.043, 0,.56,.53,0,-.186,.983,.131],
+  [.748,.058,.569,.063, .693,.837,-.13, .463,.566,.411,.771,-.177,.611,.139],
+  [.801,.094,.61,.032, .508,1.084,-.136, .545,.64,.204,.978,-.185,-.094,.139],
+  [.904,.062,.72,.012, .248,.543,-.071, .301,.859,.399,.934,.175,.312,.185]
 ];
 
 // The parasol rests forward of the crossbeam until the statue jumps.
@@ -2094,6 +2148,12 @@ function stoneLeap(red,w,offset){
   return {sample,boot};
 }
 
+// The longer slam has a distinct overhead hold. Rejoin the authored
+// downswing at .519 so the ferrule still reaches the floor at .64.
+function parasolClock(u){
+  if(u<.16||u>=.519)return u;
+  return u<.36?mix(.16,.45,(u-.16)/.2):mix(.45,.519,smooth(u,.36,.519));
+}
 function guardianPose(bones,red,w,offset) {
   const {hip,body,head,weapon}=bones, keys=red?parasolSlam:swordCut, home=keys[0];
   const pose=home.slice(),from=home.slice();
@@ -2101,19 +2161,27 @@ function guardianPose(bones,red,w,offset) {
   const euler=new T.Euler(0,0,0,'YXZ'),grip=new V(),shaft=new V(),release=new V();
   const rotation=new T.Quaternion();
   let previous='',swingTime=0,checked=false;
-  function sample(u){
+  function sample(u,stroke=keys){
     let j=1;
-    while(j<keys.length&&u>keys[j][0])j++;
-    const lo=keys[j-1],hi=keys[j]||home;
+    while(j<stroke.length&&u>stroke[j][0])j++;
+    const lo=stroke[j-1],hi=stroke[j]||home;
     // Let the weapon gain speed through the passing poses. Brake at impact.
     const k=(u-lo[0])/((hi[0]||1)-lo[0]);
-    const v=u>(red?.519:.435)&&u<=(red?.64:.628)?k:k*k*(3-2*k);
+    const passing=stroke===swordPierce?u>.47&&u<=.62:stroke===swordCross?u>.55&&u<=.801:
+      u>(red?.519:.435)&&u<=(red?.64:.628);
+    const v=passing?k:k*k*(3-2*k);
     for(let i=1;i<pose.length;i++)pose[i]=mix(lo[i],hi[i],v);
   }
   const kneel=[0,0,.496,-.023,1.074,0,0,-.085,.478,.629,.941,-.262,-.214,.197];
+  // Turn the weapon past the guard. The sloping haft puts the finial
+  // (1.248 m) or blade (.938 m) on the stone outside the leading knee.
+  const grounded=red
+    ?[0,.064,.513,.029,.864,.303,-.163,.135,.639,.622,.807,-.512,.293,.166]
+    :[0,-.064,.513,.029,.864,-.303,.163,-.135,.569,.622,-.736,-.607,.301,.132];
   return (a,u)=>{
     const attack=a.action==='attack', stagger=a.action==='stagger', breakage=a.action==='shatter';
     const waking=a.action==='wakeStone';
+    const pierce=!red&&a.move==='pierce',sweep=!red&&a.move==='cross';
     if(!waking&&!attack&&!stagger&&!breakage){previous='';return false}
     const t=a.t||0;
     const leg=breakage&&(a.lastStrike==='kick'||a.lastStrike==='stamp');
@@ -2127,22 +2195,39 @@ function guardianPose(bones,red,w,offset) {
     const plant=stamp?smooth(t,0,.144):0;
     const stand=breakage?smooth(t,0,.129):0;
     if(waking)leap.sample(pose,t);
-    else if(attack){swingTime=u;sample(u);gateStroke(pose,u,red);}
+    else if(attack){
+      swingTime=red?parasolClock(u):u;
+      sample(swingTime,pierce?swordPierce:sweep?swordCross:keys);
+      if(!pierce&&!sweep)gateStroke(pose,swingTime,red);
+    }
     else if(stagger){
       if(previous!=='stagger'){
+        if(previous==='attack'&&a.deflected){
+          if(pierce)sample(.62,swordPierce);
+          if(sweep)sample(.68,swordCross);
+        }
         checked=red&&previous==='attack'&&swingTime>.62&&swingTime<=.64
         // A checked slam pivots on the guard rather than continuing through it.
         if(checked){
           sample(.637)
-          pose[7]-=.045
-          pose[9]-=.1
+          // The new slam already brings the shaft back to 2.15 m. Leave
+          // only the remaining correction for the forearm on a check.
+          pose[7]-=.004
+          pose[8]+=.012
+          pose[9]-=.004
           pose[12]-=.14
         }
         for(let i=1;i<pose.length;i++)from[i]=previous==='attack'?pose[i]:home[i]
       }
       const buckle=smooth(t,0,.211),recover=smooth(u,.726,1);
-      for(let i=1;i<pose.length;i++)pose[i]=mix(mix(from[i],kneel[i],buckle),home[i],recover);
-      if(checked){
+      const down=a.deflected?grounded:kneel;
+      for(let i=1;i<pose.length;i++)pose[i]=mix(mix(from[i],down[i],buckle),home[i],recover);
+      if(a.deflected){
+        const arc=sin(PI*smooth(t,0,.211));
+        pose[8]+=.119*arc;
+        pose[10]+=(red?.27:-.27)*arc;
+        pose[6]+=(red?-.108:.108)*arc;
+      }else if(checked){
         const bounce=sin(PI*smooth(t,0,.171))
         pose[9]-=.148*bounce
         pose[8]+=.067*bounce
@@ -2192,12 +2277,25 @@ function guardianPose(bones,red,w,offset) {
     if(waking)weapon.quaternion.setFromUnitVectors(up,axis);
     else weapon.quaternion.copy(inverse).multiply(rotation.setFromUnitVectors(up,shaft));
     weapon.scale.setScalar(1);
+    // Hold the planted boot through a parry, then draw it under the knee.
+    const checkedStep=stagger&&a.deflected,stepHome=checkedStep?smooth(t,.04,.315):0;
+    const advancing=pierce&&(attack||checkedStep),braced=sweep&&(attack||checkedStep);
+    const forward=checkedStep?1:smooth(u,.39,.62),back=checkedStep?stepHome:smooth(u,.735,.941);
     for(const s of sides){
       base.set(s*.098*w,0,0);
       const buckle=s===side&&leg?slip:0;
       const stride=s<0?plant:0;
       target.set(s*.238-s*.069*buckle,.081+buckle*(stamp?0:.131)+.047*sin(PI*stride),s*.057+.226*stride-buckle*(stamp?0:.177))
         .sub(hip.position);
+      if(advancing){
+        const drive=forward-back;
+        target.z+=s*.183*drive;
+        target.y+=s>0?.137*sin(PI*forward)+.084*sin(PI*back):.073*drive;
+      }else if(braced){
+        const brace=checkedStep?1-stepHome:smooth(u,.14,.369)*(1-smooth(u,.79,.98));
+        target.x+=s*.072*brace;
+        target.y+=.077*sin(PI*brace);
+      }
       pole.set(s*(.26-.74*buckle),.88*crumble,1);
       const foot=bones['foot'+s];
       if(waking){
@@ -2207,6 +2305,7 @@ function guardianPose(bones,red,w,offset) {
       solve(bones['thigh'+s],bones['shin'+s],foot,base,target,pole,.405,.405);
       bones['robe'+s].quaternion.identity().slerp(bones['thigh'+s].quaternion,.87);
       if(!waking)foot.rotation.set(.34*buckle*(stamp?0:1),s*(.18-.249*stride-.34*buckle),.19*s*buckle);
+      if(advancing&&s<0)foot.rotation.x=.32*(forward-back);
       base.set(s*.207*w,.479,0);
       target.copy(weapon.position).addScaledVector(axis,s*(breakage?from[13]:pose[13]));
       if(breakage){
@@ -2918,7 +3017,7 @@ function poleFighter(mesh,bones,soldier,variant){
   const guard=soldier?level:blockRoad,pose=guard.slice(),start=guard.slice();
   const axisLocal=new V(),origin=new V(),rotation=new T.Euler(0,0,0,'YXZ');
   const fallback=soldier?'thrust':['chop','sweep','thrust'][Math.abs(variant)%3];
-  let previous='',initialLift=0,checkedAt=null,shift=0;
+  let previous='',initialLift=0,checkedAt=null,shift=0,brokenSpear=false;
   function blend(from,to,k){
     for(let i=1;i<pose.length;i++)pose[i]=mix(from[i],to[i],k);
   }
@@ -3012,8 +3111,8 @@ function poleFighter(mesh,bones,soldier,variant){
   return (a,u)=>{
     const action=a.action||'idle',t=a.t||0;
     const attack=action==='attack',ready=action==='ready',march=action==='march',walk=action==='walk';
-    const raised=!soldier&&action==='guard'&&!a.evade;
-    const broken=!soldier&&action==='stagger';
+    const raised=action==='guard'&&!a.evade;
+    const broken=action==='stagger';
     const moving=walk&&a.pace;
     shift=0;
     if(a.unarmed||(!attack&&!raised&&!broken&&!moving&&(!soldier||(!ready&&!march&&!walk&&action!=='idle')))){
@@ -3022,6 +3121,7 @@ function poleFighter(mesh,bones,soldier,variant){
     if(previous!==action){
       const from=previous?pose:soldier?sentry:guard;
       for(let i=1;i<pose.length;i++)start[i]=from[i];
+      brokenSpear=soldier&&broken&&a.lastStrike==='kick'&&!a.pull;
       if(attack)initialLift=sat(a.lift||0);
       checkedAt=null;
     }
@@ -3050,7 +3150,18 @@ function poleFighter(mesh,bones,soldier,variant){
       loadAndSettle(pose,u,move,soldier?.6:1);
     }else if(broken){
       sample(buckle,u);
-      if(u<.087)blend(start,pose,smooth(u,0,.087));
+      if(brokenSpear){
+        // The boot kicks one end of the shaft above the helmet. The
+        // front knee gives way before the back foot catches his weight.
+        const jolt=smooth(t,0,.104)*(1-smooth(t,.128,.392));
+        const collapse=smooth(t,.126,.396)*(1-smooth(u,.59,.899));
+        pose[4]-=.37*jolt-.15*collapse;pose[5]-=.27*(jolt+collapse);
+        pose[6]+=.159*collapse;pose[2]-=.078*collapse;
+        pose[7]-=.128*jolt;pose[8]+=.295*jolt-.106*collapse;
+        pose[10]-=.466*jolt;pose[11]+=.795*jolt-.469*collapse;
+        pose[16]-=.111*jolt;pose[18]+=.119*jolt;
+      }
+      if(u<.087)blend(start,pose,smooth(u,0,brokenSpear?.027:.087));
     }else if(raised||moving){
       if(raised)blend(crossbar,crossbar,0);
       else if(soldier)blend(level,sentry,a.flag==='crowd'?.82:.28);
@@ -3206,7 +3317,13 @@ function officerStaff(mesh,bones,w){
     if(!lost)released=false;
     if(!(locked||lost||attack))return false;
     const t=a.t||0;
-    if(attack)read(a.move,u);else lock(a,lost?1.07:t,lost);
+    if(attack){
+      // Raise early, hold the rod overhead, then keep the same contact time.
+      if(a.disarmReady&&a.move==='chop'&&u<.465){
+        u=u<.28?.387*smooth(u,0,.28):.387+.078*smooth(u,.372,.465);
+      }
+      read(a.move,u);
+    }else lock(a,lost?1.07:t,lost);
     // When the staff comes free both palms keep travelling for a beat.
     // Catch the retreat on the rear heel, then step into the bare guard.
     const snap=lost?smooth(u,0,.219)*(1-smooth(u,.251,.772)):0;
@@ -3533,7 +3650,7 @@ export function createActor(kind,variant=0,hero=null) {
   const scramble=monk?mountainMonk(mesh,bones,variant):null;
   const guardian=deity?guardianPose(bones,red,w,offset):null;
   let lying=null,lastActor,lastMove,fearTime=0,foldAtCheck=.22;
-  let winceRound=0,winceAge=10
+  let winceRound=0,winceAge=10,priorFist=null,entry=null
   let crossed=false
   const floorNormal=new V();
   function pose(a,dt) {
@@ -3552,7 +3669,7 @@ export function createActor(kind,variant=0,hero=null) {
       // Reopen with the recoil instead of snapping back on the hit-stop frame.
       if(action==='stagger' && lastMove!=='stagger')foldAtCheck=mesh.morphTargetInfluences[0];
       mesh.morphTargetInfluences[0]=action==='stagger'
-        ?mix(foldAtCheck,.22,smooth(t,.006,.193)):silkLift(a,u);
+        ?mix(foldAtCheck,.22,smooth(t,.006,.193)):silkLift(a,action==='attack'?parasolClock(u):u);
     }
     if(guardian?.(a,u))return;
     if(polearm?.(a,u)){scramble?.settle(t/.145);return;}
@@ -3568,23 +3685,35 @@ export function createActor(kind,variant=0,hero=null) {
     const ground=fall||rise||held||roll||downed||fly;
     const firm=officer&&!ground;
     const bare=firm&&a.unarmed;
-    const keys=bare&&attack?combinations[a.move]:null;
+    const rush=bare&&attack&&a.rush&&a.move==='drive';
+    const orbit=firm&&walk&&a.orbiting?a.orbitSide:0;
+    const keys=rush?rushDrive:bare&&attack?combinations[a.move]:null;
+    if(!keys)priorFist=null;
+    else if(priorFist!==a.move){
+      entry=links[priorFist];
+      priorFist=a.move;
+    }
+    const link=keys&&!rush&&(u<.58?entry:links[a.move]);
     const limp=roll||downed||held?1:fall?smooth(u,.1,.93):rise?1-smooth(u,.06,.8):0;
-    const impact=action==='hit'?sin(PI*Math.sqrt(u)):0;
+    const impact=action==='hit'||officer&&action==='stagger'?sin(PI*Math.sqrt(u)):0;
     // The fist touches the undisturbed face first. The head yields after
     // contact, with a short sideways turn then a deeper second blow.
     const second=a.round===2;
     const hit=butcher&&held&&(a.round===1||second)?sat(a.recoil||0):0;
     const recoil=hit?sin(PI*smooth(1-hit,0,second?.99:.83)):0;
     const twist=(second?1:-1)*recoil;
-    const wind=attack?smooth(u,0,.38)*(1-smooth(u,.39,.585)):0;
-    const strike=attack?smooth(u,.4,.58)*(1-smooth(u,.66,1)):0;
+    // Stagger the load, never the hit. Hold contact across the first tick
+    // beyond .58 so even the shortest stroke is readable during hit stop.
+    const release=rush?.48:keys?releaseAt[a.move]:.4;
+    const send=attack?smooth(u,release,rush?.72:.58):0;
+    const wind=keys?smooth(u,0,rush?.34:release*.87)*(1-send):attack?smooth(u,0,.38)*(1-smooth(u,.39,.585)):0;
+    const strike=send*(1-smooth(u,rush?.744:keys?.615:.66,keys===combinations.hook?.83:1));
     const swing=attack?smooth(u,.35,.6)*(1-smooth(u,.6,1)):0;
     const lurch=rise?sin(u*PI)*.85:0;
     const landing=fly?smooth(u,.71,1):0;
-    const time=t*(run?12:elder?4.6:firm?6.25:7.2)+offset, stride=move?sin(time):0;
+    const time=t*(orbit?9.2:run?12:elder?4.6:firm?6.25:7.2)+offset, stride=move?sin(time):0;
     const quiet=roll&&(a.settled||t>2.49);
-    const breath=statue||held?0:sin(t*2.65+offset)*(quiet?(a.slot===2||a.slot===3?.51:0):1);
+    const breath=statue||held?0:sin(t*2.65+offset)*(soldier?1-limp:quiet?(a.slot===2||a.slot===3?.51:0):1);
     const panic=roll&&monk?turnOver(a,offset):roll?sin(t*5.1+offset):sin(offset)*landing;
     // Keep the final tableau choreographed. During combat the last contact
     // determines which area the fallen monk protects on the paving.
@@ -3621,7 +3750,7 @@ export function createActor(kind,variant=0,hero=null) {
         body.rotation.set(.037+.086*strike-.27*impact,
           -.422-.28*wind+1.185*strike+.23*impact,.085+.055*wind-.189*strike,'YXZ');
         if(keys){
-          const sample=(i,rest)=>paired(keys,i,rest,wind,strike);
+          const sample=(i,rest)=>paired(keys,i,rest,wind,strike,link);
           hip.position.set(sample(0,-.032),sample(1,.836),sample(2,-.024)).divide(mesh.scale);
           body.rotation.set(sample(3,2.12)*PI/180,sample(4,-24.18)*PI/180,sample(5,4.87)*PI/180,'YXZ');
         }
@@ -3745,7 +3874,7 @@ export function createActor(kind,variant=0,hero=null) {
     if(firm&&equip)weapon.scale.y=.949;
     if(wood)carryLoad(weapon,time,walk,a.yielding||0)
     for(const s of sides) {
-      const legLift=move?Math.max(0,s*cos(time)):0;
+      const legLift=move?Math.max(0,s*(orbit||1)*cos(time)):0;
       const side=s*(deity?.238:firm?.26/scale:guard?.216:elder?.096:.162);
       base.set(s*.098*w,0,0);
       const knee=roll?(s===(injury%2?1:-1)?.055:.012)+ache*.05:limp*(.03+.045*(1+s*panic));
@@ -3771,17 +3900,30 @@ export function createActor(kind,variant=0,hero=null) {
       }
       if(firm) {
         target.x=side-hip.position.x;
-        target.z=(move?stride*s*.257:s*(bare?.18:.155)/scale)-hip.position.z;
+        target.z=(move&&!orbit?stride*s*.257:s*(bare?.18:.155)/scale)-hip.position.z;
+        if(orbit){
+          // Stay square to the player; lift the foot travelling outwards
+          // and let the planted shoe pass sideways under the hip.
+          target.x+=s*.154*stride/scale;
+          target.y-=.034*legLift;
+        }
         if(keys){
           const i=s<0?24:27;
-          target.set(paired(keys,i,s*.26,wind,strike),paired(keys,i+1,.091,wind,strike),
-            paired(keys,i+2,s*.18,wind,strike));
+          target.set(paired(keys,i,s*.26,wind,strike,link),paired(keys,i+1,.091,wind,strike,link),
+            paired(keys,i+2,s*.18,wind,strike,link));
+          if(rush){
+            // Two running plants while the controller closes the gap.
+            const first=smooth(u,.48,.596),second=smooth(u,.596,.72);
+            const drive=first-second;
+            target.z-=s*.434*drive;
+            target.y+=.189*sin(PI*(s<0?first:second));
+          }
           if(keys===combinations.stamp&&s>0)
             target.y+=.369*wind*strike+.139*sin(PI*smooth(u,.679,.979));
           target.divide(mesh.scale).sub(hip.position);
         }
       }
-      if(fall||rise) {
+      if(fall||rise||soldier&&downed) {
         // Keep heels planted as the trunk tips. Pull one foot underneath
         // before straightening the knee and starting the uphill scramble.
         const reach=limp*.739+s*.058;
@@ -3803,8 +3945,8 @@ export function createActor(kind,variant=0,hero=null) {
       if(elder&&walk&&!p.attendant)foot.rotation.x=Math.max(0,target.y+hipY-.081)*2.2;
       if(bare){
         if(keys===combinations.stamp&&s>0)foot.rotation.set(.132*wind,.057,-.071*wind);
-        if(keys===combinations.drive&&s<0)foot.rotation.x=.393*strike;
-        mirrorArm(bones,s,wind,strike,impact,stride,keys);
+        if((keys===combinations.drive||rush)&&s<0)foot.rotation.x=.393*strike;
+        mirrorArm(bones,s,wind,strike,impact,stride,keys,link);
         continue;
       }
       base.set(s*.207*w,.479,0);
@@ -3848,6 +3990,14 @@ export function createActor(kind,variant=0,hero=null) {
         target.lerp(pole.set(s*.198,.256+.119*s,.205+.1*sin(offset)*s),1-smooth(t,.04,.46));
         floorNormal.applyQuaternion(inverse.copy(body.quaternion).invert());
         target.addScaledVector(floorNormal,Math.max(0,.074-hip.position.y-target.dot(floorNormal)));
+      }
+      else if(soldier&&(fall||rise)){
+        // A surviving spearman can lie still between falling and rising.
+        // Fold the arms into that exact rest pose before pushing off.
+        const rest=fall?smooth(u,.63,.96):1-smooth(u,.05,.49);
+        if(fall)target.set(s*.593,.388+.164*s,.17);
+        else target.set(s*.34,.036,.255+.049*s);
+        target.lerp(pole.set(s*.198,.256+.119*s,.205),rest);
       }
       else if(downed)target.set(s*.198,.256+.119*s,.205+.1*panic*s);
       else if(fly||fall)target.set(s*mix(.593,.198,landing),mix(.388+.164*s,.256+.119*s,landing),.17+.035*landing);

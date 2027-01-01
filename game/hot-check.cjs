@@ -78,6 +78,21 @@ async function main(){
    assert.deepEqual(unexpected,[])
    assert.deepEqual(errors,[])
   }
+  // Use the actual previous launcher and the exact candidate bytes.
+  // The test still works offline because all update requests are intercepted.
+  if(process.argv.includes('--previous')){
+    await start(null,v-1)
+    await start(current,v)
+    assert.deepEqual(requests,['api:manifest','api:runtime'],'The previous launcher must install the candidate')
+    await start(null,v)
+    await game.locator('#begin').tap()
+    await game.locator('#skip').tap()
+    await game.locator('#post').waitFor()
+    assert.deepEqual(errors,[])
+    assert.deepEqual(unexpected,[])
+    console.log('OK previous mobile',v-1,'->',v,'exact candidate, cached offline start and play')
+    return
+  }
   await start(null,v)
   await start(current,v)
   assert.deepEqual(requests,['api:manifest'],'Current builds only need the manifest')

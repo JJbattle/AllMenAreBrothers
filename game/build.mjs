@@ -58,7 +58,11 @@ if(!host)throw Error('请设置 WUTAI_SITE_URL 或在 game/private/site.txt 中�
 const target=new URL(host)
 if(target.protocol!=='https:'||target.pathname!=='/'||target.username||target.password||target.search||target.hash)throw Error('请输入无参数的 HTTPS 站点根地址')
 const home=target.href
-const version=Number(process.argv.find(x=>x.startsWith('--version='))?.slice(10)??baseline.siteVersion)
+// A local candidate writes dist/mobile only. Keep the live manifest pinned.
+const candidate=process.argv.includes('--candidate')
+const explicit=process.argv.find(x=>x.startsWith('--version='))
+if(candidate&&(explicit||process.argv.includes('--publish')))throw Error('Use --candidate separately from release flags')
+const version=candidate?JSON.parse(text('candidate.json')).siteVersion:Number(explicit?.slice(10)??baseline.siteVersion)
 if(!Number.isSafeInteger(version)||version<1)throw Error('Pass --version=<release number>')
 const page=text('shell.html').replace(/\r\n/g,'\n')
   .replace('__VERSION__',String(version)).replace('__HOME__',home)

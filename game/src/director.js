@@ -14,7 +14,7 @@ export function director(camera, model){
  let lens=40,previous='',impact=0,epoch=0,orbit=west,activeThrow,throwAngle
  const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches
  function event(e){
-  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:.077,block:.047,knock:.086,chip:.13,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.041,drum:.042,blow:0,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
+  const strength=({hit:({punch:.046,hook:.065,stamp:.079,drive:.129})[e.kind]??.112,hurt:e.protected?.027:e.high?.106:.047,block:e.perfect?.081:.047,knock:.086,chip:.13,door:e.ram?.139:.035,latch:.051,stoneLand:e.god==='red'?.123:.079,crack:.178,bronze:.041,drum:.042,blow:0,disarm:.068,deitySlam:e.god==='red'?.14:.075,breakGuard:.091})[e.type]
   if(strength&&!reduce){impact=strength;epoch=0}
   if(!reduce&&['clasp','brace','staffLand'].includes(e.type)){
    impact=e.type==='clasp'?.064:e.type==='brace'?.045:.024;epoch=0
@@ -226,9 +226,35 @@ export function director(camera, model){
    }else{
     shot='leap'
     const k=smooth((t-7.69)/.81)
-    eye=V(-.92+1.26*k,10.41-.35*k,-44)
-    aim=V(-8.6,11.35+.28*Math.sin(Math.PI*k)-.38*k,-44);angle=51+5*k
+    // Follow the sword alone. The parasol stays still on the other plinth.
+    const sword=s.actors.find(b=>b.kind==='blue')
+    const z=mix(h.z,sword.z,.57)
+    eye=V(-.92+1.26*k,10.41-.35*k,z)
+    aim=V(-8.6,11.35+.28*Math.sin(Math.PI*k)-.38*k,z);angle=51+5*k
    }
+  }else if(p==='gods'){
+   // Use the footprint of the live fight instead of swinging the camera
+   // between the selected target and a second attacker on the far flank.
+   let x0=h.x,x1=h.x,z0=h.z,z1=h.z,canopy=0
+   for(const b of s.actors){
+     if(b.flag!=='enemy'&&b.flag!=='joining')continue
+     const weight=b.flag==='joining'?smooth(b.t/.21):1
+     const x=mix(h.x,b.x,weight),z=mix(h.z,b.z,weight)
+     x0=Math.min(x0,x);x1=Math.max(x1,x)
+     z0=Math.min(z0,z);z1=Math.max(z1,z)
+     if(b.kind==='red')canopy=weight
+   }
+   const narrow=clamp((1.26-camera.aspect)*1.16)
+   angle=51+23*narrow
+   const halfX=(x1-x0)/2,halfZ=(z1-z0)/2
+   const tan=Math.tan(angle*Math.PI/360)
+   // Reserve the sword's sideways sweep and enough headroom to see
+   // the parasol turn over before it falls. Portrait uses the same centre.
+   const depth=Math.max(5.55+1.4*canopy,(3.6+.53*canopy)/(tan*camera.aspect),
+     (halfZ+2.25+.57*canopy)/(tan*camera.aspect)+halfX,(2.16+1.36*canopy)/tan+halfX)
+   aim=V((x0+x1)/2,h.y+1.63+.68*canopy,(z0+z1)/2)
+   eye=V(aim.x+depth,aim.y+.32*depth,aim.z-.22)
+   speed=7
   }else if(p==='ink'){
    const f=h.finish,foot=f.kind==='kick'||f.kind==='stamp'
    const hit=smooth(f.t/.16),release=smooth((f.t-.16)/.54)
@@ -364,7 +390,7 @@ export function director(camera, model){
    }
   }else{
    const line=s.formation,ordered=line&&t<line.until
-   const facing=(p==='scouts'||p==='help'||p==='defeat'&&s.environment==='mountain'&&h.y===3)?north:line?line.side*Math.PI/2:west
+   const facing=(p==='scouts'||p==='help')?north:line?line.side*Math.PI/2:west
    let mid=P(h),direction=forward(facing),behind=4.68,elev=3.01,offset=.44
    const near=a?dist(h,a):1.1
    // Hold a three-quarter view of the first exchange. Straight down
@@ -390,9 +416,9 @@ export function director(camera, model){
       mid=P(h).lerp(front,.46)
      }else if(struck){
       desired=h.yaw+flank
-     }else if((s.lock===a.id||p==='duel'||line)&&p!=='gods'){
+     }else if(s.lock===a.id||p==='duel'||line){
       desired=look(h,a)+flank
-     }else if(!s.lock&&near>2.7&&p!=='gods'){
+     }else if(!s.lock&&near>2.7){
       desired=(p==='help'?2.51:facing)+flank
      }
    }
@@ -402,7 +428,6 @@ export function director(camera, model){
    const rate=reduce?1.9:3.2
    orbit+=clamp(turn,-rate*dt,rate*dt)
    direction=forward(orbit)
-   const giant=p==='gods'
    if(hill&&!intercept||intercept&&near<2.41){
      const close=smooth((3.55-near)/1.46)*clamp(camera.aspect,.4,1)
      elev-=.52*close;behind-=.32*close
@@ -414,7 +439,13 @@ export function director(camera, model){
      mid.lerp(P(partner),.214+.16*tall)
      behind+=.58+1.12*tall;elev+=.31+.77*tall;angle+=2+6*tall
    }
-   if(giant){elev=2.38;behind=5.5;angle=50}
+   if((p==='court1'||p==='court2')&&!flight&&s.foes.length===3){
+     // Leave room for both the monk's near shoulder and the flanking
+     // staff on a phone. Tighten back up as the first pair closes.
+     const wideEntry=clamp((.92-camera.aspect)*2.4)*smooth((near-2.52)/1.35)
+     angle+=11*wideEntry
+     mid.lerp(P(h),.06*wideEntry)
+   }
    if(line){
      elev=ordered?3.26:2.82;behind=ordered?5.11:4.94;angle=ordered?46:43
      if(ordered&&camera.aspect<1)behind+=1.11
@@ -436,17 +467,16 @@ export function director(camera, model){
    }
    const wide=flight?1:1+clamp((near-3)/6)*.29
    eye=mid.clone().addScaledVector(direction,-behind*wide).add(V(-direction.z*offset,elev*wide,direction.x*offset))
-   aim=mid.clone().add(V(0,giant?1.42:.94,0)).addScaledVector(direction,.44)
-   if(giant){eye.x=Math.max(eye.x,-3.4);eye.y=Math.max(eye.y,11.7)}
+   aim=mid.clone().add(V(0,.94,0)).addScaledVector(direction,.44)
    if(facing===north){eye.x=clamp(eye.x,3.2,14.8);eye.z=Math.max(eye.z,-35.4)}
-   if(dist(eye,h)<2.33&&!giant){eye.y+=2.7;angle+=10}
+   if(dist(eye,h)<2.33){eye.y+=2.7;angle+=10}
    speed=6
   }
   // Horizontal space for the two fists and the opposing line in portrait.
   const tall=clamp((1.26-camera.aspect)*1.16)
-  if(tall&&!orbiting&&shot!=='view'){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
-  if(tall&&!road&&['gods','leap','ascent'].includes(shot)){
-   aim.z=mix(aim.z,-44,tall);eye.z=mix(eye.z,-44,tall)
+  if(tall&&!orbiting&&shot!=='view'&&shot!=='gods'){angle+=tall*(angle>35?18:9);eye.lerp(aim,-.16*tall)}
+  if(tall&&!road&&(shot==='leap'||shot==='ascent')){
+   if(shot==='ascent'){aim.z=mix(aim.z,-44,tall);eye.z=mix(eye.z,-44,tall)}
    eye.lerp(aim,-.47*tall);angle+=11*tall
   }
   if(tall&&shot==='scouts'&&eye.z> -27.84){

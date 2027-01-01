@@ -451,6 +451,23 @@ function deflect(h) {
   return mix(cover,p,approach*(1-ease(.206,.36,t)));
 }
 
+// Catch a heavy blow on the outside foot. The simulation owns displacement.
+function catchBalance(h,u) {
+  const side=h.impactSide||1;
+  const lean=ease(0,.21,u)-ease(.27,.87,u), cast=ease(.03,.33,u)-ease(.4,.96,u);
+  const plant=ease(.11,.57,u), sink=ease(.19,.58,u)-ease(.61,1,u);
+  const foot=side<0?'r':'l', base=cover[foot];
+  const pose={...cover,
+    hip:[-.02+side*.112*lean,.705-.091*sink,.012-.072*lean],
+    belt:[-17+side*9*lean,3-10*lean,2-side*6*lean],
+    chest:[-34+side*29*lean,16-25*lean+14*sink,6-side*23*lean],
+    head:[1-side*13*lean,5-10*lean,-2+side*12*lean],
+    R:[-.436-.27*cast,1.011+.18*cast,.352-.35*cast],
+    L:[.054+.52*cast,1.248-.24*cast,.596-.32*cast]};
+  pose[foot]=[base[0]+side*.123*plant,.11+.108*Math.sin(Math.PI*plant),base[2]-.169*plant];
+  return pose;
+}
+
 // Reach past the officer's high hand, catch the middle with the right and
 // take the initial shove on the rear heel. The hips start forward while
 // the shoulders are still compressed. Both hands open on the same beat.
@@ -504,6 +521,33 @@ function contest(h) {
     const target=[c*x-s*z,center.y-h.y+d*axis.y,s*x+c*z];
     pose[side]=pose[side].map((v,i)=>v+(target[i]-v)*follow);
   }
+  return pose;
+}
+
+// Follow the falling spearman with a short body punch. Sink through the
+// knees, fold at the waist, then turn the loaded shoulder down. The feet
+// stay on the ordinary step, and the simulation still owns all travel.
+function lowFollow(h,u) {
+  const {point,timing}=h.aim;
+  const left=h.action==='hook'||h.action==='swing', sign=left?-1:1;
+  const x=point.x-h.x,z=point.z-h.z,c=Math.cos(h.yaw),s=Math.sin(h.yaw);
+  const across=T.MathUtils.clamp(c*x-s*z,-.38,.38);
+  const depth=T.MathUtils.clamp(s*x+c*z,.59,1.54);
+  const reach=clamp((depth-.78)/.57);
+  const wind=ease(0,.57,u/timing), send=ease(.32,1,u/timing);
+  const sink=ease(.13,1,u/timing), pull=ease(timing+.046,.87,u);
+  const pose=at({
+    hip:[sign*(-.045+.096*sink),.738-(.224+.013*reach)*sink,.015+(.104+.203*reach)*sink],
+    belt:[sign*(-11+24*sink),11+14*sink,-sign*3*sink],
+    chest:[sign*(-24+46*send),19+(35+13*reach)*sink,-sign*7*send],
+    head:[-sign*6,24+25*sink,0],
+    grip:left?[.65,1]:[1,.65]});
+  const hand=left?'L':'R', guard=left?'R':'L';
+  pose[hand]=[-sign*.51*(1-send)+across*send,
+    1.03+.49*wind-1.18*send+.38*pull,.14+(depth-.14)*send-.24*pull];
+  pose[hand+'E']=[-sign,.18,-.78];
+  pose[hand+'C']=[sign*13*send,0,-sign*11*send];
+  pose[guard]=[sign*(.29+.23*send),1.18-.39*sink,.61-.33*send];
   return pose;
 }
 
@@ -1497,12 +1541,11 @@ export function createHero(gltf) {
         } else play('Brace',Math.min(.56,u*.86));
         if(walking)movingLegs(walking);
         break;
-      case 'hit': play('Reel',u*.924); break;
-      case 'stun': play('Stun',u*.972); break;
-      case 'dead':
-        play('Knockdown',u*1.16);
-        b.Hips.position.z+=.39*ease(.05,.89,u);
+      case 'hit':
+        play(war?'Guard':'Idle',0);
+        if(h.impactHigh)solve(catchBalance(h,u),true);
         break;
+      case 'stun': play('Stun',u*.972); break;
       case 'grab': play('Idle',0);solve(sample(takeHold,t));break;
       case 'raise':
         lastLift=u;
@@ -1527,6 +1570,17 @@ export function createHero(gltf) {
         play(war?'Guard':'Idle',0);
         b.Chest.rotation.x+=.012*Math.sin(time*2.25);
         b.Eyes.scale.y-=.94*Math.exp(-Math.pow(((time%3.89)-3.57)/.061,2));
+    }
+    if(h.aim?.ground&&h.aim.point&&plantTime[action]&&!h.finish) {
+      // Blend with the original stroke as the target falls or rises.
+      const height=({punch:1.365,hook:1.474,swing:1.456,drive:1.291})[action];
+      const low=clamp((height+h.y-h.aim.point.y)/(height-.34));
+      const weight=low*ease(0,h.aim.timing*.6,u)*(1-ease(h.aim.timing+.065,.962,u));
+      if(weight>0){
+        copyPose(strike);
+        solve(lowFollow(h,u),true);
+        if(weight<1)applyPose(strike,1-weight);
+      }
     }
     if(plantTime[action]){
       const travel=root.position.distanceTo(startPosition);
@@ -1588,6 +1642,17 @@ export function createHero(gltf) {
       const shout=ease(.07,.23,faceTime)-ease(.87,1.18,faceTime);
       b.Brow.position.y-=.005;
       b.Jaw.rotation.x+=.012+shout*(.096+.04*Math.sin(faceTime*16));
+    }
+    // A protected strike keeps its hands and planted feet on the authored arc.
+    if(h.impactT<.21&&!h.finish) {
+      const k=(ease(0,.039,h.impactT)-ease(.045,.21,h.impactT))*(h.impactHigh?1.26:1);
+      const side=h.impactSide||1;
+      b.Neck.rotation.z-=side*.144*k;
+      b.Head.rotation.y+=side*.122*k;
+      if(!h.impactProtected&&!h.impactHigh) {
+        b.Chest.rotation.z+=side*.084*k;
+        b['Clavicle'+(side<0?'R':'L')].rotation.y-=side*.146*k;
+      }
     }
     finishHands();
     if(blend<1 && !trailFrom) applyPose(from,1-ease(0,1,blend));

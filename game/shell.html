@@ -11,6 +11,7 @@ body{font:18px/1.55 var(--brush);background:#ede5d3;color:var(--ink)}
 button{font:inherit;border:0;cursor:pointer;color:inherit;background:none;touch-action:none;outline-offset:3px;-webkit-tap-highlight-color:transparent}
 button:focus-visible{outline:2px solid #b75231}
 #shade{background:radial-gradient(ellipse at center,transparent 54%,#3a302324 100%);pointer-events:none}
+#strain{position:fixed;inset:0;pointer-events:none;-webkit-backdrop-filter:blur(5px);backdrop-filter:blur(5px);background:#6b47332a;-webkit-mask-image:radial-gradient(ellipse 52% 54% at center,transparent 62%,#000 100%);mask-image:radial-gradient(ellipse 52% 54% at center,transparent 62%,#000 100%)}
 #grain{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='t'%3E%3CfeTurbulence baseFrequency='.56' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23t)' opacity='.64'/%3E%3C/svg%3E");opacity:.17;mix-blend-mode:multiply;pointer-events:none}
 #blink,#flash{pointer-events:none;opacity:0;background:#171c1b}#flash{background:#fff6d7}
 #loader,#modal{display:flex;position:absolute;align-items:center;justify-content:center;inset:0;color:#363528;flex-direction:column;background:radial-gradient(#faf7e9,#ede4d2);letter-spacing:.2em;font-size:32px}
@@ -41,8 +42,8 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 #hud:before{content:"";position:absolute;z-index:-1;left:calc(0px - var(--margin));inset-block:-7vh -4vh;width:min(450px,68vw);background:radial-gradient(ellipse at top left,#191d1ada,transparent 69%);pointer-events:none}
 .chapterName{display:flex;align-items:center;gap:.63em;letter-spacing:.12em}
 #hud .stamp{font-size:16px}
-#life,#enemy i,#charging{margin-top:4px;width:clamp(136px,16vw,238px);height:6px;background:#29241f9c;box-shadow:0 0 0 1px #efe7ce9c;transform:skew(-14deg);display:block}
-#life i,#charging i,#enemy i:before{content:"";width:100%;display:block;height:100%;background:#c8e0c2;transform-origin:left;transform:scaleX(var(--pct,1))}
+#enemy i,#charging{margin-top:4px;width:clamp(136px,16vw,238px);height:6px;background:#29241f9c;box-shadow:0 0 0 1px #efe7ce9c;transform:skew(-14deg);display:block}
+#charging i,#enemy i:before{content:"";width:100%;display:block;height:100%;background:#c8e0c2;transform-origin:left;transform:scaleX(var(--pct,1))}
 #objective{font-size:clamp(13px,1.23vw,19px);letter-spacing:.1em;display:block;margin-top:8px}
 #enemy,#hint,#line,#charging{position:absolute;left:50%;transform:translateX(-50%);color:white;text-align:center;pointer-events:none;white-space:nowrap}
 #enemy{top:5.2%;letter-spacing:.16em;text-shadow:0 1px 4px #251a10}
@@ -69,8 +70,8 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 @media(max-aspect-ratio:4/5){#cover{inset:0;width:100%;align-items:center;padding:12vh 0 7vh;justify-content:flex-start;background:linear-gradient(#f9f5e6ee,transparent 38%,transparent 72%,#f9f5e6b3)}h1{font-size:17vw}.chapter{margin-bottom:auto}#hint{bottom:24%;width:88vw;max-width:430px}#charging{bottom:21%}#line{bottom:28%}#enemy{top:17%}#joystick{width:96px;height:96px}nav{gap:6px}nav button{height:34px;width:34px}#objective{font-size:14px}}
 @media(max-height:480px){#help{line-height:1.42;margin:1vh 0 2vh}#heading{font-size:31px}.chapter{margin-bottom:4vh}#hud{font-size:17px}#joystick{width:91px;height:91px}#pad button{transform:scale(.86)}}
 
-#pad.parry>:not([data-key=kick]){display:none}
-#pad.parry [data-key=kick]{right:9%;bottom:14%;outline:2px solid #f5d796}
+#pad.parry>:not([data-key=guard]){display:none}
+#pad.parry [data-key=guard]{right:9%;bottom:14%;outline:2px solid #f5d796}
 #hud{pointer-events:none}
 .version{font:15px/1.5 var(--brush);min-height:38px;letter-spacing:.08em;color:#533d2d}
 #checkUpdate{position:absolute;bottom:max(2.7vh,env(safe-area-inset-bottom));left:clamp(30px,8vw,130px)}
@@ -96,7 +97,7 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 <script type="importmap">__WUTAI_IMPORTS__</script>
 </head>
 <body>
-<canvas id="view" aria-label="五台山"></canvas><div id="grain"></div><div id="shade"></div><div id="flash"></div><div id="blink"></div>
+<canvas id="view" aria-label="五台山"></canvas><div id="strain" hidden></div><div id="grain"></div><div id="shade"></div><div id="flash"></div><div id="blink"></div>
 <div id="loader">五台山<span>正入画</span></div>
 <main hidden id="ui">
 <section id="cover">
@@ -108,7 +109,7 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 </section>
 <section id="hud" hidden>
  <div class="chapterName"><span class="stamp" id="index"></span><span id="where"></span></div>
- <div id="life"><i></i></div>
+
  <small id="objective"></small>
 </section>
 <div id="enemy" hidden><span></span><i></i></div>
@@ -123,7 +124,7 @@ nav button{width:39px;height:39px;font-size:18px;border-radius:50%;background:#f
 </div>
 <section id="modal" hidden>
  <h2 id="heading"></h2>
- <div id="help">行走 <b>W A S D</b>　　换人 <b>Q</b><br>出拳 <b>J</b>　　蹬踹 <b>K</b>　　架挡 <b>L</b><br>连点拳键，右拳、左摆、踏步、右冲。<br>按住当前一招蓄力，松开就打。<br>摇杆移动，拖动画面转视角。<br>双指或滚轮缩放，点罗盘或按 R 回正。</div>
+ <div id="help">行走 <b>W A S D</b>　　换人 <b>Q</b><br>出拳 <b>J</b>　　破防 <b>K</b>　　架挡 <b>L</b><br>连点拳键，右拳、左摆、踏步、右冲。<br>按住拳蓄力，临身按架破招。<br>摇杆移动，拖动画面转视角。<br>双指或滚轮缩放，点罗盘或按 R 回正。</div>
  <button id="resume" class="ink">继续</button>
  <button id="home" class="secondary">回到酒亭</button>
  <button id="updateNow" class="version" aria-live="polite"></button>

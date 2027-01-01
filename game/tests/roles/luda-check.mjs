@@ -60,7 +60,7 @@ const phases=new Set()
 for(const hz of [30,60,120]){
  const dt=1/hz,s=new Stage()
  s.start()
- for(let i=0;i<hz*300;i++){
+ for(let i=0;i<hz*720;i++){
   const step=demo(s),clock=s.time
   s.step(dt,step||{x:0,z:0,forward:true})
   const delta=clamp(s.time-clock,0,dt)
