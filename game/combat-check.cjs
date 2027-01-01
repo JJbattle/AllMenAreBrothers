@@ -28,7 +28,33 @@ async function checkPass(){
  const edge=[[17.05,5,-45.2],[17.5,5.6,-46],[18.5,5.4,-45.4]]
  const bank=edge.every(p=>hits([14,6,-42],p,6.6)==='cliff')
  const open=[12.82,14,15.18].every(x=>!hits([x,5.3,-41],[x,5.3,-45.18],4.18))
- return {clear,bank,open}
+ // The second pine on the left used to change bark and canopy on the
+ // return walk. Check the same shot reached from both sides of the LOD.
+ scene.updateMatrixWorld(true)
+ let pines=0
+ scene.traverse(lod=>{
+   if(!lod.isLOD||lod.levels[0].object.name!=='Old pine')return
+   const [near,far]=lod.levels.map(level=>level.object)
+   const wood=near.getObjectByName('Ink bark'),distant=far.getObjectByName('Ink bark')
+   const where=lod.position.toArray().join(',')
+   for(const key of ['position','normal','uv','color']){
+     const shared=wood.geometry.getAttribute(key)
+     if(!shared||shared!==distant.geometry.getAttribute(key))throw Error('Pine '+key+' at '+where)
+   }
+   const crown=near.getObjectByName('Needles'),leaves=far.getObjectByName('Needles')
+   if(crown.geometry!==leaves.geometry||!crown.matrixWorld.equals(leaves.matrixWorld)||
+      !wood.matrixWorld.equals(distant.matrixWorld)||distant.geometry.index.count>=wood.geometry.index.count)
+     throw Error('Pine shape or detail at '+where)
+   for(const distance of [18,16,13,16,18]){
+     lod.getWorldPosition(camera.position)
+     camera.position.z+=distance
+     camera.updateMatrixWorld()
+     lod.update(camera)
+     if(lod.getCurrentLevel()!==(distance>=17?1:0))throw Error('Pine return walk at '+where)
+   }
+   pines++
+ })
+ return {clear,bank,open,pines}
 }
 async function main(){
  const mobile=!!process.env.MOBILE,out=path.resolve(process.argv[2]||'game/dist/checks')
@@ -147,7 +173,7 @@ async function main(){
   await until('break',1.25);const ruins=await shot('ruins')
   assert.equal(ruins.broken,1);assert.equal(ruins.music.playing,false)
   await until('trail',.2);const song=await shot('song');assert.ok(song.music.playing)
-  if(!mobile)assert.deepEqual(await page.evaluate(checkPass),{clear:true,bank:true,open:true},'Pavilion skyline and pine turn')
+  assert.deepEqual(await page.evaluate(checkPass),{clear:true,bank:true,open:true,pines:16},'Pavilion skyline and pine turn')
   await page.evaluate(()=>review.demo(true))
   const armyBeats=['spearGuard','pull','groundPunch']
   for(const [phase,cues] of Object.entries({

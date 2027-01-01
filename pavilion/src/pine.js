@@ -137,7 +137,31 @@ function paints(){
   return shared;
 }
 
+// Pines below the cliff are always distant. On the path a player can
+// revisit either side of a detail boundary, so build each tree only once.
 export function pine(seed=1,clinging=false,distant=false){
+  return buildPine(seed,clinging,distant);
+}
+
+export function trailPine(seed){
+  const branches=[];
+  const near=buildPine(seed,false,false,branches);
+  const bark=near.getObjectByName('Ink bark').clone();
+  const reduced=new THREE.BufferGeometry();
+  for(const [name,attribute] of Object.entries(bark.geometry.attributes)){
+    reduced.setAttribute(name,attribute);
+  }
+  reduced.setIndex(branches);
+  bark.geometry=reduced;
+  const far=new THREE.Group();
+  far.name=near.name;
+  far.add(bark,near.getObjectByName('Needles').clone());
+  // At the same camera position the visible detail is independent of
+  // approach direction. Only the fine shoots and ink outline drop out.
+  return new THREE.LOD().addLevel(near,0).addLevel(far,17);
+}
+
+function buildPine(seed,clinging,distant,branches=null){
   const group=new THREE.Group();
   group.name='Old pine';
   const r=randomFor(seed),s=()=>r()*2-1;
@@ -167,7 +191,7 @@ export function pine(seed=1,clinging=false,distant=false){
     const path=points.map(p=>new V(p[0],p[1],p[2]));
     let side=new V(0,0,1),length=r()*2;
     const offset=r();
-    const base=v.length/3;
+    const base=v.length/3,firstIndex=idx.length;
     for(let i=0;i<path.length;i++){
       const p=path[i],radius=points[i][3];
       const dir=path[Math.min(i+1,path.length-1)].clone().sub(path[Math.max(i-1,0)]).normalize();
@@ -200,6 +224,7 @@ export function pine(seed=1,clinging=false,distant=false){
       const e=base+(n+1)*(path.length-1);
       idx.push(base,base+j+1,base+j,e,e+j,e+j+1);
     }
+    if(branches)for(let i=firstIndex;i<idx.length;i++)branches.push(idx[i]);
   }
 
   // Fold the needle cards around each shoot, including an upward-facing

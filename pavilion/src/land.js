@@ -15,7 +15,7 @@ import soilURL from '../assets/earth.webp';
 import {lane, height} from './route.js';
 import {wildflowers} from './undergrowth.js';
 import {surface,groundWash} from './wash.js';
-import {pine} from './pine.js';
+import {pine,trailPine} from './pine.js';
 import {terraceSkirt} from './escarpment.js';
 import {lowerBend} from './descent.js';
 import {stoneRelief} from './relief.js';
@@ -63,11 +63,20 @@ export async function terrain(scene,clock,textures={}){
   scene.add(upper);
   let root=scene;
   let crags=new Batch(),paving=new Batch(),earth=new Batch(),leaves=new Batch(), tufts=new Batch();
-  const trees=[],colliders=[],groves=new Map();
+  const trees=[],trailTrees=[],colliders=[],groves=new Map();
   const herb=randomStream(82),brush=wildflowers(herb);
   const relief=stoneRelief();
   function plant(x,n,z,size,angle,variant=0){
     const below=z< -2.9;
+    if(!below&&n>=8&&variant!==2){
+      trailTrees[variant]??=trailPine(34+variant*118);
+      const lod=trailTrees[variant].clone();
+      lod.position.set(x,z,-n);lod.rotation.y=angle;lod.scale.setScalar(size);
+      root.add(lod);
+      // The camera always tests the same full-resolution wood.
+      colliders.push(lod.levels[0].object.getObjectByName('Ink bark'));
+      return;
+    }
     const key=variant+(below?3:0);
     if(!trees[key])trees[key]=variant===2?pine(34,true):pine(34+variant*118,false,below);
     if(below){
@@ -82,22 +91,8 @@ export async function terrain(scene,clock,textures={}){
     }
     const tree=trees[key].clone();
     tree.position.set(x,z,-n);tree.rotation.y=angle;tree.scale.setScalar(size);
-    if(n>=8&&variant!==2){
-      // Both levels share the same model origin. Keep the full trunk for
-      // camera obstruction; only the rendered twigs and outline change.
-      const lod=new T.LOD();
-      lod.position.copy(tree.position);tree.position.set(0,0,0);
-      lod.addLevel(tree,0);
-      trees[key+3]??=pine(34+variant*118,false,true);
-      const distant=trees[key+3].clone();
-      distant.rotation.copy(tree.rotation);distant.scale.copy(tree.scale);
-      lod.addLevel(distant,17,.14);
-      root.add(lod);
-      colliders.push(tree.getObjectByName('Ink bark'));
-    }else{
-      if(size<.52)tree.traverse(o=>o.castShadow=false);
-      root.add(tree);
-    }
+    if(size<.52)tree.traverse(o=>o.castShadow=false);
+    root.add(tree);
   }
   function addGroves(){
     for(const {source,matrices} of groves.values())for(const part of source.children){
