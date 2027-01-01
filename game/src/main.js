@@ -91,7 +91,7 @@ function onSurface(a){
 function castModel(kind,n,key){
  let model=pots.get(key)
  if(!model){
-  model=createActor(kind,n);scene.add(model.root);model.shadow=softShadow()
+  model=createActor(kind,n,hero);scene.add(model.root);model.shadow=softShadow()
   model.root.visible=model.shadow.visible=false
   pots.set(key,model)
  }
@@ -323,7 +323,7 @@ function hud(){
  if(auto)hint=p!=='awaken'&&playing&&!['final','gate','ascent'].includes(p)&&t<1.7?(coarse?'轻触画面接手':'按拳键接手'):''
  if(p==='awaken'){
    if(t>=3.75&&t<5.31)line='连你也敢取笑俺！'
-   if(t>=5.3&&!s.braced)hint=coarse?'按「蹬」架开劈刀':'按 K　架开劈刀'
+   if(t>=5.3&&!s.braced)hint=coarse?'按「蹬」架开来剑':'按 K　架开来剑'
  }
  if(p==='accuse'&&t>.03)line='是你这厮！'
  if(p==='final'&&h.action==='raise'){

@@ -1,3 +1,4 @@
+import {markSkin} from './flower.js';
 import * as T from 'three';
 
 // Local space follows the GLB: Y up, +Z forward, +X is the actor's left.
@@ -144,8 +145,12 @@ const swingImpact = at({hip:[-.026,.778,.092],belt:[-29,2,4],chest:[-41,15,8],he
   R:[-.445,1.073,.099],L:[.047,1.479,1.038],LE:[1,-.16,-.29],LC:[-14,0,9],grip:[.29,1]});
 const swingThrough = at({hip:[-.068,.744,.067],belt:[-31,4,6],chest:[-59,19,12],head:[-6,7,4],
   R:[-.391,.958,-.105],L:[-.393,1.331,.719],LE:[1,-.39,-.3],LC:[-14,0,7],grip:[.37,1]});
-function swing(u,charge) {
-  const start = sample(wind, charge);
+function swingLoad(charge,fromStraight) {
+  const pose=sample(wind,charge);
+  return fromStraight ? mix(comboAnchors.punch,pose,ease(0,.305,charge)) : pose;
+}
+function swing(u,charge,fromStraight) {
+  const start = swingLoad(charge,fromStraight);
   if (u<.31) {
     // Release always moves forward immediately, even partway through a lift.
     const t=u/.31, out=mix(start,swingImpact,t*(1.58-.58*t));
@@ -166,8 +171,12 @@ function swing(u,charge) {
 const chamber=at({hip:[.012,.787,.046],belt:[-13,1,2],chest:[-25,6,5],head:[-2,2,-2],
   r:[-.265,.11,-.15],l:[.23,.11,.235],R:[-.46,1.095,.134],L:[.355,1.28,.641],
   grip:[.81,.31]});
+const hookSettle=at({hip:[-.061,.764,.061],belt:[-20,3,4],chest:[-39,14,8],head:[-6,6,2],
+  R:[-.453,1.021,.051],L:[-.262,1.315,.68],LE:[1,-.34,-.41],grip:[.63,.98]});
 const stampLoad=[
-  [0,relaxed],
+  [0,hookSettle],
+  [.13,at({hip:[-.106,.721,.021],belt:[-18,5,4],chest:[-31,16,8],head:[-1,5,-1],
+    R:[-.492,1.034,.088],L:[.048,1.242,.683],LE:[1,-.46,-.42],grip:[.7,.75]})],
   [.23,at({hip:[-.112,.755,-.048],belt:[-13,3,2],chest:[-24,11,7],head:[-2,4,-2],
     R:[-.521,1.105,.145],L:[.429,1.3,.617],l:[.245,.19,.232],lf:[2,8,0],grip:[.6,.28]})],
   [.64,at({hip:[-.19,.812,-.073],belt:[-17,0,5],chest:[-20,0,1],head:[0,8,-3],
@@ -183,7 +192,9 @@ const sunk=at({...stomp,hip:[.042,.614,.121],belt:[-17,8,-3],chest:[-31,24,-4],h
 function stamp(u,charge) {
   const load=sample(stampLoad,charge), heavy=charge>=.235;
   const keys=[[0,load]];
-  if(!heavy) keys.push([.205,sample(stampLoad,.5)]);
+  if(!heavy) {
+    keys.push([.092,sample(stampLoad,.148+charge*.8)],[.205,sample(stampLoad,.5)]);
+  }
   else keys.push([.22,{...mix(load,stomp,.26),l:[.187,.11+(load.l[1]-.11)*.73,.385]}]);
   keys.push([.41,stomp],[.535,mix(stomp,sunk,heavy?1:.57)],
     [.76,{...chamber,hip:[.041,.707,.084],r:[-.254,.215,-.188],rf:[-8,19,0]}],[1,chamber]);
@@ -209,14 +220,58 @@ function drive(u,charge) {
   const thrust=mix(penetrate,follow,loaded?.62:.05);
   return sample([
     [0,sample(driveLoad,charge)],
+    // The rear leg starts the drive. Keep the hand by the ribs while the
+    // belt turns past the shoulders, then send the elbow down the line.
+    [.062,mix(
+      at({...chamber,hip:[-.027,.729,.022],belt:[-4,2,0],chest:[-28,9,7],
+        R:[-.473,1.066,.132],L:[.299,1.307,.68],grip:[.97,.26]}),
+      at({...chamber,hip:[-.083,.664,-.047],belt:[-6,3,1],chest:[-38,10,9],
+        R:[-.49,1.053,-.082],L:[.19,1.316,.736],grip:[1,.18]}),charge)],
     [.135,at({...chamber,hip:[-.012,.703,.019],belt:[11,3,-2],chest:[-12,13,5],head:[0,3,-3],
       R:[-.395,1.183,.369],L:[.311,1.229,.54],RE:[-.88,-.78,-.52],grip:[1,.31]})],
+    [.229,at({...chamber,hip:[.057,.707,.114],belt:[24,4,-3],chest:[11,14,1],head:[1,4,-2],
+      R:[-.241,1.269,.664],L:[.415,1.159,.318],RC:[9,0,2],RE:[-.74,-1,-.27],
+      grip:[1,.38]})],
     [.35,thrust],[loaded?.535:.466,loaded?follow:mix(penetrate,follow,.47)],
     [.723,at({hip:[.06,.736,.098],belt:[14,3,-2],chest:[25,11,-4],head:[3,3,0],
       R:[-.175,1.28,.811],L:[.471,1.039,.258],grip:[.89,.32]})],
     [1,relaxed]
   ],u);
 }
+
+// Link fighting strokes at the recovered guard. The lesson itself freezes at contact.
+const comboAnchors = {
+  punch:at({hip:[.035,.814,.058],belt:[8,2,-2],chest:[12,8,-4],head:[-3,1,-1],
+    R:[-.236,1.258,.636],L:[.596,1.176,.094],grip:[.94,.69],l:[.26,.11,.23]}),
+  hook:hookSettle
+};
+
+// Recover into the *next* stroke. Let the right fist lead the returning
+// elbow, then keep the left arm across the body as the right leg loads.
+// The loose mountain stance and the officer's guard still own idle.
+const recoverStraight = [
+  [.5,at({...comboAnchors.punch,hip:[.079,.747,.114],belt:[19,2,-3],chest:[36,18,-5],
+    R:[.004,1.346,1.114],L:[.535,1.047,.09],RC:[12,0,2],grip:[1,.41]})],
+  [.704,at({...comboAnchors.punch,hip:[.054,.753,.084],belt:[9,2,-2],chest:[19,13,-7],
+    R:[-.143,1.314,.753],L:[.604,1.106,.037],RE:[-.99,-.62,-.63],grip:[.96,.55]})],
+  [1,comboAnchors.punch]
+];
+const recoverHook = [
+  [.465,at({...comboAnchors.hook,hip:[-.073,.751,.049],belt:[-28,4,5],chest:[-52,16,12],
+    R:[-.475,1.129,.033],L:[-.313,1.429,.658],LE:[1,-.11,-.29],grip:[.67,1]})],
+  [.678,at({...comboAnchors.hook,hip:[-.107,.722,.014],belt:[-22,5,4],chest:[-42,17,9],
+    R:[-.503,1.052,.018],L:[-.214,1.192,.614],LE:[1,-.48,-.43],grip:[.71,.91]})],
+  [1,comboAnchors.hook]
+];
+// Let the left elbow travel outside instead of dropping both hands
+// between the two punches. The last third belongs to the original clip.
+const drawHook = [
+  [0,comboAnchors.punch],
+  [.13,at({...comboAnchors.punch,hip:[.079,.766,.05],belt:[9,3,-4],chest:[18,11,-10],
+    R:[-.139,1.364,.639],L:[.671,1.132,.108],LE:[1,-.32,-1],grip:[.79,.83]})],
+  [.23,at({...comboAnchors.punch,hip:[.074,.716,.084],belt:[-5,2,-2],chest:[14,15,-11],
+    R:[-.191,1.342,.582],L:[.806,1.164,.366],LE:[1,-.14,-.76],grip:[.69,1]})]
+];
 
 // One contact per actual finishing blow. Local +X is Lu Zhishen's left;
 // his right sole hits the near shin, his left stamps the other instep.
@@ -934,26 +989,74 @@ function poseSolver(b, clips) {
   }
   // The gameplay controller advances on a hit but can be blocked by an
   // opponent. Use actual travel to weight the lead step and rear heel roll.
-  function step(kind,u,travel) {
-    if (travel<=0) return;
+  const ankle=new T.Vector3(),offset=new T.Vector3(),toe=new T.Vector3(0,-.11,.223)
+  function step(kind,u,travel,landed,pivot) {
     const hip=b.Hips, q=hip.quaternion;
     const k=ease(0,.15,travel);
-    const plant=kind==='swing'?.30:kind==='drive'?.255:.375;
-    const following=kind==='hook'||kind==='drive';
-    const lead=clamp(u/plant), tail=ease(following?plant:plant-.13,.82,u);
-    const pull=Math.min(travel,.31)*(1-tail);
-    const roll=k*Math.sin(Math.PI*clamp((u-.025)/.715));
+    const plant=plantTime[kind];
+    const lead=clamp(u/plant),tail=ease(plant-.028,.82,u);
+    // Land just as the fist reaches the opponent. The root is still
+    // accelerating on the long fourth step. Pass the hips OVER the ankle
+    // and track the actual displacement in case another actor blocks it.
+    const reach=kind==='drive'?.286:kind==='swing'?.239:.146;
+    const stop=landed??travel;
+    const stride=kind==='drive'?.75:kind==='swing'?.58:.43;
+    const front=.16+reach*clamp(stop/stride)*ease(0,plant,u)
+      -Math.min(reach+.052,Math.max(0,travel-stop));
+    const roll=k*Math.sin(Math.PI*clamp(u/.79));
     const yaw=kind==='swing'?2:3;
     for (const {i,leg,s} of sides) {
       const origin=b['Thigh'+s].position.clone().applyQuaternion(q).add(hip.position);
-      const pitch=i?0:26*roll;
-      const push=i?.11*k*Math.sin(Math.PI*lead):.15*Math.sin(Math.PI*tail);
-      const y=!i&&following ? push+.11*Math.cos(pitch*rad)+.225*Math.sin(pitch*rad)
-        : .11+push+(i?0:.105*roll);
-      const z=i?.16+.13*k*(1-ease(plant,.64,u)):-.13-pull;
+      const pitch=i?0:31*roll, a=pitch*rad;
+      const push=i?.116*k*Math.sin(Math.PI*lead):.121*k*Math.sin(Math.PI*tail);
+      const y=push+.11*Math.cos(a)+.223*Math.sin(a);
+      const z=i?front:-.13-Math.min(travel,kind==='drive'?.34:.376)*(1-tail)
+        +.223*(1-Math.cos(a))+.11*Math.sin(a);
       const target=new T.Vector3(i?.26:-.26,y,z);
-      leg(q,target.sub(origin),vec([i?.37:-.44,0,1]),rot([i?yaw:-9,pitch,0]));
+      let shoe=rot([i?yaw:-9,pitch,0])
+      if(pivot){
+        // Plant in the paving plane, not relative to the moving belt. After a
+        // side contact the rear foot follows the body while the lead foot stays.
+        if(i && landed!==null){
+          if(!pivot.front){
+            pivot.front=target.clone().applyQuaternion(pivot.q).add(pivot.pos)
+            pivot.heading=pivot.yaw
+          }
+          ankle.copy(pivot.front).sub(pivot.pos).applyQuaternion(pivot.inv)
+          ankle.y=target.y
+          offset.copy(ankle).sub(target).clampLength(0,.145)
+          target.add(offset)
+          const twist=Math.atan2(Math.sin(pivot.heading-pivot.yaw),Math.cos(pivot.heading-pivot.yaw))
+          shoe=rot([yaw+T.MathUtils.clamp(twist,-.28,.28)/rad,pitch,0])
+        }else if(!i){
+          // During the push the rear heel rolls around the ball of the foot.
+          // Release progressively before the carrying step. A turn then
+          // rotates the sole about its toes instead of skating the entire foot.
+          ankle.copy(pivot.back).sub(pivot.pos).applyQuaternion(pivot.inv)
+          ankle.sub(offset.copy(toe).applyQuaternion(shoe))
+          ankle.y=target.y
+          const hold=(1-ease(.26,.47,travel))*(1-ease(plant-.025,plant+.137,u))
+          target.addScaledVector(offset.copy(ankle).sub(target).clampLength(0,.145),hold)
+        }
+      }
+      leg(q,target.sub(origin),vec([i?.37:-.44,0,1]),shoe);
     }
+  }
+  // During the short transition out of a planted stance, mixing the
+  // angles of the thigh and shin can drag a shoe even with a fixed goal.
+  // Re-solve just that leg, keeping the blended heel lift and knee plane.
+  function settlePush(pin){
+    const q=b.Hips.quaternion
+    const thigh=q.clone().multiply(b.ThighR.quaternion)
+    const joint=b.ShinR.position.clone().applyQuaternion(thigh)
+    const shin=thigh.multiply(b.ShinR.quaternion)
+    const delta=b.FootR.position.clone().applyQuaternion(shin).add(joint)
+    const shoe=shin.multiply(b.FootR.quaternion)
+    pin.sub(toe.clone().applyQuaternion(shoe))
+      .sub(b.Hips.position).sub(b.ThighR.position.clone().applyQuaternion(q))
+    pin.y=delta.y
+    delta.add(pin.sub(delta).clampLength(0,.096))
+    sides[0].leg(q,delta,joint,shoe)
   }
   // He rises astride a round stool. Carry the trailing ankle around its
   // outer edge during the turn, then resume the unmodified walking cycle.
@@ -966,7 +1069,7 @@ function poseSolver(b, clips) {
     sides[0].leg(q,target.sub(start),vec([-.62,0,1]),rot([-13+6*s,0,0]));
     joints.forEach((joint,i)=>joint.quaternion.slerp(raw[i],free));
   }
-  return {solve,step,openHand,finishHands,clearSeat};
+  return {solve,step,openHand,finishHands,clearSeat,settlePush};
 }
 
 // Keep the gripping forearm in Lu Zhishen's downward view. Reuse the
@@ -984,6 +1087,7 @@ function grippingArm(mesh) {
   return firstPerson=>{mesh.geometry=firstPerson?arm:full;};
 }
 
+const plantTime={punch:.4,hook:.38,drive:.35,swing:.31};
 export function createHero(gltf) {
   const root = new T.Group();
   root.name='鲁智深';
@@ -993,6 +1097,7 @@ export function createHero(gltf) {
   model.traverse(o=>{
     if(o.isBone) bones[o.name]=o;
     if(o.isSkinnedMesh) {
+      markSkin(o);
       shapeHands(o);
       armViews.push(grippingArm(o));
       o.frustumCulled=false;
@@ -1002,7 +1107,7 @@ export function createHero(gltf) {
   });
   const b=bones, clips=Object.fromEntries(gltf.animations.map(c=>[c.name,c]));
   const mixer=new T.AnimationMixer(model);
-  const {solve,step,openHand,finishHands,clearSeat}=poseSolver(b,clips);
+  const {solve,step,openHand,finishHands,clearSeat,settlePush}=poseSolver(b,clips);
   let current, previous='', oldWar=false, gait=0, time=0, facing='', faceTime=0;
   let lastCharge=0, release=0, raised=loaded, lastLift=0, blend=1, blendDuration=.1;
   const startPosition=new T.Vector3();
@@ -1021,7 +1126,8 @@ export function createHero(gltf) {
     b.Jar.position.fromArray(potDown).applyQuaternion(b.Jar.quaternion).add(b.Seat.position);
     b.Jar.scale.setScalar(1);
   }
-  let stampAt=null,braceAt=null,missAt=null,ramOrigin=0;
+  let kickToe=null,kickLoaded=false,braceYaw=0;
+  let pivot=null,leadAt=null,stampAt=null,braceAt=null,missAt=null,kickLand=null,ramOrigin=0;
   let paceX=0,paceZ=0,footfall=null;
   const joints=Object.values(b).filter(j=>!['Jar','Staff','Seat'].includes(j.name));
   const snapshot=()=>joints.map(j=>({q:j.quaternion.clone(),p:j.position.clone(),s:j.scale.clone()}));
@@ -1092,6 +1198,7 @@ export function createHero(gltf) {
     const action=hold?.kind??h.action??'idle';
     const u=hold?.pose??h.lessonPose??clamp(t/Math.max(.001,duration));
     const charge=clamp(hold?.charge??h.charge??0);
+    let finishPivot=0;
     const trail=h.trail && (action==='walk'||action==='idle');
     const moving=action==='walk'||action==='charge'||(action==='guard'&&duration<1&&!h.parry);
     const distance=Math.hypot(h.x-root.position.x,h.z-root.position.z);
@@ -1122,6 +1229,9 @@ export function createHero(gltf) {
       walking={...stridePose(h,gait,paceX,paceZ),trail:true};
       footfall=gait<1?'right':'left';
     }else paceX=paceZ=0;
+    // Sample the preceding stance before the controller advances or turns the root.
+    const lastToe=action!==previous&&previous&&(plantTime[action]||action==='kick')&&!h.practicing&&!h.finish
+      ?b.FootR.localToWorld(vec([0,-.11,.223])):null
     if (action!==previous) startPosition.copy(root.position);
     root.position.set(h.x,h.y,h.z);
     root.rotation.y=h.yaw;
@@ -1130,13 +1240,38 @@ export function createHero(gltf) {
     faceTime+=dt;
     const lowered=action==='raise' && previous===action && u<lastLift-.03;
     if(previous!==action || oldWar!==war || lowered) {
+      leadAt=null;pivot=null;
+      if(plantTime[action]&&!h.practicing&&!h.finish){
+        const rear=vec([0,-.11,.223]).applyQuaternion(rot([-9,0,0])).add(vec([-.26,.11,-.13]))
+        rear.applyQuaternion(root.quaternion).add(startPosition)
+        if(lastToe && Math.abs(lastToe.y-rear.y)<.045){
+          lastToe.y=rear.y
+          rear.add(lastToe.sub(rear).clampLength(0,.095))
+        }
+        pivot={back:rear,
+          q:root.quaternion,inv:new T.Quaternion(),pos:root.position,front:null}
+      }
       copyPose(from);
       trailFrom=trailFrame;
       leaving=previous==='drink' && action==='walk';
       if(leaving) gait=0;
       if(action==='swing') release=previous==='charge'?lastCharge:charge;
       if(action==='stamp') stampAt=null;
-      if(action==='kick') braceAt=missAt=null;
+      if(action==='kick'){
+        braceAt=missAt=kickLand=kickToe=null;
+        kickLoaded=false;
+        if(!h.practicing&&!h.finish){
+          // Start from the actual load-bearing toes. Limit the correction
+          // when the previous stance was airborne or facing away.
+          kickToe=vec([0,-.11,.223]).applyQuaternion(rot([-8,0,0]))
+            .add(vec([-.26,.11,-.13])).applyQuaternion(root.quaternion).add(startPosition)
+          if(lastToe&&Math.abs(lastToe.y-kickToe.y)<.045){
+            lastToe.y=kickToe.y
+            kickLoaded=lastToe.distanceTo(kickToe)<=.105
+            kickToe.add(lastToe.sub(kickToe).clampLength(0,.105))
+          }
+        }
+      }
       if(action==='ram') ramOrigin=h.x;
       if(action==='slam' && previous!=='raise') raised=cocked[(h.round||1)-1];
       blendDuration=({walk:.13,idle:war?.2:.16,guard:.083,charge:.056,kick:.078,
@@ -1190,13 +1325,29 @@ export function createHero(gltf) {
         solve(ramPose(t,ramOrigin-h.x),true);
         break;
       case 'punch':
-        play('Straight',remap(u,.4,.423,1.041));
-        step(action,u,root.position.distanceTo(startPosition));
+      case 'hook': {
+        const hook=action==='hook';
+        if(hook)play('Hook',remap(u,.38,.469,1.009));
+        else play('Straight',remap(u,.4,.423,1.041));
+        if(!hook){
+          // Sit into the back leg. The shoulder lags the turning belt,
+          // slides forward and drops back into the original impact pose.
+          const coil=ease(.018,.159,u)*(1-ease(.206,.322,u));
+          const send=ease(.208,.304,u)*(1-ease(.304,.395,u));
+          b.Hips.position.y-=.036*coil;
+          b.Spine.rotation.y-=.095*coil;
+          b.Neck.rotation.y+=.095*coil;
+          b.ClavicleR.rotation.z+=.138*coil;
+          b.ClavicleR.rotation.y+=.122*send;
+        }
+        const drawing=hook&&u<.32;
+        const w=drawing?1-ease(.158,.32,u):ease(hook?.456:.483,.727,u);
+        if(w>0){
+          solve(sample(drawing?drawHook:hook?recoverHook:recoverStraight,u));
+          if(w<1)applyPose(base,1-w);
+        }
         break;
-      case 'hook':
-        play('Hook',remap(u,.38,.469,1.009));
-        step(action,u,root.position.distanceTo(startPosition));
-        break;
+      }
       case 'stamp': {
         play('Idle',0);
         const pose=stamp(u,charge);
@@ -1217,7 +1368,6 @@ export function createHero(gltf) {
       case 'drive':
         play('Straight',remap(u,.35,.423,1.041));
         solve(drive(u,charge));
-        step(action,u,root.position.distanceTo(startPosition));
         break;
       case 'postCharge':
       case 'smash': {
@@ -1240,13 +1390,12 @@ export function createHero(gltf) {
           break;
         }
         play('Idle',0);
-        solve(sample(h.combo===3?driveLoad:wind,charge));
+        solve(h.combo===3?sample(driveLoad,charge):swingLoad(charge,h.combo===1));
         if(walking)movingLegs(walking);
         break;
       case 'swing':
         play('Hook',remap(u,.31,.469,1.009));
-        solve(swing(u,release));
-        step(action,u,root.position.distanceTo(startPosition));
+        solve(swing(u,release,h.combo===1));
         break;
       case 'kick': {
         play('Idle',0);
@@ -1257,7 +1406,16 @@ export function createHero(gltf) {
         const step=ease(.024,.262,u),free=missed?ease(.573,.775,t):ease(.776,.953,u);
         const reach=ease(0,.31,root.position.distanceTo(startPosition));
         const anchor=vec([.26,.11,.16+.161*step*reach]);
-        if(u>=.262&&!braceAt)braceAt=root.localToWorld(anchor.clone());
+        if(u>=.262&&!braceAt){
+          braceAt=root.localToWorld(anchor.clone());
+          braceYaw=h.yaw
+        }
+        // Keep the supporting shoe facing along its landing direction.
+        // Let the hips continue turning toward the crossing attacker.
+        const twist=braceYaw-h.yaw
+        const turn=braceAt&&kickToe?T.MathUtils.clamp(Math.atan2(Math.sin(twist),Math.cos(twist)),-.40,.40):0
+        if(h.finish)finishPivot=turn*(1-ease(0,.16,h.finish.t))
+        else if(turn)pose.lf=[pose.lf[0]+turn/rad*(1-free),pose.lf[1],pose.lf[2]]
         if(braceAt)anchor.copy(root.worldToLocal(braceAt.clone()));
         anchor.x=T.MathUtils.clamp(anchor.x,.122,.393);
         anchor.z=T.MathUtils.clamp(anchor.z,-.29,.34);
@@ -1268,12 +1426,52 @@ export function createHero(gltf) {
         if(u<.345){
           const tilt=31*ease(.031,.213,u),a=tilt*rad;
           const lift=ease(.211,.345,u);
-          const push=Math.min(.36,root.position.distanceTo(startPosition));
+          const travel=root.position.distanceTo(startPosition),push=Math.min(.36,travel);
           const plantar=vec([-.25,.11*Math.cos(a)+.226*Math.sin(a)-.004,
             -.13-push+.223*(1-Math.cos(a))+.11*Math.sin(a)]);
-          pose.r=plantar.lerp(vec(pose.r),lift).toArray();
           pose.rf=[pose.rf[0],tilt+(pose.rf[1]-tilt)*lift,pose.rf[2]];
+          if(kickToe&&!h.practicing&&!h.finish){
+            const pin=root.worldToLocal(kickToe.clone())
+              .sub(vec([0,-.11,.223]).applyQuaternion(rot(pose.rf)))
+            pin.y=plantar.y
+            const hold=1-ease(.368,.54,travel)
+            plantar.addScaledVector(pin.sub(plantar).clampLength(0,.179),hold)
+          }
+          pose.r=plantar.lerp(vec(pose.r),lift).toArray();
         }
+        // Let the returning heel take the weight before freeing the other
+        // foot. Keep the rear toes on the stone, then take one short step
+        // directly to the closing stance. Do not sweep a flat sole forwards
+        // through the chamber key and pull it back again.
+        if(u>.703&&!h.miss&&!h.practicing&&!h.finish&&braceAt){
+          const catchUp=ease(.855,.997,u)
+          const heel=ease(.726,.855,u)*(1-ease(.855,.977,u))
+          const pitch=16*heel,theta=pitch*rad
+          const rear=root.worldToLocal(braceAt.clone())
+          rear.x=T.MathUtils.clamp(rear.x,.122,.393)
+          rear.z=T.MathUtils.clamp(rear.z,-.29-.112*ease(.703,.846,u),.34)
+          rear.lerp(vec([.265,.11,-.098]),catchUp)
+          const roll=.223*(1-Math.cos(theta))+.11*Math.sin(theta)
+          const bearing=2*rad+turn*(1-catchUp)
+          rear.x+=Math.sin(bearing)*roll
+          rear.z+=Math.cos(bearing)*roll
+          rear.y=.11*Math.cos(theta)+.236*Math.sin(theta)+.071*Math.sin(Math.PI*catchUp)
+          pose.l=rear.toArray()
+          pose.lf=[bearing/rad,pitch,0]
+
+          // Set down slightly nearer the hip so that the last part of
+          // the advance passes over the shoe, without a slide backwards.
+          const rest=.24+.93*.33*(1-ease(.47,1,Math.max(.855,u)))*reach
+          if(u<.855){
+            pose.r=[pose.r[0],pose.r[1],pose.r[2]+(rest-.348)*ease(.703,.855,u)]
+          }else{
+            if(!kickLand)kickLand=root.localToWorld(vec([-.25,.11,rest]))
+            const front=root.worldToLocal(kickLand.clone())
+            pose.r=[T.MathUtils.clamp(front.x,-.35,-.15),.11,T.MathUtils.clamp(front.z,.086,.365)]
+            pose.rf=[2,0,0]
+          }
+        }
+
         if(missed&&t>=.575){
           if(!missAt)missAt=root.localToWorld(vec([-.216,.11,.403]));
           const right=root.worldToLocal(missAt.clone());
@@ -1330,6 +1528,12 @@ export function createHero(gltf) {
         b.Chest.rotation.x+=.012*Math.sin(time*2.25);
         b.Eyes.scale.y-=.94*Math.exp(-Math.pow(((time%3.89)-3.57)/.061,2));
     }
+    if(plantTime[action]){
+      const travel=root.position.distanceTo(startPosition);
+      if(leadAt===null&&u>=plantTime[action])leadAt=travel;
+      if(pivot){pivot.yaw=h.yaw;pivot.inv.copy(root.quaternion).invert()}
+      step(action,u,travel,leadAt,h.finish||h.practicing?null:pivot);
+    }
     if(trail) {
       const pose=trailPose(h,stride,action==='walk');
       trailFrame=trailFrom && blend<1 ? settleTrail(h,trailFrom,pose,ease(0,1,blend)) : pose;
@@ -1347,6 +1551,14 @@ export function createHero(gltf) {
         solve({...pose,l:[x,y+.247*Math.sin(Math.PI*hold),z]},true);
       } else solve(pose,true);
       if(hold<1) applyPose(strike,1-hold);
+    }
+    // Unwind the planted shoe around the vertical after the finishing
+    // pose has blended. This keeps the sole level and the striking leg
+    // on its authored mark throughout the cut to the hold.
+    if(finishPivot){
+      const parent=b.Hips.quaternion.clone().multiply(b.ThighL.quaternion).multiply(b.ShinL.quaternion)
+      const axis=vec([0,1,0]).applyQuaternion(parent.invert())
+      b.FootL.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis,finishPivot))
     }
     if(face==='search') {
       const f=faceTime;
@@ -1379,6 +1591,9 @@ export function createHero(gltf) {
     }
     finishHands();
     if(blend<1 && !trailFrom) applyPose(from,1-ease(0,1,blend));
+    if(action==='kick'&&kickLoaded&&blend<1&&u<.211&&!h.finish&&!h.practicing){
+      settlePush(root.worldToLocal(kickToe.clone()))
+    }
     if(leaving && t<.26) clearSeat(t);
     root.updateMatrixWorld(true);
     // Interpolating bent knees can temporarily straighten a supporting leg.

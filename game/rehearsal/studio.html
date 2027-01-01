@@ -1,0 +1,201 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>醉打山门 · 人物与身段</title>
+<style>
+*{box-sizing:border-box}body{margin:0;overflow:hidden;color:#32322c;background:#e8e1d1;font:15px/1.5 'Microsoft YaHei',sans-serif;--seal:#994532;--ink:#353d36}main{position:fixed;inset:0;background:radial-gradient(ellipse at 56% 38%,#fffbefa1 15%,transparent 68%),linear-gradient(165deg,#dadacd,#f4f0e4 52%,#cfc9b4)}
+canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+h1,h2{font-family:STKaiti,KaiTi,serif;font-weight:500;margin:0;line-height:1.24}header,aside,footer,article{position:absolute}header{left:4vw;top:4vh}header b{display:inline-block;vertical-align:middle;background:var(--seal);color:white;letter-spacing:2px;line-height:1.1;padding:5px;font:18px KaiTi,serif;margin-right:12px}h1{font-size:29px;letter-spacing:.09em}small{font-size:12px;color:#716954;letter-spacing:.1em}aside{left:4vw;top:16vh;max-height:min(64vh,calc(84vh - 145px));overflow:auto;scrollbar-width:thin;display:grid;row-gap:1px}button,select{font:inherit;border:0;background:none;cursor:pointer;min-height:35px;color:inherit;padding:4px 12px;border-radius:2px}aside button{min-height:clamp(28px,3.47vh,34px);line-height:1.3;text-align:left;padding-right:23px;letter-spacing:.05em}aside span{font:italic 13px Georgia;opacity:.65;margin-right:13px}button:hover,select:hover{background:#45352312}button[aria-pressed=true]{color:#fff6e6;background:var(--seal)}
+article{right:4vw;top:7vh;pointer-events:none;text-align:right;max-width:20vw}h2{font-size:clamp(26px,3.2vw,50px);margin-bottom:6px}p{font:17px/1.8 KaiTi,serif;letter-spacing:.02em}footer{bottom:3.5vh;width:min(92%,940px);left:50%;transform:translateX(-50%);background:#f9f5e8ed;border:1px solid #bdb49d;box-shadow:0 5px 36px #5742210a;padding:10px 16px 8px}
+.row{display:flex;align-items:center;gap:5px}.fill{flex:1}#bar{position:relative;display:flex;padding:0 7px;margin-top:6px}input{cursor:pointer;margin:0;width:100%;height:22px;accent-color:var(--seal)}#ticks{position:absolute;left:14px;right:14px;top:-4px}#ticks i{position:absolute;width:2px;height:5px;background:#a2482f}#time{font:13px Georgia;min-width:93px;text-align:right;font-variant-numeric:tabular-nums}#go{color:#fff;background:var(--ink);min-width:70px}#help{position:absolute;right:4vw;bottom:20vh}.row b{font-size:15px;letter-spacing:.06em}
+#mobile{display:none}#err{position:absolute;top:50%;text-align:center;width:100%;pointer-events:none}
+@media(max-width:800px),(max-height:570px){header{left:4%;top:3%}h1{font-size:20px}header b{font-size:14px;margin-right:6px}aside,#help,.cut,article p{display:none}article{right:4%;top:4%;max-width:40%}h2{font-size:23px}#mobile{display:inline-block;padding:3px 0;max-width:44vw}footer{padding:8px;bottom:2%;width:96%}.row{gap:1px}.row button,.row select{padding:3px 7px;font-size:13px}#time{font-size:12px;min-width:68px}#go{min-width:40px}.row b{font-size:13px}#action{display:none}}
+body.zhengFace aside,body.zhengFace #help{background:#f4efdeed}
+body.zhengFace #help{padding:4px 8px;color:#483f32}
+body.zhengFace aside{scroll-padding:3px}
+</style>
+<main><canvas id="view"></canvas><header><h1><b>醉打<br>山门</b>人物与身段</h1><select id="mobile" aria-label="选择角色"></select></header><aside></aside><article><h2></h2><small id="move"></small><p></p></article>
+<small id="help">拖动转身　滚轮推近　空格暂停</small><footer><div class="row"><button id="go">暂停</button><button id="prev" aria-label="上一帧">‹</button><button id="next" aria-label="下一帧">›</button><select id="rate" aria-label="速度"><option value=".25">¼ 速</option><option value=".5" selected>半速</option><option value="1">原速</option></select><b id="action"></b><div class="fill"></div><button id="cam">换面</button><button id="zoom">近看</button><button class="cut" id="home">复位</button><span id="time"></span></div><div id="bar"><div id="ticks"></div><input id="seek" type="range" step="1" min="0" value="0" aria-label="动作帧"></div></footer><div id="err">正在展开人物卷…</div></main>
+<script type="importmap">__MAP__</script><script type="application/json" id="glb">__B64__</script>
+<script type="module">
+import * as T from 'three'
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
+import {createHero} from 'app/hero.js'
+import {createActor} from 'app/cast.js'
+const $=id=>document.getElementById(id), V=T.Vector3
+const clips=[
+ ['鲁智深','花绣 · 四路连拳','右直引路，左摆收肘。踏步压胯，后脚蹬地送出右拳。','hero',0,3.74,'chain'],
+ ['鲁智深','抢步正蹬','先提膝，再把脚跟送出去。看支撑脚何时站稳。','hero',0,-1.38,'kick'],
+ ['鲁智深','踏地邀战','胸口让开，左手勾指，右拳留在腰下。','hero',0,-.56,'taunt'],
+ ['持剑金刚','青锋 · 斜劈','肩头先藏，剑锋走斜线。劈过腰际才煞住。','blue',0,.38,'cut'],
+ ['持伞金刚','宝伞 · 竖砸','沉身托伞，抬肘过顶。伞骨随落势舒开。','red',0,-1.12,'slam'],
+ ['巡山僧','长棍 · 迎头劈','举棍让出视线，跨步劈下，收肘把棍带回。','monk',0,-.74,'chop'],
+ ['援僧','长棍 · 横扫','蹲低半身，脚下扎住，转腰送棍。','monk',1,.38,'sweep'],
+ ['边军','长枪 · 平刺','尾手推，前手领。看枪尖沿哪条线送出。','soldier',0,-1.06,'thrust'],
+ ['鲁提辖','哨棒 · 横扫','腰背带动两手，扫过去再把棒从身侧收住。','luda',0,-.38,'sweep'],
+ ['鲁提辖','弃棒 · 空手','从持棒的武官身上，认出花和尚的拳架。','luda',0,-.93,'mirror'],
+ ['樵夫','负薪下山','左手提住肩绳，右手摆开。遇见鲁智深，侧身把柴捆往上送。','wood',0,.51,'walk'],
+ ['郑屠','肉铺掌柜','看方腮、短须和围裙。转到正面核对五官。','zheng',0,.42,'idle'],
+ ['智真长老','出殿','跨过门槛，垂目看过众僧，合掌抬眼望向鲁智深。','elder',0,.32,'walk'],
+ ['鲁智深','转向 · 追步出拳','先看后脚蹬转，再看左脚落稳。横移时注意脚底有没有打滑。','hero',0,-1.09,'turn'],
+ ['僧兵','长棍 · 直捣','后手蓄在腰侧，前手引棍，抢步直捣。转到背面看腰带和下摆。','monk',2,-.95,'thrust'],
+ ['边军','长枪 · 过顶劈','中路先举枪，后手收近头盔，蹬地送肩，把枪头从身后劈下来。','soldier',1,-1.12,'overhead'],
+ ['郑屠','失色 · 受拳','从眨眼到倒抽一口气。第一拳后很快睁眼，第二拳后多缓一刻。拖到红线看表情，第三拳停在半空。','zheng',0,.013,'flinch']
+]
+const scene=new T.Scene(), camera=new T.PerspectiveCamera(33,1,.03,60)
+const renderer=new T.WebGLRenderer({canvas:$('view'),antialias:true,alpha:true,preserveDrawingBuffer:true})
+renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
+renderer.setPixelRatio(Math.min(1.7,devicePixelRatio))
+scene.add(new T.HemisphereLight(0xfff7eb,0xcfc9ba,1.69))
+const sun=new T.DirectionalLight(0xffead5,2.13);sun.position.set(-4,7,5);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024)
+Object.assign(sun.shadow.camera,{top:6,bottom:-6,left:-6,right:6,near:.5,far:24});sun.shadow.normalBias=.012;sun.shadow.bias=-.0003;scene.add(sun)
+const rim=new T.DirectionalLight(0xd7e6ff,1.45);rim.position.set(2,4,-4);scene.add(rim)
+const plane=new T.Mesh(new T.PlaneGeometry(40,40),new T.ShadowMaterial({color:0x463924,opacity:.19}))
+plane.receiveShadow=true;plane.rotation.x=-Math.PI/2;plane.position.y=-.006;scene.add(plane)
+const data=Uint8Array.from(atob($('glb').textContent),a=>a.charCodeAt(0))
+const hero=createHero(await new GLTFLoader().parseAsync(data.buffer,''))
+const cache=new Map([['hero0',hero]]), shots=[]
+const smooth=x=>T.MathUtils.smoothstep(x,0,1)
+const lerp=(a,b,u)=>a+(b-a)*u
+const heroDefs=[['punch',.44,.4,.63,'右直'],['hook',.43,.38,.56,'左摆'],['stamp',.49,.41,.69,'踏步'],['drive',.5,.35,1.08,'右冲']]
+let subject,frames,channel,angle,initAngle,pitch,zoom,height,focus,target,idx=0,play=true,f=0,dirty=true,close=false
+function record(k){
+ const [,name,,kind,n,,action]=clips[k],isHero=kind==='hero',isGod=['blue','red'].includes(kind)
+ const defs=action==='chain'||action==='turn'?heroDefs:action==='mirror'?heroDefs.map(([a],i)=>[a,[.5,.53,.58,.88][i],[.39,.4,.44,.47][i],0,heroDefs[i][4]]):
+ [[action,({kick:.68,taunt:3.15,cut:1.44,slam:1.68,walk:kind==='wood'?2.62:2.73,idle:2.37,sweep:1.42,chop:1.23,thrust:1.18})[action],({kick:.47,cut:.57,slam:.64,chop:.58,thrust:.58,sweep:.58})[action],action==='kick'?.93:0,name]]
+ const key=kind+n+(action==='flinch'?'-held':'')
+ if(!cache.has(key))cache.set(key,createActor(kind,n,hero))
+ const actor=cache.get(key),root=actor.root,nodes=[]
+ root.traverse(o=>nodes.push(o))
+ const list=[],marks=[]
+ function advance(a,label,save=true,dt=1/60){
+  actor.update({x:0,y:0,z:0,yaw:0,war:true,unarmed:action==='mirror',kind,id:key,...a},dt)
+  if(isHero)for(const id of ['Jar','Seat','Staff']){const item=root.getObjectByName(id);if(item)item.position.y=-30}
+  if(!save)return
+  const vals=[]
+  for(const o of nodes)vals.push(...o.position,...o.quaternion,...o.scale,...(o.morphTargetInfluences||[]))
+  list.push({vals:Float32Array.from(vals),label})
+ }
+ const neutral={action:'idle',duration:1,t:0}
+ for(let j=0;j<24;j++)advance({...neutral,t:j/60},name,false)
+ if(action==='flinch'){
+  // Replay only the face in the pose viewer. Keep the scene out of it.
+  const samples=__ZHENG__
+  let last=0
+  for(const [read,round,recoil,dt,phase] of samples){
+    if(round>last)marks.push(list.length)
+    last=round
+    const label=phase==='recognize'?(read<.79?'辨认':read<.955?'眨眼':'惊觉'):phase==='halt'?'拳停':round===2?'第二拳':round?'第一拳':'屏息'
+    advance({action:'held',duration:.8,t:.8,grabStrength:1,read,round,recoil},label,true,dt)
+  }
+  const collar=actor.root.getObjectByName('lapel')
+  if(collar)collar.visible=false
+  return {actor,list,marks,nodes}
+ }
+ if(kind==='wood'){
+  for(let i=0;i<157;i++){
+   const t=i/60,yielding=smooth((t-.51)/.74)*(1-smooth((t-1.43)/.85))
+   advance({action:'walk',t,duration:1,yielding},t<.62?'下山':t<1.62?'提绳让路':'错身')
+  }
+  return {actor,list,marks,nodes}
+ }
+ if(kind==='elder'){
+  for(let i=0;i<106;i++)advance({action:'walk',t:i/60,duration:1.76},'过门槛')
+  for(let i=0;i<91;i++)advance({action:'idle',t:i/60,duration:1.5},i<17?'垂目':'合掌抬眼')
+  return {actor,list,marks,nodes}
+ }
+ if(action==='overhead'){
+  const cfg={move:'chop',chop:true}
+  for(let i=0;i<72;i++){
+   const t=i/60
+   advance({...cfg,action:'ready',t,duration:1.19,lift:smooth((t-.62)/.57)},'举枪',i>=37)
+  }
+  marks.push(list.length+Math.round(60*1.35*.58))
+  for(let i=0;i<=81;i++){
+   const t=i/60,u=t/1.35
+   const z=1.48*(smooth((u-.24)/.34)-.48*smooth((u-.68)/.32))
+   advance({...cfg,action:'attack',t,z,duration:1.35,lunge:{advance:1.48},lift:1},u<.58?'跨步劈落':'收枪')
+  }
+  return {actor,list,marks,nodes}
+ }
+ let z=0,x=0,heading=0
+ for(const [move,d,hit,range,label] of defs){
+  if(hit)marks.push(list.length+Math.round(d*hit*60))
+  for(let i=0;i<Math.round(60*d);i++){
+   const t=i/60,u=t/d
+   const dz=range*(move==='kick'?.67*smooth(u/hit)+.33*smooth((u-hit)/(1-hit)):smooth(u/((hit||.35)+.19)))
+   const action=isHero||move==='walk'||move==='idle'?move:'attack'
+   if(clips[k][6]==='turn'){
+    const dir=move==='punch'?1:move==='hook'?-1:move==='drive'?1:0
+    const yaw=heading+dir*2.4*Math.min(hit,u)*d
+    if(i===Math.round(60*d)-1)heading=yaw
+   const prev=range*smooth((u-1/60/d)/(hit+.19))
+    const side=dir*.097*(smooth((u-hit)/.25)-smooth((u-1/60/d-hit)/.25))
+    x+=Math.sin(yaw)*(dz-prev)+Math.cos(yaw)*side
+    z+=Math.cos(yaw)*(dz-prev)-Math.sin(yaw)*side
+    advance({action,move,t,duration:d,x,z,yaw},label)
+   }else advance({action,move,t,duration:d,z:z+dz},label)
+  }
+  if(action!=="turn")z+=range
+ }
+ return {actor,list,marks,nodes}
+}
+function choose(k){
+ idx=k; f=0; dirty=true;document.body.classList.toggle('zhengFace',clips[k][6]==='flinch')
+ if(subject)scene.remove(subject.root)
+ const [title,name,desc,kind,n,rot]=clips[k]
+ const shot=shots[k]??=record(k)
+ subject=shot.actor;frames=shot.list;channel=shot.nodes;scene.add(subject.root)
+ const god=kind==='red'||kind==='blue'
+ height=god?3.58:clips[k][6]==='overhead'?2.59:kind==='hero'||kind==='luda'?2:1.8
+ target=god?1.93:height*.479; focus=kind==='hero'?1.49:height*.747
+ if(clips[k][6]==='flinch'){height=.405;target=.425;focus=.472}
+ initAngle=rot;reset()
+ document.querySelector('h2').textContent=title;$('move').textContent=name;document.querySelector('article p').textContent=desc
+ $('mobile').value=k
+ document.querySelectorAll('aside button').forEach((b,i)=>b.setAttribute('aria-pressed',i===k))
+ document.querySelector('aside button[aria-pressed=true]')?.scrollIntoView({block:'nearest'})
+ $('seek').max=frames.length-1
+ $('ticks').innerHTML=shot.marks.map(x=>'<i style="left:'+100*x/(frames.length-1)+'%"></i>').join('')
+}
+function render(){
+ const i=Math.floor(f)%frames.length,{vals,label}=frames[i]
+ let j=0
+ for(const o of channel){
+  o.position.fromArray(vals,j);o.quaternion.fromArray(vals,j+3);o.scale.fromArray(vals,j+7);j+=10
+  if(o.morphTargetInfluences)for(let m=0;m<o.morphTargetInfluences.length;m++)o.morphTargetInfluences[m]=vals[j++]
+ }
+ const kind=clips[idx][3],god=['blue','red'].includes(kind)
+ const targetPt=subject.root.position.clone().add(new V(0,close?focus:target,clips[idx][6]==='flinch'?(close?-.662:-.647):close?0:god?.39:kind==='soldier'?.51:.12))
+ const dist=height*(god?3.06:kind==='soldier'?3.17:2.61)*zoom*Math.max(1,Math.min(1.62,1.25/camera.aspect))
+ camera.position.copy(targetPt).add(new V(Math.sin(angle)*Math.cos(pitch),Math.sin(pitch),Math.cos(angle)*Math.cos(pitch)).multiplyScalar(dist))
+ camera.lookAt(targetPt);camera.setViewOffset(innerWidth,innerHeight,0,innerHeight*.038,innerWidth,innerHeight)
+ renderer.render(scene,camera)
+ $('seek').value=i;$('time').textContent=(i/60).toFixed(2)+' / '+((frames.length-1)/60).toFixed(2)
+ $('action').textContent=label
+}
+function reset(){angle=initAngle;pitch=clips[idx][6]==='flinch'?1.23:.105;zoom=1;close=false;$('zoom').textContent='近看';dirty=true}
+function resize(){camera.clearViewOffset();camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight,false);dirty=true}
+addEventListener('resize',resize);resize()
+clips.forEach(([a,b],i)=>{
+ const t=document.createElement('button');t.innerHTML='<span>'+String(i+1).padStart(2,'0')+'</span>'+a+' · '+b.split(' · ').pop()
+ t.onclick=()=>choose(i);document.querySelector('aside').append(t)
+ $('mobile').add(new Option(a+' · '+b,i))
+})
+$('mobile').onchange=e=>choose(+e.target.value)
+function toggle(b){play=b;$('go').textContent=play?'暂停':'播放';dirty=true}
+function set(frame){toggle(false);f=(frame+frames.length)%frames.length}
+$('seek').oninput=e=>set(+e.target.value)
+$('prev').onclick=()=>set(Math.floor(f)-1);$('next').onclick=()=>set(Math.floor(f)+1)
+$('go').onclick=()=>toggle(!play);$('home').onclick=reset
+$('zoom').onclick=()=>{close=!close;zoom=close?(clips[idx][6]==='flinch'?.52:.385):1;$('zoom').textContent=close?(clips[idx][6]==='flinch'?'退回':'全身'):'近看';dirty=true}
+$('cam').onclick=()=>{angle+=Math.PI;dirty=true}
+const canvas=$('view')
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId)}
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)){angle-=e.movementX*.012;pitch=T.MathUtils.clamp(pitch+e.movementY*.007,-.44,1.21);dirty=true}}
+canvas.onwheel=e=>{zoom=T.MathUtils.clamp(zoom*Math.exp(e.deltaY*.001),.25,2);dirty=true}
+addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')return
+ const b={ArrowLeft:'prev',ArrowRight:'next',Space:'go'}[e.code];if(b){e.preventDefault();$(b).click()}})
+choose(0);$('err').hidden=true
+let last=performance.now()
+function loop(t){if(play)f=(f+Math.max(0,Math.min(80,t-last))*.06*Number($('rate').value))%frames.length
+ last=t;if(play||dirty)render();dirty=false;requestAnimationFrame(loop)}
+requestAnimationFrame(loop)
+</script></html>
