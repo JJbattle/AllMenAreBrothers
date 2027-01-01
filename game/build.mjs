@@ -9,8 +9,20 @@ const local=path=>new URL(path,import.meta.url)
 const read=path=>readFileSync(local(path))
 const text=path=>read(path).toString()
 const uri=source=>'data:text/javascript;base64,'+Buffer.from(source).toString('base64')
-if(!existsSync(local('private/GreyRobe.glb'))||!existsSync(local('private/woodsong.mp3'))){
-  throw Error('缺少灰衣角色或山歌。请先用 npm run import-assets -- <灰衣版原始 HTML 路径> 导入。')
+const baseline=JSON.parse(text('baseline.json'))
+function privateAsset(name,key){
+  const path='private/'+name
+  const bytes=existsSync(local(path))&&read(path)
+  if(!bytes||createHash('sha256').update(bytes).digest('hex')!==baseline.assetSource[key]){
+    throw Error(path+' 缺失或版本不符。请先备份并移走旧文件，再从 '+baseline.assetSource.archive+' 解出的 index.html 导入素材。')
+  }
+  return bytes.toString('base64')
+}
+// Validate both inputs before replacing any previously playable file.
+const assets={
+  woodsong:'data:audio/mpeg;base64,'+privateAsset('woodsong.mp3','woodsong'),
+  scenery:'wutai-ink-c',
+  glb:privateAsset('GreyRobe.glb','glb')
 }
 const three=path=>text('node_modules/three/'+path)
 const core='app/node_modules/three/build/three.core.min.js'
@@ -40,18 +52,13 @@ for(const name of ['simulation','world','hero','impact','cast','fx','audio','dir
   }
   imports['app/'+name+'.js']=uri(result.outputFiles[0].contents)
 }
-const assets={
-  woodsong:'data:audio/mpeg;base64,'+read('private/woodsong.mp3').toString('base64'),
-  scenery:'wutai-ink-c',
-  glb:read('private/GreyRobe.glb').toString('base64')
-}
 // Keep the private host address with the local build inputs.
 const host=process.env.WUTAI_SITE_URL||(existsSync(local('private/site.txt'))&&text('private/site.txt').trim())
 if(!host)throw Error('请设置 WUTAI_SITE_URL 或在 game/private/site.txt 中填写站点根地址')
 const target=new URL(host)
 if(target.protocol!=='https:'||target.pathname!=='/'||target.username||target.password||target.search||target.hash)throw Error('请输入无参数的 HTTPS 站点根地址')
 const home=target.href
-const version=Number(process.argv.find(x=>x.startsWith('--version='))?.slice(10)??JSON.parse(text('baseline.json')).siteVersion)
+const version=Number(process.argv.find(x=>x.startsWith('--version='))?.slice(10)??baseline.siteVersion)
 if(!Number.isSafeInteger(version)||version<1)throw Error('Pass --version=<release number>')
 const page=text('shell.html').replace(/\r\n/g,'\n')
   .replace('__VERSION__',String(version)).replace('__HOME__',home)

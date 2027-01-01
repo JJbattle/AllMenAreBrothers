@@ -81,6 +81,9 @@ async function main(){
   await start(null,v)
   await start(current,v)
   assert.deepEqual(requests,['api:manifest'],'Current builds only need the manifest')
+  const foreign={...next,meta:{...next.meta,assets:digest('different private recording')}}
+  await start(foreign,v)
+  assert.deepEqual(requests,['api:manifest'],'A different song needs a new standalone HTML')
   await start(next,v+1)
   assert.deepEqual(requests,['api:manifest','api:runtime'],'A new build should install automatically')
   await start(null,v+1)
