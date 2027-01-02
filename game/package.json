@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test.mjs && node tests/impact.mjs && node tests/exchanges.mjs && node tests/tempo.mjs && node tests/ring.mjs && node tests/tempo-r3.mjs",
+    "test": "node test.mjs && node tests/impact.mjs && node tests/exchanges.mjs && node tests/tempo.mjs && node tests/ring.mjs && node tests/tempo-r3.mjs && node tests/shove.mjs",
     "test:balance": "node tests/balance.mjs",
     "test:combat-input": "node tests/combat-input.cjs",
     "test:roles": "node tests/roles/run.mjs",

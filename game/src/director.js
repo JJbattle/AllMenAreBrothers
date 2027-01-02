@@ -253,7 +253,11 @@ export function director(camera, model){
    const depth=Math.max(5.55+1.4*canopy,(3.6+.53*canopy)/(tan*camera.aspect),
      (halfZ+2.25+.57*canopy)/(tan*camera.aspect)+halfX,(2.16+1.36*canopy)/tan+halfX)
    aim=V((x0+x1)/2,h.y+1.63+.68*canopy,(z0+z1)/2)
-   eye=V(aim.x+depth,aim.y+.32*depth,aim.z-.22)
+   // Keep the near pine out of the line between the phone camera and
+   // the horizontal parasol. Ease sideways as the second statue lands.
+   const flank=canopy*(.11+.11*narrow)
+   eye=V(aim.x+depth,aim.y+.32*depth,aim.z-.22-depth*flank)
+   eye.z=mix(eye.z,clamp(eye.z,-49,-46.8),canopy*narrow)
    speed=7
   }else if(p==='ink'){
    const f=h.finish,foot=f.kind==='kick'||f.kind==='stamp'
@@ -446,6 +450,15 @@ export function director(camera, model){
      angle+=11*wideEntry
      mid.lerp(P(h),.06*wideEntry)
    }
+   if(p==='duel'&&h.action==='topple'){
+     // The head lands well behind the feet. Follow it down and ease back
+     // to the shared centre as he gets up, without rotating the view.
+     const fall=smooth(h.t/.28)*(1-smooth((h.t-.72)/.5))
+     mid.lerp(P(h),.64*fall)
+     mid.y-=.34*fall
+     behind+=.94*fall
+     angle+=4*fall
+   }
    if(line){
      elev=ordered?3.26:2.82;behind=ordered?5.11:4.94;angle=ordered?46:43
      if(ordered&&camera.aspect<1)behind+=1.11
@@ -470,7 +483,7 @@ export function director(camera, model){
    aim=mid.clone().add(V(0,.94,0)).addScaledVector(direction,.44)
    if(facing===north){eye.x=clamp(eye.x,3.2,14.8);eye.z=Math.max(eye.z,-35.4)}
    if(dist(eye,h)<2.33){eye.y+=2.7;angle+=10}
-   speed=6
+   speed=h.action==='topple'?10:6
   }
   // Horizontal space for the two fists and the opposing line in portrait.
   const tall=clamp((1.26-camera.aspect)*1.16)

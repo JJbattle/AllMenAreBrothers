@@ -45,6 +45,36 @@ async function exercise(browser, touch) {
   async function demo(enabled) {
     await page.evaluate(value => { review.demo(value); review.frame(0) }, enabled)
   }
+  async function tryBrace(kind) {
+    // Pick up the controls as the weapon settles. Let the first jab hit
+    // the shaft and deliberately kick through the next guard.
+    for(const key of ['j','k']){
+      const ready=await page.evaluate(kind=>{
+        const phase=review.state.phase
+        review.until(s=>s.phase!==phase || s.target?.kind===kind &&
+          s.target.pushGuard && s.target.t>=.16 && s.target.t<.55 &&
+          ['idle','walk','guard'].includes(s.hero.action) &&
+          Math.hypot(s.target.x-s.hero.x,s.target.z-s.hero.z)<(kind==='red'?1.83:1.5))
+        return review.state.phase===phase
+      },kind)
+      assert.ok(ready,'missing horizontal guard for '+kind)
+      await demo(false)
+      assert.match(await page.locator('#hint').innerText(),kind==='red'?/横伞反推/:/横棒反推/)
+      await shot(kind+'-guard-'+key)
+      await tap(key)
+      if(key==='j'){
+        assert.equal((await frame(.86)).action,'topple')
+        await frame(.49)
+        await shot(kind+'-fall')
+        assert.equal((await frame(.69)).action,'idle')
+      }else{
+        assert.equal((await frame(.51)).action,'kick')
+        assert.ok(await page.evaluate(()=>review.state.target.guardBroken))
+        await shot(kind+'-open')
+      }
+      await demo(true)
+    }
+  }
   async function windup(lead) {
     const found = await page.evaluate(seconds => {
       const deadline=review.state.elapsed+8
@@ -169,6 +199,7 @@ async function exercise(browser, touch) {
     // Take control as the spear shaft comes across, and break its guard
     // with a real K. The soldier is still alive and open to a follow-up.
     await demo(true)
+    await tryBrace('red')
     await until('army1')
     const soldier=await page.evaluate(() => {
       review.until(s => {
@@ -220,6 +251,7 @@ async function exercise(browser, touch) {
     // the demo can block. Only a fresh L press should advance this beat.
     await demo(true)
     await until('duel')
+    await tryBrace('luda')
     await page.evaluate(() => review.until(s => s.phase!=='duel' ||
       s.rival.disarmReady && s.rival.action==='attack' && s.rival.t>.3*s.rival.duration))
     await demo(false)

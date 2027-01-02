@@ -126,6 +126,9 @@ function stairAt(h,phase){
 }
 function waiting(a,name,duration=1){
  if(name==='attack')a.contactResolved=false
+ if(a.kind==='red'||a.kind==='luda'){
+   a.pushGuard=false;a.guardBroken=false;a.blockAt=undefined
+ }
  if(a.kind==='luda'){
    a.orbiting=false
    if(name!=='attack')a.rush=false
@@ -277,6 +280,14 @@ function exitStep(a,h){
     if(value>score){score=value;best=p}
   }
   return best
+}
+// Take the weight on the shaft. A regular bare guard or the bind at
+// half health never arms this response, even if they use the same timer.
+function braceWeapon(a,h,duration){
+  waiting(a,'guard',duration)
+  a.yaw=look(a,h);a.pushGuard=true
+  a.braces=(a.braces||0)+1
+  if(a.kind==='luda')a.guardedAt=a.sequence
 }
 function officerAttack(a,h){
   a.rush=false;a.moment=.58
@@ -552,7 +563,7 @@ export class Stage {
  }
  receive(a,contact){
    const h=this.hero,god=!!gods[a.kind],officer=a.kind==='luda'
-   if(a.contactResolved||h.action==='throw'||this.prisoner||this.duelFinish)return
+   if(a.contactResolved||h.action==='throw'||h.action==='topple'||this.prisoner||this.duelFinish)return
    a.contactResolved=true
    const high=god||officer||!!a.charged
    const kind=god?(a.kind==='red'?'chop':a.move==='pierce'?'thrust':'sweep'):a.move
@@ -952,15 +963,28 @@ export class Stage {
   const broken=light&&guardStrike(this,a,kind)
   if(broken&&kind!=='kick')return
   const officer=a.kind==='luda'
-  if(officer&&(a.disarmReady||a.action==='guard'&&kind!=='kick')){
-    this.emit('block',{...ahead(a,.51),y:a.y+1.17,targetKind:a.kind,kind})
+  const brace=!!a.pushGuard
+  if((officer&&a.disarmReady)||(kind!=='kick'&&a.action==='guard'&&(brace||officer))){
+    const point={...ahead(a,god?.86:.51),y:a.y+(god?1.42:a.unarmed?1.49:1.26)}
+    if(h.aim?.id===a.id){h.aim.point=point;h.aim.at=h.t}
+    this.emit('block',{...point,targetKind:a.kind,kind,brace})
     this.lag=.055
+    // During the lift an incoming fist can be stopped, but an already
+    // committed blow must not trigger a counter before the bar is visible.
+    if(brace&&a.t>=.15){
+      // One blocked strike, one answer. The sender cannot move the
+      // contact sideways by turning or switching lock during the push.
+      a.yaw=look(a,h);a.moment=.5
+      a.advance=clamp(dist(a,h)-(god?1.70:1.30),0,god?.62:.54)
+      a.contact=this.time
+      waiting(a,'shove',.68)
+    }else a.blockAt=a.t
     return
   }
   // Finish a charge already started in the opening, even if the statue
   // straightens while the fist is on its way. A new swing gets no grace.
   const punish=god&&h.charge>=holdThreshold&&h.chargeTarget===a.id&&h.loadedAt<a.exposed&&this.time<=a.exposed+.68
-  const damage=god&&!a.deflected&&!punish?Math.round(power*.5):power
+  const damage=god&&!brace&&!a.deflected&&!punish?Math.round(power*.5):power
   const before=a.hp,grounded=a.knockdown
   a.hp=Math.max(officer&&!a.unarmed?a.max/2:0,a.hp-damage)
   if(a.kind==='blue'&&!a.secondPhase&&a.hp<a.max/2){
@@ -1010,19 +1034,21 @@ export class Stage {
    else a.push=god?.42:Math.max(2.26,a.push)
    if(god)this.emit('crack',{x:a.x,y:10.5,z:a.z})
   }else{
-    if(god){a.push=0;return}
+    if(god&&!brace){a.push=0;return}
     if(officer&&!a.unarmed&&a.hp<=a.max/2){
       a.disarmReady=true;a.cooldown=.25;a.retreatUntil=0
       this.emit('disarmReady',{id:a.id})
       waiting(a,'guard',.55)
       return
     }
-    if(officer&&a.action==='guard'){
-      a.exposed=this.time+1.72;a.push=.085;a.ready=a.reply=false
-      a.brokenStaff=true;a.openHits=0
+    if(brace||officer&&a.action==='guard'){
+      a.exposed=this.time+1.72;a.push=god?0:.085;a.ready=a.reply=false
+      if(god)a.deflected=true
+      else {a.brokenStaff=true;a.openHits=0}
       a.cooldown=1.8;a.retreatUntil=0
-      this.emit('breakGuard',{...contact,targetKind:a.kind,kind})
+      this.emit('breakGuard',{...contact,targetKind:a.kind,god:god?a.kind:null,kind,brace})
       waiting(a,'stagger',1.72)
+      a.guardBroken=brace
       return
     }
     a.pull=null
@@ -1276,10 +1302,54 @@ export class Stage {
   this.actors=this.actors.filter(a=>a.flag!=='gone')
  }
 
+ shove(a,h,dt){
+   const god=a.kind==='red',u=a.t/a.duration
+   const drive=p=>smooth((p-.18)/(a.moment-.18))
+   const step=a.advance*(drive(u)-drive(u-dt/a.duration))
+   if(step>0){place(a,ahead(a,step));this.bounds(a)}
+   if(!a.struck&&u>=a.moment){
+     a.struck=true
+     const d=dist(a,h),front=Math.cos(look(a,h)-a.yaw)
+     if(front>.55&&d<=(god?1.98:1.54)){
+       // The first blow has already stopped on the shaft. Its recovery,
+       // including queued inputs, ends here. No second attack has begun.
+       this.buffer=null;this.chargeHeld=false;this.guardAt=-Infinity
+       h.aim=h.parry=null;h.burst=h.forced=h.miss=h.linked=false
+       h.combo=h.charge=h.until=h.speed=h.forward=h.lateral=0
+       h.yaw=look(h,a);h.strain=Math.min(100,h.strain+20)
+       h.impactT=0;h.impactHigh=true;h.impactProtected=false;h.impactSide=1
+       waiting(h,'topple',1.27)
+       this.emit('hurt',{...ahead(h,.26),y:h.y+1.25,yaw:a.yaw,id:a.id,by:a.kind,kind:'shove',high:true,protected:false})
+       this.lag=.082
+     }
+   }
+   if(u>=1){
+     waiting(a,'idle');a.cooldown=.86
+   }
+ }
  guardianStep(a,h,d,dt){
    const other=this.foes.find(b=>b!==a)
-   const rear=a.kind==='red',ready=a.cooldown<=0&&!(other?.action==='attack'&&!other.struck)
+   const rear=a.kind==='red',busy=h.action==='topple'||(other?.action==='attack'&&!other.struck)
+   const ready=a.cooldown<=0&&!busy&&other?.action!=='shove'&&!other?.pushGuard
    a.yaw=look(a,h)
+   if(!rear&&(other?.action==='shove'||h.action==='topple')){
+     // Leave the landing clear instead of walking into the falling man.
+     if(d<2.86){
+       if(a.action!=='walk')waiting(a,'walk',.8)
+       place(a,ahead(a,-Math.min(2.86-d,dt*1.83)))
+     }else if(a.action!=='idle')waiting(a,'idle')
+     return
+   }
+   // Honour a charged punish that started within a parry window.
+   if(rear&&h.chargeTarget===a.id&&h.loadedAt<a.exposed&&this.time<=a.exposed+.68&&
+      (h.action==='charge'||skills[h.action]&&!h.struck&&h.charge>=holdThreshold))return
+   // One close defence between overhead blows. After it he must make
+   // room to swing the parasol again, even if the player keeps chasing.
+   if(rear&&d<=2.48&&!a.bracedSinceSlam&&!busy){
+     a.bracedSinceSlam=true;a.backing=0;a.lane=null
+     braceWeapon(a,h,1.12)
+     return
+   }
    if(rear&&(d<3.53||other&&dist(a,other)<2.75)){
      // Pick a lane for the full sidestep, so a wall cannot force the
      // rear guardian to keep shuffling in place on top of the player.
@@ -1308,7 +1378,8 @@ export class Stage {
    }else if(ready){
      a.backing=0;a.lane=null;a.move=next
      a.moment=moveData.moment;a.reach=moveData.reach
-     if(!rear)a.sequence++
+     if(rear)a.bracedSinceSlam=false
+     else a.sequence++
      if(next==='pierce')a.advance=clamp(d-2.11,0,.9)
      waiting(a,'attack',moveData.duration)
    }else if(!rear&&d>2.1){
@@ -1348,6 +1419,12 @@ export class Stage {
      else if(a.action==='rise'&&a.t>=a.duration){a.knockdown=false;waiting(a,'idle')}
      continue
    }
+   if(a.action==='shove'){this.shove(a,h,dt);continue}
+   if(a.pushGuard&&god){
+     a.yaw=look(a,h)
+     if(a.t>=a.duration)waiting(a,'idle')
+     continue
+   }
    if(boss&&a.action==='guard'){
      a.yaw=look(a,h)
      if(a.t>=a.duration){if(d>(a.unarmed?1.65:2.61))waiting(a,'walk');else officerAttack(a,h)}
@@ -1371,7 +1448,9 @@ export class Stage {
          a.exit=exitStep(a,h)
          waiting(a,'walk',.55)
        }else if(boss&&a.ready){
-         a.ready=false;waiting(a,'guard',a.unarmed?.8:.98)
+         a.ready=false
+         if(a.unarmed)waiting(a,'guard',.8)
+         else braceWeapon(a,h,.98)
        }else waiting(a,'idle')
      }
      continue
@@ -1467,7 +1546,7 @@ export class Stage {
      move(a,h.x,h.z,2.35*dt)
     }else if(boss&&a.cooldown<=0){
       if(!a.unarmed&&!a.disarmReady&&a.guardedAt!==a.sequence&&(d<1.94||a.sequence%3===1)){
-        a.guardedAt=a.sequence;waiting(a,'guard',.76)
+        braceWeapon(a,h,.98)
       }else officerAttack(a,h)
     }
     else if(!a.unarmed&&d<approach-.22){
@@ -1502,6 +1581,15 @@ export class Stage {
      this.bounds(h)
     }
     if(h.t>=h.duration)waiting(h,'idle')
+   }else if(h.action==='topple'){
+    const u=h.t/h.duration,travel=p=>1.4*smooth(p/.38)
+    place(h,ahead(h,travel(u-dt/h.duration)-travel(u)))
+    this.bounds(h)
+    if(!h.struck&&u>=.38){
+      h.struck=true
+      this.emit('thud',{...ahead(h,-.24),y:h.y,kind:'topple'})
+    }
+    if(u>=1)waiting(h,'idle')
    }else if(skills[h.action]){
     const name=h.action,[,timing,,,reach]=skills[name]
     const pace=learn&&lessonTiming[name]
@@ -1553,7 +1641,9 @@ export class Stage {
       if(aim&&aim.at==null)h.aim=null
     }
     if(this.duelFinish||!learn&&!this.fighting)return
-    if(h.t>=(h.miss?.97:h.duration)){
+    // Keep the fist in recovery until the horizontal weapon has pushed
+    // through. A buffered punch must not refresh burst on a caught arm.
+    if(h.t>=(h.miss?.97:h.duration)&&!this.foes.some(a=>a.action==='shove'&&!a.struck)){
       if(learn&&this.lessonStep===this.beat){
         this.beat++
         this.emit('lesson',{kind:name,beat:this.beat})

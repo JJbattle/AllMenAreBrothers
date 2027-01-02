@@ -1849,7 +1849,7 @@ function paired(keys,i,rest,load,hit,link){
   if(link)rest=link[i];
   return rest+(keys[0][i]-rest)*load+(keys[1][i]-rest)*hit;
 }
-function mirrorArm(bones,s,wind,strike,impact,stride,keys,link) {
+function mirrorArm(bones,s,wind,strike,impact,stride,keys,link,cover=0,block=0) {
   const [ready,draw,punch]=mirror[s<0?0:1];
   const n=i=>keys?paired(keys,i+(s<0?6:15),ready[i],wind,strike,link):
     ready[i]+(draw[i]-ready[i])*wind+(punch[i]-ready[i])*strike;
@@ -1857,6 +1857,14 @@ function mirrorArm(bones,s,wind,strike,impact,stride,keys,link) {
   base.set(n(0),n(1)+dy,n(2)-.13*impact);
   target.set(n(6)+s*.147*impact,n(7)+dy+.164*impact,n(8)-s*.083*stride-.1*impact);
   mid.set(n(3)+s*.096*impact,n(4)+dy+.108*impact,n(5)-.105*impact);
+  if(cover){
+    // Front forearm across the chest, rear fist at the cheek. The hands
+    // yield towards the chin on contact without opening the guard.
+    base.lerp(delta.set(s*.337,1.427+s*.018,s*.076-.026*block),cover);
+    mid.lerp(delta.set(s*.315,1.158,.312+s*.055-.062*block),cover);
+    target.lerp(delta.set(s<0?-.166:-.047,s<0?1.679:1.491,
+      (s<0?.359:.531)-.085*block),cover);
+  }
   if(keys===combinations.hook&&s>0){
     const arc=4*wind*strike;
     target.x+=.147*arc;target.z+=.117*arc;
@@ -1880,6 +1888,7 @@ function mirrorArm(bones,s,wind,strike,impact,stride,keys,link) {
   placeSegments(a,b,palm,base,target,.318,.303);
   const striking=keys===combinations.hook?s>0:s<0&&keys!==combinations.stamp;
   palm.rotation.set(-.45-(striking?.82:.17)*strike,s*.72,-s*.32);
+  if(cover)palm.rotation.x+=1.01*cover;
 }
 function placeSegments(a,b,end,k,goal,l1,l2) {
   a.position.copy(k); b.position.copy(mid); end.position.copy(goal);
@@ -2154,9 +2163,59 @@ function parasolClock(u){
   if(u<.16||u>=.519)return u;
   return u<.36?mix(.16,.45,(u-.16)/.2):mix(.45,.519,smooth(u,.36,.519));
 }
+// Both long weapons follow the same rhythm. The giant must sink much
+// lower to catch a fist at chest height. Store the last sample so an
+// interruption during the lift never jumps to the fully raised stance.
+function crossGuard(pose,home,bar,load,push,recoil,open){
+  const from=bar.slice();
+  let last='';
+  function blend(lo,hi,k){
+    for(let i=1;i<pose.length;i++)pose[i]=mix(lo[i],hi[i],k);
+  }
+  return (a,u)=>{
+    const {action,t=0}=a;
+    const block=action==='guard'&&a.pushGuard;
+    const broken=action==='stagger'&&a.guardBroken;
+    if(!block&&!broken&&action!=='shove'){last='';return false}
+    if(action!==last&&!block){
+      for(let i=1;i<pose.length;i++)from[i]=last?pose[i]:bar[i];
+    }
+    last=action;
+    if(block){
+      blend(home,bar,smooth(t,0,.157)*(1-smooth(u,.85,1)));
+    }else if(broken){
+      // Kick throws the tip up, then the hands drop outside one knee.
+      blend(from,recoil,smooth(t,0,.151));
+      blend(pose,open,smooth(t,.151,.392));
+      blend(pose,home,smooth(u,.753,1));
+    }else{
+      const hit=a.moment??.5;
+      blend(from,load,smooth(u,0,hit*.48));
+      blend(pose,push,smooth(u,hit*.48,hit));
+      blend(pose,home,smooth(u,hit+.062,1));
+    }
+    return true;
+  };
+}
+// Plant the lead foot just ahead of impact. Each planted foot cancels
+// the root motion in Stage.shove, then the rear boot catches up.
+function pushStep(a,u,s,scale,goal){
+  if(a.action!=='shove'||!a.advance)return;
+  const phase=s>0?smooth(u,.094,.453):smooth(u,.273,.582);
+  goal.z+=a.advance*(phase-smooth(u,.18,a.moment))/scale;
+  goal.y+=Math.min(.115,a.advance*.44)*sin(PI*phase)/scale;
+}
 function guardianPose(bones,red,w,offset) {
   const {hip,body,head,weapon}=bones, keys=red?parasolSlam:swordCut, home=keys[0];
   const pose=home.slice(),from=home.slice();
+  // Lead with the canopy-side shoulder. Turning the shaft in the
+  // horizontal plane keeps the two grips visible from the gate steps.
+  const brace=red&&crossGuard(pose,home,
+    [0,0,.651,-.032, .282,-.303,0, -.018,.724,.435, .883,.114,.455,.182],
+    [0,-.028,.592,-.084, .195,-.346,.039, -.032,.692,.329, .878,.138,.458,.182],
+    [0,.014,.593,.064, .418,-.229,-.027, 0,.717,.727, .918,.094,.386,.182],
+    [0,.036,.718,-.086, -.12,-.185,.106, .044,1.068,.393, .846,.574,-.176,.222],
+    [0,-.065,.522,-.05, .631,.349,-.178, .254,.656,.454, .841,-.426,-.253,.222]);
   const leap=stoneLeap(red,w,offset);
   const euler=new T.Euler(0,0,0,'YXZ'),grip=new V(),shaft=new V(),release=new V();
   const rotation=new T.Quaternion();
@@ -2181,8 +2240,9 @@ function guardianPose(bones,red,w,offset) {
   return (a,u)=>{
     const attack=a.action==='attack', stagger=a.action==='stagger', breakage=a.action==='shatter';
     const waking=a.action==='wakeStone';
+    const bracing=brace&&brace(a,u);
     const pierce=!red&&a.move==='pierce',sweep=!red&&a.move==='cross';
-    if(!waking&&!attack&&!stagger&&!breakage){previous='';return false}
+    if(!bracing&&!waking&&!attack&&!stagger&&!breakage){previous='';return false}
     const t=a.t||0;
     const leg=breakage&&(a.lastStrike==='kick'||a.lastStrike==='stamp');
     const stamp=leg&&a.lastStrike==='stamp';
@@ -2200,7 +2260,7 @@ function guardianPose(bones,red,w,offset) {
       sample(swingTime,pierce?swordPierce:sweep?swordCross:keys);
       if(!pierce&&!sweep)gateStroke(pose,swingTime,red);
     }
-    else if(stagger){
+    else if(stagger&&!bracing){
       if(previous!=='stagger'){
         if(previous==='attack'&&a.deflected){
           if(pierce)sample(.62,swordPierce);
@@ -2233,7 +2293,7 @@ function guardianPose(bones,red,w,offset) {
         pose[8]+=.067*bounce
         pose[10]+=.24*bounce
       }
-    }else{
+    }else if(breakage){
       // A planted heel fails inwards, a body blow opens the ribcage, and a
       // hook turns the head ahead of the trunk. The freeze uses t=.16 exactly.
       if(previous!=='shatter')for(let i=1;i<pose.length;i++)from[i]=previous?pose[i]:home[i];
@@ -2302,6 +2362,7 @@ function guardianPose(bones,red,w,offset) {
         leap.boot(t,s,foot,target);
         target.sub(hip.position);
       }
+      if(bracing)pushStep(a,u,s,1.97,target);
       solve(bones['thigh'+s],bones['shin'+s],foot,base,target,pole,.405,.405);
       bones['robe'+s].quaternion.identity().slerp(bones['thigh'+s].quaternion,.87);
       if(!waking)foot.rotation.set(.34*buckle*(stamp?0:1),s*(.18-.249*stride-.34*buckle),.19*s*buckle);
@@ -3278,6 +3339,12 @@ function officerStaff(mesh,bones,w){
   const handTurn=new T.Euler();
   const previous=[0,1,2].map(()=>({p:new V(),q:new T.Quaternion(),s:new V()}));
   const pose=staffReady.slice(),ready=staffReady;
+  const brace=crossGuard(pose,ready,
+    [0,0,.792,-.027, .141,-.052,0, 0,1.26,.505, 1,0,0,-.348,.348],
+    [0,-.035,.727,-.089, .101,-.156,.044, -.029,1.222,.373, 1,.026,0,-.348,.348],
+    [0,.021,.743,.163, .311,.029,-.029, 0,1.24,1.019, 1,0,0,-.348,.348],
+    [0,-.022,.828,-.08, -.143,-.261,.147, .063,1.54,.408, .797,.551,-.185,-.348,.348],
+    [0,-.041,.676,-.084, .415,.368,-.155, .256,.87,.502, .866,-.49,-.252,-.348,.348]);
   function read(move,u){
     const keys=staffActions[move]||staffActions.thrust;
     let j=1;
@@ -3314,8 +3381,9 @@ function officerStaff(mesh,bones,w){
     const locked=a.bind&&a.action==='guard'&&!a.unarmed;
     const lost=a.bind&&a.action==='hit'&&a.unarmed;
     const attack=a.action==='attack'&&!a.unarmed;
+    const bracing=!locked&&!a.unarmed&&brace(a,u);
     if(!lost)released=false;
-    if(!(locked||lost||attack))return false;
+    if(!(locked||lost||attack||bracing))return false;
     const t=a.t||0;
     if(attack){
       // Raise early, hold the rod overhead, then keep the same contact time.
@@ -3323,7 +3391,7 @@ function officerStaff(mesh,bones,w){
         u=u<.28?.387*smooth(u,0,.28):.387+.078*smooth(u,.372,.465);
       }
       read(a.move,u);
-    }else lock(a,lost?1.07:t,lost);
+    }else if(!bracing)lock(a,lost?1.07:t,lost);
     // When the staff comes free both palms keep travelling for a beat.
     // Catch the retreat on the rear heel, then step into the bare guard.
     const snap=lost?smooth(u,0,.219)*(1-smooth(u,.251,.772)):0;
@@ -3360,6 +3428,7 @@ function officerStaff(mesh,bones,w){
       const stride=rear?snap:plant;
       target.set(s*(.26+.078*step),.091+.147*step,s*.155-.064*stride-.091*step+.025*s*reset+(rear?0:.136*drive))
         .divide(mesh.scale).sub(hip.position);
+      if(bracing)pushStep(a,u,s,mesh.scale.z,target);
       delta.subVectors(target,base).clampLength(.249,.758);target.copy(base).add(delta);
       pole.set(s*.26,0,1);
       const foot=bones['foot'+s];
@@ -3670,6 +3739,9 @@ export function createActor(kind,variant=0,hero=null) {
       if(action==='stagger' && lastMove!=='stagger')foldAtCheck=mesh.morphTargetInfluences[0];
       mesh.morphTargetInfluences[0]=action==='stagger'
         ?mix(foldAtCheck,.22,smooth(t,.006,.193)):silkLift(a,action==='attack'?parasolClock(u):u);
+      if(action==='guard'&&a.pushGuard)
+        mesh.morphTargetInfluences[0]=mix(.22,-.67,smooth(t,0,.157)*(1-smooth(u,.85,1)));
+      if(action==='shove')mesh.morphTargetInfluences[0]=mix(-.67,.22,smooth(u,.562,1));
     }
     if(guardian?.(a,u))return;
     if(polearm?.(a,u)){scramble?.settle(t/.145);return;}
@@ -3685,6 +3757,8 @@ export function createActor(kind,variant=0,hero=null) {
     const ground=fall||rise||held||roll||downed||fly;
     const firm=officer&&!ground;
     const bare=firm&&a.unarmed;
+    const cover=bare&&guard?smooth(t,0,.128)*(1-smooth(u,.86,1)):0;
+    const block=cover&&a.blockAt!=null?sin(PI*smooth(t-a.blockAt,0,.184)):0;
     const rush=bare&&attack&&a.rush&&a.move==='drive';
     const orbit=firm&&walk&&a.orbiting?a.orbitSide:0;
     const keys=rush?rushDrive:bare&&attack?combinations[a.move]:null;
@@ -3722,7 +3796,7 @@ export function createActor(kind,variant=0,hero=null) {
     const ache=a.rest!=null?(a.wince||0)*(still?.46:1):Math.pow(Math.max(0,sin(t*(1.94+.17*injury)+offset)),4)
     const sideRest=[.04,-.61,.42,-.28,.12,.64][injury]
     const step=run?.327:elder?.106:wood?.298:.21;
-    const baseY=(bare?.836/scale:firm?.807:.862)-(deity?.038:0)-(guard?.051:0)-(run?.088:walk&&!elder?.034:0);
+    const baseY=(bare?.836/scale:firm?.807:.862)-(deity?.038:0)-(guard?.051*(bare?cover:1):0)-(run?.088:walk&&!elder?.034:0);
     const lyingY=held?.14:deity?.307:officer?.198:.169;
     const hipY=mix(baseY-(elder?.01:.058)*stride*stride-(bare?.091:.061)*wind-(bare?.045:.084)*strike-.046*impact,lyingY,limp)
       -lurch*.269*smooth(u,.18,.58);
@@ -3749,6 +3823,11 @@ export function createActor(kind,variant=0,hero=null) {
         hip.position.z=(-.024-.086*wind+.14*strike)/scale;
         body.rotation.set(.037+.086*strike-.27*impact,
           -.422-.28*wind+1.185*strike+.23*impact,.085+.055*wind-.189*strike,'YXZ');
+        if(cover){
+          body.rotation.x+=(.105-.065*block)*cover;
+          body.rotation.y+=.203*cover;
+          body.rotation.z-=.066*cover;
+        }
         if(keys){
           const sample=(i,rest)=>paired(keys,i,rest,wind,strike,link);
           hip.position.set(sample(0,-.032),sample(1,.836),sample(2,-.024)).divide(mesh.scale);
@@ -3946,7 +4025,7 @@ export function createActor(kind,variant=0,hero=null) {
       if(bare){
         if(keys===combinations.stamp&&s>0)foot.rotation.set(.132*wind,.057,-.071*wind);
         if((keys===combinations.drive||rush)&&s<0)foot.rotation.x=.393*strike;
-        mirrorArm(bones,s,wind,strike,impact,stride,keys,link);
+        mirrorArm(bones,s,wind,strike,impact,stride,keys,link,cover,block);
         continue;
       }
       base.set(s*.207*w,.479,0);

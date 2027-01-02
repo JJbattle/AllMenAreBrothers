@@ -42,9 +42,9 @@ function controller(style,offset){
      if(a.disarmReady)return dist(h,a)>2.3?chase(h,a):{}
      const opening=a.exposed>s.time||a.action==='hit'
      if(!opening&&incoming)return {}
-     if(giant&&!opening)return dist(h,a)>(a.kind==='red'?4.25:2.68)?chase(h,a):{}
+     if(giant&&!opening&&!a.pushGuard)return dist(h,a)>(a.kind==='red'?4.25:2.68)?chase(h,a):{}
      if(a.action==='guard'){
-       if(dist(h,a)>1.67)return chase(h,a)
+       if(dist(h,a)>(giant?1.92:1.67))return chase(h,a)
        s.press('kick')
        return {}
      }
@@ -65,7 +65,7 @@ function run([phase,min,max,other],style,offset=0,hz=60){
  s.setupFight(phase)
  const select=controller(style,offset)
  const uses=Object.fromEntries(moves.map(k=>[k,0]))
- let guardBreaks=0,staffBreaks=0,enemyBlocks=0,downed=0
+ let guardBreaks=0,staffBreaks=0,enemyBlocks=0,downed=0,shoved=0
  let control={},frames=0,received=0,parries=0,blocks=0,protectedHits=0,forced=0,transition=null
  const active=()=>s.phase===phase||s.phase===other
  const cap=180
@@ -77,7 +77,11 @@ function run([phase,min,max,other],style,offset=0,hz=60){
    else if(n%(hz/10)===0)control=select(s)
    s.step(1/hz,control)
    for(const e of s.events){
-     if(e.type==='hurt'){received++;if(e.protected)protectedHits++}
+     if(e.type==='hurt'){
+       received++
+       if(e.protected)protectedHits++
+       if(e.kind==='shove')shoved++
+     }
      if(e.type==='block'&&e.by){if(e.perfect)parries++;else blocks++}
      if(e.type==='breakGuard'&&e.kind==='kick'){
        guardBreaks++
@@ -96,13 +100,13 @@ function run([phase,min,max,other],style,offset=0,hz=60){
  const seconds=frames/hz
  if(active())assert.equal(seconds,cap,'Unexpected stall outside combat: '+phase)
  return {phase,style,offset,seconds,clear:!active(),inRange:!active()&&seconds>=min&&seconds<=max,
-         received,parries,blocks,protectedHits,forced,uses,guardBreaks,staffBreaks,enemyBlocks,downed,transition,hp:active()?s.foes.map(a=>a.hp):[]}
+         received,parries,blocks,protectedHits,forced,uses,guardBreaks,staffBreaks,enemyBlocks,downed,shoved,transition,hp:active()?s.foes.map(a=>a.hp):[]}
 }
 
 const csv=process.argv.includes('--csv')
 const labels={scouts:'巡山僧',help:'增援僧人',gods:'哼哈二将',court1:'首院两阵',army1:'边军两阵',duel:'鲁提辖'}
 const styles={normal:'正常',demo:'观战',jab:'单直拳',J:'只连拳',K:'单蹬',charge:'连续蓄力',guard:'站桩防御'}
-if(csv)console.log('\uFEFF战斗,打法,节奏偏移,通关,实战秒,首阵或持棒秒,受击,精准招架,普通架挡,迸发承击,强制释放,直拳,摆拳,踏步,冲拳,正蹬,蓄力摆拳,蓄力踏地,蓄力冲拳,正蹬破防,其中持棒鲁提辖破防,敌方挡拳,冲拳击倒后存活,未通关时在场敌人余血')
+if(csv)console.log('\uFEFF战斗,打法,节奏偏移,通关,实战秒,首阵或持棒秒,受击,精准招架,普通架挡,迸发承击,强制释放,直拳,摆拳,踏步,冲拳,正蹬,蓄力摆拳,蓄力踏地,蓄力冲拳,正蹬破防,其中持棒鲁提辖破防,敌方挡拳,冲拳击倒后存活,未通关时在场敌人余血,横架推倒鲁智深')
 for(const fight of fights){
  const samples=Array.from({length:8},(_,i)=>run(fight,'normal',i)).sort((a,b)=>a.seconds-b.seconds)
  const results=[...samples,...['demo','jab','J','K','charge','guard'].map(style=>run(fight,style))]
@@ -126,7 +130,7 @@ for(const fight of fights){
    for(const r of results){
      console.log([labels[r.phase],styles[r.style],r.style==='normal'?r.offset:'',r.clear?'是':'否',
        r.seconds.toFixed(3),r.transition?.toFixed(3)??'',r.received,r.parries,r.blocks,r.protectedHits,r.forced,
-       ...moves.map(k=>r.uses[k]),r.guardBreaks,r.staffBreaks,r.enemyBlocks,r.downed,r.hp.join(' / ')].join(','))
+       ...moves.map(k=>r.uses[k]),r.guardBreaks,r.staffBreaks,r.enemyBlocks,r.downed,r.hp.join(' / '),r.shoved].join(','))
    }
  }else if(process.argv.includes('--json'))console.log(JSON.stringify(results))
  else{

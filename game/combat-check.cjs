@@ -118,6 +118,29 @@ async function main(){
     }
     return subject
   }
+  // Follow the actual demo input through catch, landing and a clean kick.
+  async function guardShot(kind,beat){
+    const frame=await page.evaluate(({kind,beat})=>{
+      const phase=review.state.phase
+      let a
+      review.until(s=>{
+        if(s.phase!==phase)return true
+        a=s.foes.find(b=>b.kind===kind)
+        if(!a)return false
+        if(beat==='Guard')return a.pushGuard&&a.t>=.19
+        if(beat==='Push')return a.action==='shove'&&a.struck
+        if(beat==='Down')return s.hero.action==='topple'&&s.hero.t>=.63
+        if(beat==='Break')return a.guardBroken&&a.t>=.14
+        if(beat==='Cover')return a.unarmed&&a.action==='guard'&&a.t>=.19&&!a.pushGuard
+      })
+      const h=review.state.hero
+      return {ok:review.state.phase===phase,head:review.project(...review.sockets().head),action:h.action}
+    },{kind,beat})
+    assert.ok(frame.ok,kind+' missed '+beat)
+    if(beat==='Down'||beat==='Push')assert.equal(frame.action,'topple')
+    assert.ok(frame.head.slice(0,2).every(v=>Math.abs(v)<1),kind+' '+beat+' head off screen '+frame.head)
+    await shot(kind+beat)
+  }
   await page.click('#begin')
   await until('learn',.38)
   const tap=key=>mobile?page.tap('[data-key="'+(key==='k'?'kick':'attack')+'"]'):page.keyboard.press(key)
@@ -251,6 +274,7 @@ async function main(){
       assert.ok(await page.evaluate(()=>review.state.foes.every(a=>a.landed)))
       await shot('bothGuardians')
       assert.equal((await combatShot('cross')).second,true)
+      for(const beat of ['Guard','Push','Down','Break'])await guardShot('red',beat)
     }
     if(name==='line'||name==='formation'){
       assert.ok(await page.evaluate(()=>review.state.foes.every(a=>a.kind==='soldier'&&a.max===65)))
@@ -277,6 +301,7 @@ async function main(){
     if(name==='duel'){
       assert.equal(await page.evaluate(()=>review.state.rival.unarmed),false)
       await combatShot('staffOrbit')
+      for(const beat of ['Guard','Push','Down','Break'])await guardShot('luda',beat)
       await page.evaluate(()=>{
         review.until(s=>s.phase!=='duel'||s.rival.disarmReady&&s.rival.action==='attack'&&s.rival.t>s.rival.duration*.32)
         review.demo(false);review.frame()
@@ -293,6 +318,7 @@ async function main(){
       await combatShot('orbit')
       const load=await combatShot('rushCharge')
       const drive=await combatShot('rushDrive')
+      await guardShot('luda','Cover')
       assert.ok(load.distance>2 && drive.distance<load.distance,'officer did not close with the punch')
     }
     if(name==='halt'){

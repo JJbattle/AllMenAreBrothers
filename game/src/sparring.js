@@ -36,6 +36,16 @@ export function spectate(s){
  }
  if(a.disarmReady)return d>2.3?direction(h,a):{}
  if(!follow&&incoming&&a===incoming&&d>1.5)return {}
+ // Demonstrate the first catch on each weapon and beat its next brace
+ // with a kick. Do not spend a sword parry or the staff bind on this.
+ if(a.pushGuard&&!incoming){
+   if(a.id!==s.target.id){s.press('lock');return {}}
+   if(d>(giant?1.82:1.43))return direction(h,a)
+   if(a.t<.22)return {}
+   if(a.braces===1){s.press('attack');s.release()}
+   else s.press('kick')
+   return {}
+ }
  if(giant&&!follow)return d>(a.kind==='red'?4.25:2.68)?direction(h,a):{}
  if(!follow&&a.action==='attack'&&!a.struck)return {}
  if(a.id!==s.target.id){s.press('lock');return {}}

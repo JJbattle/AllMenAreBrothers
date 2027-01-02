@@ -1545,6 +1545,12 @@ export function createHero(gltf) {
         play(war?'Guard':'Idle',0);
         if(h.impactHigh)solve(catchBalance(h,u),true);
         break;
+      case 'topple':
+        // The shove stops moving the root as the hips hit the paving.
+        // Let the back settle and heels drop, skipping both clips' holds.
+        if(u<.54)play('Knockdown',remap(u/.54,.38/.54,.48,.97));
+        else play('GetUp',1.53*(u-.54)/.46);
+        break;
       case 'stun': play('Stun',u*.972); break;
       case 'grab': play('Idle',0);solve(sample(takeHold,t));break;
       case 'raise':

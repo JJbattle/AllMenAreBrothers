@@ -321,6 +321,8 @@ function hud(){
  if(p==='army2'&&t<3.52)hint='左戳、右戳、中路劈下'
  if(a?.kind==='soldier'&&a.action==='guard')hint=coarse?'按「蹬」踹开横枪':'横枪招架　按 K 蹬开'
  if(p==='duel'&&a?.action==='guard')hint=coarse?'按「蹬」破防':'按 K 蹬开防守'
+ if(a?.pushGuard)hint=(a.kind==='red'?'横伞反推':'横棒反推')+(coarse?'　按「蹬」破防':'　按 K 破防')
+ if(a?.guardBroken)hint=coarse?'按「拳」追击':'失衡　按 J 追击'
  else if(p==='duel'&&s.disarmed&&t<3.5)hint=coarse?'架住来拳，等他收势':'按住 L 接拳，等他收势'
  if(s.fighting&&h.action==='charge'&&h.charge>.9)hint=(coarse?'松手':'松开 J ')+['抡拳','抡拳','踏地','冲拳'][h.combo]
  if(p==='duel'&&a?.disarmReady)hint=coarse?'落棒前点「架」夺棒':'落棒前按 L 夺棒'
